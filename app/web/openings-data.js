@@ -5,7 +5,7 @@
 export const OPENINGS = [
   {
     id: 'italian', name: 'Italian Game', color: 'w',
-    about: 'Quick development and an early bishop aimed at f7. A great first opening: natural moves, a safe king, and plenty of tricks against careless defence.',
+    about: 'Get your pieces out fast and aim a bishop at f7, Black’s weak spot. It’s a great first opening: natural moves, a safe king, and plenty of tricks if Black gets careless.',
     lines: [
       {
         id: 'italian-giuoco', name: 'Giuoco Piano: the main line',
@@ -19,7 +19,7 @@ export const OPENINGS = [
   },
   {
     id: 'london', name: 'London System', color: 'w',
-    about: 'The same calm setup against almost anything: d4, Bf4, e3, Nf3, c3, Bd3. Little theory to learn, so you can focus on middlegame plans.',
+    about: 'Set up the same calm way against almost anything: pawns on d4 and e3, bishops on f4 and d3, a knight on f3. There’s very little to memorise, so you can think about plans instead.',
     lines: [
       {
         id: 'london-d5', name: 'Against ...d5 and ...c5',
@@ -33,7 +33,7 @@ export const OPENINGS = [
   },
   {
     id: 'qg', name: 'Queen’s Gambit', color: 'w',
-    about: 'Offer the c-pawn to pull Black’s d-pawn away from the centre. Not a real gambit: you usually get the pawn back.',
+    about: 'Offer your c-pawn to lure Black’s d-pawn away from the centre. It’s not a real gambit, because you usually get the pawn back.',
     lines: [
       {
         id: 'qgd', name: 'Declined: the main line',
@@ -47,7 +47,7 @@ export const OPENINGS = [
   },
   {
     id: 'caro', name: 'Caro-Kann Defence', color: 'b',
-    about: 'Against 1.e4: support ...d5 with ...c6. Solid, hard to attack, and your light-squared bishop gets out before ...e6.',
+    about: 'When White opens with the e-pawn, back up your d-pawn with your c-pawn, then strike in the centre. It’s solid, hard to attack, and your light-squared bishop gets out early.',
     lines: [
       {
         id: 'caro-classical', name: 'Classical: 3.Nc3',
@@ -65,7 +65,7 @@ export const OPENINGS = [
   },
   {
     id: 'e5', name: '1…e5 for Black', color: 'b',
-    about: 'Meet 1.e4 with 1…e5: fight for the centre, develop knights before bishops, and castle quickly.',
+    about: 'When White opens with the e-pawn, put your e-pawn in the centre too. Then get your knights out, then your bishops, and castle quickly.',
     lines: [
       {
         id: 'e5-italian', name: 'Against the Italian',
@@ -83,7 +83,7 @@ export const OPENINGS = [
   },
   {
     id: 'qgd-black', name: 'Queen’s Gambit Declined (Black)', color: 'b',
-    about: 'Against 1.d4: hold the centre with ...d5 and ...e6. One of the most trusted defences in chess.',
+    about: 'When White opens with the d-pawn, hold the centre with your d- and e-pawns. It’s one of the most trusted defences in chess.',
     lines: [
       {
         id: 'qgdb-main', name: 'Main line with 4.Bg5',
