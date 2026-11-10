@@ -688,3 +688,71 @@ export function puzzleVisuals(fen, prevUci, concept) {
   }
   return { arrows, marks, legend: arrows.length ? 'red: what their last move attacks' : '' };
 }
+
+// ---------------------------------------------------------------- library puzzles (Lichess)
+//
+// Library puzzles come with a theme and their solution, but no game move of
+// yours, so their concept is built from the position and the solution itself.
+
+/** For a "defend" library puzzle: Save your piece if the first move rescues an attacked
+ *  piece (or defends it), otherwise Stop the threat. */
+export function defendKind(fen, firstUci) {
+  const c = new Chess(fen), me = c.turn, them = other(me);
+  const from = sqIndex(firstUci.slice(0, 2)), p = c.board[from];
+  if (p && typeOf(p) !== 'k') {
+    const att = c.attackers(from, them), def = defenders(c, from, me);
+    const cheaper = att.some(a => VALUE[typeOf(c.board[a])] < VALUE[typeOf(p)]);
+    if (att.length && (att.length > def.length || cheaper)) return { key: 'save', target: from };
+  }
+  return { key: 'threat', target: null };
+}
+
+/**
+ * The concept of a library puzzle. fen: the position you see (after the opponent's
+ * move); solution: your moves and their answers (UCI); key: the path step.
+ * Returns the same shape as puzzleConcept().
+ */
+export function libraryConcept(fen, solution, key) {
+  const start = new Chess(fen), me = start.turn;
+  const line = playLine(fen, solution, 7);
+  const m0 = line.moves[0], san = line.sans[0] || solution[0];
+  const after0 = new Chess(fen); if (m0) after0.move(m0.uci);
+  const steps = Math.min(3, Math.ceil(solution.length / 2));
+  const story = materialStory(line.moves, me);
+  const out = { key, steps, bestSan: san, prompt: '', hint: '', idea: '' };
+  if (key === 'mate') {
+    const n = steps;
+    Object.assign(out, { prompt: n === 1 ? 'There’s a checkmate in one move. Find it.' : `There’s a forced checkmate in ${n}. Find the first move.`,
+      hint: 'Look at every check you have — even the surprising ones.',
+      idea: `${san}${n > 1 ? ' starts it' : ''} — checkmate: the king is in check and has nowhere to go. When attacking, check every check.` });
+  } else if (key === 'fork') {
+    const hits = m0 ? threatsFrom(after0, m0.to).map(s => NAME[typeOf(after0.board[s])]) : [];
+    Object.assign(out, { prompt: 'Find one move that attacks two things at once.',
+      hint: 'Knights and queens are the best forkers. Which square hits two targets?',
+      idea: `${san} attacks the ${list([...new Set(hits)]) || 'two pieces'} at the same time — a fork${story ? `; ${story}` : ''}.` });
+  } else if (key === 'pin') {
+    Object.assign(out, { prompt: 'One of their pieces is stuck in front of a more valuable one — use it.',
+      hint: 'Find a piece that can’t move without exposing its king or queen, then attack it.',
+      idea: `${san} uses the pin${story ? ` — ${story}` : ''}. A pinned piece can’t run, so attack it again.` });
+  } else if (key === 'hanging') {
+    const t = m0 && m0.captured ? NAME[typeOf(m0.captured)] : 'piece';
+    Object.assign(out, { steps: Math.min(steps, 2), prompt: 'Something of theirs has no defender. Find it and take it.',
+      hint: 'Go through their pieces one by one: is each one defended?',
+      idea: `The ${t}${m0 ? ' on ' + sqName(m0.to) : ''} had no proper defence, so ${san} wins it. Before every move, ask: what’s undefended?` });
+  } else if (key === 'save' || key === 'threat') {
+    const d = defendKind(fen, solution[0]);
+    const p = d.target !== null ? NAME[typeOf(start.board[d.target])] : '';
+    Object.assign(out, key === 'save'
+      ? { target: d.target, prompt: `Your ${p} on ${sqName(d.target)} is in danger. Keep it safe — but watch for tricks.`,
+          hint: 'Move it, defend it, block the attack — and check the move doesn’t lose something else.',
+          idea: `${san} keeps your ${p} safe. Count attackers and defenders before every move.` }
+      : { prompt: 'Your opponent has a strong threat. Find the one move that stops it.',
+          hint: 'Imagine it’s their move: what checks, captures and attacks would they have?',
+          idea: `${san} is the only move that holds. Before every move, ask what your opponent wants.` });
+  } else {
+    Object.assign(out, { prompt: 'There’s a way to win material. Look at checks, captures and attacks.',
+      hint: 'Start with forcing moves: checks first, then captures, then attacks.',
+      idea: `${san} starts it${story ? ` — ${story}` : ''}. Forcing moves are where tactics hide.` });
+  }
+  return Object.assign(out, CONCEPTS[key]);
+}

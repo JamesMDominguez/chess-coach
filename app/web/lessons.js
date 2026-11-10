@@ -66,17 +66,23 @@ function card(key, mine, now, buttons = true) {
 export const PATH = ['hanging', 'save', 'threat', 'fork', 'pin', 'mate', 'win', 'plan'];
 export const LEVELS = [1, 3, 6, 10, 15];
 
-/** Every step's state: {key, total, right, level, next (right answers to the next level), due, locked, current}. */
-export function pathState(mk) {
+/**
+ * Every step's state: {key, total, own, right, level, next, due, locked, current}.
+ * lib: {solved: {step: n}, available: {pool: n}} from /api/library/progress — library
+ * (Lichess) puzzles count toward levels and give every step puzzles to practise.
+ */
+export function pathState(mk, lib = { solved: {}, available: {} }) {
   const now = Date.now() / 1000;
   const by = {};
   for (const p of mk) (by[conceptKey(p)] = by[conceptKey(p)] || []).push(p);
   let blocked = false, current = null;
   const steps = PATH.map(key => {
     const mine = by[key] || [];
-    const right = mine.reduce((a, p) => a + (p.solved || 0), 0);
+    const pool = key === 'save' || key === 'threat' ? 'defend' : key;
+    const libLeft = (lib.available || {})[pool] || 0;
+    const right = mine.reduce((a, p) => a + (p.solved || 0), 0) + ((lib.solved || {})[key] || 0);
     const level = LEVELS.filter(t => right >= t).length;
-    const st = { key, total: mine.length, right, level, next: level < 5 ? LEVELS[level] - right : 0,
+    const st = { key, total: mine.length + libLeft, own: mine.length, right, level, next: level < 5 ? LEVELS[level] - right : 0,
       due: mine.filter(p => p.due <= now).length, locked: blocked && level === 0 };
     if (!st.locked && !current && st.total && level < 5) { current = key; st.current = true; }
     if (st.total && level === 0 && !st.locked) blocked = true;   // the next steps wait for this one
@@ -86,8 +92,8 @@ export function pathState(mk) {
 }
 
 /** The path for the Puzzles home page: a winding line of steps. */
-export function pathHTML(mk) {
-  const steps = pathState(mk);
+export function pathHTML(mk, lib) {
+  const steps = pathState(mk, lib);
   const xs = [0, 60, 90, 60, 0, -60, -90, -60];
   return `<div class="path">${steps.map((st, i) => {
     const c = CONCEPTS[st.key];
@@ -107,8 +113,8 @@ export function pathHTML(mk) {
 }
 
 /** One step's page: the lesson, your level and what the next one needs, and Practise. */
-export function stepHTML(key, mk) {
-  const steps = pathState(mk), st = steps.find(s => s.key === key);
+export function stepHTML(key, mk, lib) {
+  const steps = pathState(mk, lib), st = steps.find(s => s.key === key);
   const c = CONCEPTS[key], now = Date.now() / 1000;
   const mine = mk.filter(p => conceptKey(p) === key);
   const idx = PATH.indexOf(key), prev = idx > 0 ? CONCEPTS[PATH[idx - 1]] : null;
@@ -128,7 +134,7 @@ export function stepHTML(key, mk) {
       <p>${esc(progress)}</p>
       <div class="row">
         ${st.total && !st.locked ? `<a class="btn primary" href="#puzzles/path/${key}">${ic('target')}${st.level ? 'Practise · level ' + Math.min(5, st.level + 1) : 'Start level 1'}</a>` : ''}
-        ${st.total ? `<a class="btn" href="#puzzles/all/${key}">${ic('puzzle')}See all ${st.total}</a>` : `<a class="btn" href="#play">${ic('pawn')}Play a game</a>`}
+        ${st.own ? `<a class="btn" href="#puzzles/all/${key}">${ic('puzzle')}Your ${st.own} from games</a>` : st.total ? '' : `<a class="btn" href="#play">${ic('pawn')}Play a game</a>`}
       </div>
     </div>
   </div>`;

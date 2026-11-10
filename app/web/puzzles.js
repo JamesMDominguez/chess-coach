@@ -2,7 +2,7 @@
 import { Chess, parsePGN, sqIndex } from './chess.js';
 import { Board } from './board.js';
 import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, topbar, titlePill, showXp } from './app.js';
-import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey, themeKey, whyNot, walk, puzzleVisuals } from './coach.js';
+import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
 import { ic } from './icons.js';
 import * as catalog from './catalog.js';
 import { lessonCards, pathHTML, pathState, stepHTML, PATH, LEVELS } from './lessons.js';
@@ -96,8 +96,14 @@ async function load() {
     data = { due: [...due, ...extra], total: due.length + extra.length, boxes: {}, mastered: 0, weakest: weakest && weakest[0], next_due: p.next_due };
   } else if (practice && practice.path) {
     const now = Date.now() / 1000, all = (await api('mistakes')).mistakes;
-    const mine = all.filter(practice.match).sort((a, b) => (b.due <= now) - (a.due <= now) || a.box - b.box || a.created - b.created).slice(0, 5);
-    practice.levelBefore = pathState(all).find(s => s.key === practice.path).level;
+    const own = all.filter(practice.match).sort((a, b) => (b.due <= now) - (a.due <= now) || a.box - b.box || a.created - b.created);
+    const ownDue = own.filter(p => p.due <= now).slice(0, 3);
+    const lib = await api(`library/pick?concept=${practice.path}&n=${practice.path === 'save' || practice.path === 'threat' ? 30 : 8}`);
+    const libPz = lib.puzzles.map(libPuzzle).filter(p => conceptKey(p) === practice.path).slice(0, 5 - ownDue.length);
+    const rest = own.filter(p => !ownDue.includes(p)).slice(0, Math.max(0, 5 - ownDue.length - libPz.length));
+    const mine = [...ownDue, ...libPz, ...rest];
+    practice.lib = await api('library/progress');
+    practice.levelBefore = pathState(all, practice.lib).find(s => s.key === practice.path).level;
     data = { due: mine, total: mine.length, boxes: {}, mastered: 0 };
   } else if (practice) {
     const mk = (await api('mistakes')).mistakes.filter(practice.match);
@@ -150,14 +156,31 @@ function drawVisuals() {
 }
 
 /** The puzzle's idea (computed once per puzzle). */
-const conceptOf = p => p.concept || (p.concept = puzzleConcept(p.fen, p.played_uci, puzzleJudgment(p)));
+const conceptOf = p => p.concept || (p.concept = p.lib
+  ? libraryConcept(p.fen, p.best_pv, p.libConcept === 'defend' ? defendKind(p.fen, p.best_uci).key : p.libConcept)
+  : puzzleConcept(p.fen, p.played_uci, puzzleJudgment(p)));
+/** A puzzle's step key: library puzzles from their concept, your own from the remembered labels. */
+const conceptKey = p => (p.lib ? conceptOf(p).key : ownKey(p));
+
+function sanOf(fen, uci) {
+  const c = new Chess(fen), m = c.find(uci);
+  return m ? c.san(m) : uci;
+}
+
+/** A library (Lichess) row as a puzzle: the opponent's first move is played, the rest is the solution. */
+function libPuzzle(row) {
+  const c = new Chess(row.fen), prev = row.moves[0];
+  c.move(prev);
+  return { lib: true, id: 'L' + row.id, libId: row.id, fen: c.fen(), prev_uci: prev, best_uci: row.moves[1], best_pv: row.moves.slice(1),
+    reply_pv: [], played_uci: null, played_san: null, kind: null, source: 'lichess', rating: row.rating, libConcept: row.concept, due: Infinity, box: 0 };
+}
 
 /** A step of the path: its lesson, your level and Practise (#puzzles/lesson/<key>). */
 async function stepPage(key) {
   const id = epoch, mk = (await api('mistakes')).mistakes;
   if (id !== epoch) return;
   topbar({ left: titlePill({ back: '#puzzles', icon: ic('coach'), title: esc(CONCEPTS[key].name), sub: `step ${PATH.indexOf(key) + 1} of ${PATH.length}` }) });
-  el.innerHTML = `<div class="page">${stepHTML(key, mk)}</div>`;
+  el.innerHTML = `<div class="page">${stepHTML(key, mk, await api('library/progress'))}</div>`;
 }
 
 /** The end of a path session: level progress, a level-up celebration, what's next. */
@@ -165,7 +188,7 @@ async function pathDone() {
   const id = epoch, key = practice.path, before = practice.levelBefore || 0;
   const all = (await api('mistakes')).mistakes;
   if (id !== epoch) return;
-  const steps = pathState(all), st = steps.find(s => s.key === key);
+  const steps = pathState(all, await api('library/progress')), st = steps.find(s => s.key === key);
   const up = st.level > before;
   if (up) {
     const r = await api('xp', { kind: 'levelup', note: `${key} level ${st.level}` }).catch(() => null);
@@ -253,7 +276,7 @@ function layout() {
   board = new Board(body.querySelector('#board'), { onMove });
 }
 
-const SOURCE = { coach: 'a game against the coach', chesscom: 'one of your Chess.com games' };
+const SOURCE = { coach: 'a game against the coach', chesscom: 'one of your Chess.com games', lichess: 'a Lichess puzzle' };
 
 function renderSide(result) {
   const c = new Chess(cur.fen), side = c.turn === 'w' ? 'White' : 'Black';
@@ -261,7 +284,7 @@ function renderSide(result) {
   const s = el.querySelector('#side');
   const concept = conceptOf(cur);
   const chip = `<span class="concept-chip">${concept.icon} ${esc(concept.name)}</span>`;
-  const origin = `In ${SOURCE[cur.source] || 'a game'} you played <b>${esc(cur.played_san || cur.played_uci)}</b> here${cur.move_number ? ' (move ' + cur.move_number + ')' : ''} — a ${esc(cur.kind)}.`;
+  const origin = cur.lib ? `From the Lichess puzzle collection · rated ${cur.rating}.` : `In ${SOURCE[cur.source] || 'a game'} you played <b>${esc(cur.played_san || cur.played_uci)}</b> here${cur.move_number ? ' (move ' + cur.move_number + ')' : ''} — a ${esc(cur.kind)}.`;
   let body;
   if (phase === 'solve' || phase === 'line') {
     const last = phase === 'solve' ? lastMoveNote(cur.fen, cur.prev_uci) : '';
@@ -286,20 +309,20 @@ function renderSide(result) {
         ${phase === 'solve' ? `<p class="small muted origin">${origin}</p>` : ''}
       </div>`;
   } else {
-    const ex = explain(cur.fen, cur.played_uci, puzzleJudgment(cur));
+    const ex = cur.lib ? null : explain(cur.fen, cur.played_uci, puzzleJudgment(cur));
     const good = phase === 'solved';
     body = `<div class="card coachcard ${good ? 'best' : 'blunder'}">
         <div class="title">${good ? (result === 'also' ? 'Correct — that works too!' : 'Correct!') : 'The answer'} ${chip}</div>
         <h3 class="idea-h">The idea</h3>
         <p class="idea">${sqText(concept.idea)}</p>
         ${stepsHTML()}
-        <p class="small"><b>Why ${esc(cur.played_san || 'your move')} failed:</b> ${sqText(ex.reasons[0] || ex.text)}</p>
-        <p class="muted small">${(practice && !practice.daily) || cur.extra ? '' : good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.'}</p>
+        ${ex ? `<p class="small"><b>Why ${esc(cur.played_san || 'your move')} failed:</b> ${sqText(ex.reasons[0] || ex.text)}</p>` : ''}
+        <p class="muted small">${cur.lib ? (cur.added ? 'Added to your puzzles — it comes back tomorrow.' : `Lichess puzzle · rated ${cur.rating}.`) : ((practice && !practice.daily) || cur.extra ? '' : good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.')}</p>
       </div>
       <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' + ic('next', true) : ic('check') + 'Finish'}<kbd>Space</kbd></button>
         <button class="tonal" id="like">${ic('repeat')}Another ${esc(concept.name.toLowerCase())} puzzle</button>
         <button id="replay">${ic('play')}Play through the line</button>
-        <button class="ghost" id="hide" title="Never show this puzzle again">${ic('flag')}Not useful</button></div>`;
+        ${cur.lib ? '' : `<button class="ghost" id="hide" title="Never show this puzzle again">${ic('flag')}Not useful</button>`}</div>`;
   }
   s.innerHTML = body + `<div class="muted small">${practice && (practice.daily || practice.path) ? `${left} to go` : practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
   if (wrong) {
@@ -311,7 +334,7 @@ function renderSide(result) {
     s.querySelector('#replay').onclick = replay;
     s.querySelectorAll('.steps-list li').forEach(li => li.onclick = () => showStep(+li.dataset.k));
     s.querySelector('#like').onclick = anotherLikeThis;
-    s.querySelector('#hide').onclick = async () => {
+    if (!cur.lib) s.querySelector('#hide').onclick = async () => {
       const p = cur;
       await api(`puzzles/${p.id}/hide`, { hidden: true });
       data.total = Math.max(0, data.total - 1);
@@ -375,7 +398,16 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   const id = epoch;
   tries++;
   let r;
-  if (giveUp) {
+  if (cur.lib) {
+    // Library puzzles have "only move" solutions (any mate counts), so they're checked here.
+    const correct = !giveUp && (uci === cur.best_uci || !!mated);
+    r = await api(`library/${cur.libId}/answer`, { correct, step: conceptKey(cur), hinted: hintLevel > 0, second_try: tries > 1,
+      uci: giveUp ? null : uci, san: giveUp ? null : sanOf(cur.fen, uci),
+      fen: cur.fen, fen_after: fenAfter, mated, prev_uci: cur.prev_uci });
+    showXp(r);
+    if (session && r.correct && tries === 1) session.xp = (session.xp || 0) + (r.xp || 0);
+    if (r.added) cur.added = true;
+  } else if (giveUp) {
     r = await api(`puzzles/${cur.id}/answer`, { uci: '-', retry: tries > 1 || (!!practice && !practice.daily && !practice.path) || !!cur.extra });
   } else {
     r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 || (!!practice && !practice.daily && !practice.path) || !!cur.extra, tolerance: conceptKey(cur) === 'plan' ? 9 : 4,
@@ -385,7 +417,7 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
     if (session && r.correct && tries === 1) session.xp = (session.xp || 0) + (r.xp || 0);
   }
   if (id !== epoch) return;
-  if (tries === 1) cur.due = r.puzzle.due;
+  if (tries === 1 && r.puzzle) cur.due = r.puzzle.due;
   const c = new Chess(cur.fen);
   // This sitting's score: first tries only; a puzzle is finished once solved or shown.
   if (session) {
@@ -423,7 +455,7 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
     if (tries === 1) again(cur);
     if (r.refutation) {
       // Keep your try on the board and say why it fails: their best answer, and what it does.
-      const why = whyNot({ fen: cur.fen, uci, best: cur.score_before, bestPv: cur.best_pv, after: r.refutation.after,
+      const why = whyNot({ fen: cur.fen, uci, best: cur.lib ? r.best : cur.score_before, bestPv: cur.best_pv, after: r.refutation.after,
         replyPv: r.refutation.reply_pv, concept: conceptKey(cur) });
       wrong = { fen: fenAfter, uci, why, replyPv: r.refutation.reply_pv };
       showWrong();
@@ -550,7 +582,13 @@ async function anotherLikeThis() {
     const all = (await api('mistakes')).mistakes;
     if (id !== epoch) return;
     const seen = new Set([cur.id, ...queue.map(p => p.id), ...(session ? session.finished : [])]);
-    const more = all.find(p => !seen.has(p.id) && conceptKey(p) === key);
+    let more = all.find(p => !seen.has(p.id) && conceptKey(p) === key);
+    if (!more) {
+      // None of yours left: one from the Lichess collection.
+      const lib = await api(`library/pick?concept=${key}&n=${key === 'save' || key === 'threat' ? 30 : 6}`);
+      if (id !== epoch) return;
+      more = lib.puzzles.map(libPuzzle).find(p => !seen.has(p.id) && conceptKey(p) === key);
+    }
     if (!more) { toast(`No more ${CONCEPTS[key].name.toLowerCase()} puzzles yet — they come from your games.`); return; }
     more.extra = true;   // not due: practising it doesn't change its schedule
     queue.unshift(more);
@@ -608,7 +646,7 @@ async function replay() {
  */
 async function hub() {
   const id = epoch;
-  const [p, mk] = await Promise.all([api('puzzles'), api('mistakes')]);
+  const [p, mk, lib] = await Promise.all([api('puzzles'), api('mistakes'), api('library/progress')]);
   if (id !== epoch) return;
   data = p;
   topbar({ left: titlePill({ icon: ic('puzzle'), title: 'Puzzles', sub: `${p.due.length} due` }) });
@@ -634,7 +672,7 @@ async function hub() {
     </div>
     <h2 class="hub-h">Your path</h2>
     <p class="muted" style="margin:-4px 0 14px">Learn one idea at a time. Each step has 5 levels — earn them by solving its puzzles right first time. The next step opens at level 1.</p>
-    ${pathHTML(mk.mistakes)}
+    ${pathHTML(mk.mistakes, lib)}
   </div>`;
   renderImport();
 }

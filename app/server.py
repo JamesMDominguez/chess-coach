@@ -265,6 +265,9 @@ create table if not exists activity (
   id integer primary key, at real, kind text, ok integer);
 create table if not exists xp (
   id integer primary key, at real, kind text, amount integer, note text);
+create table if not exists library (
+  id text primary key, fen text, moves text, rating integer, popularity integer, themes text,
+  concept text, step text, attempts integer default 0, solved integer default 0, last_tried real);
 """
 
 # Leitner boxes: how many days until a puzzle (or opening line) comes back.
@@ -291,12 +294,26 @@ def init_db():
         if "hidden" not in cols:
             con.execute("alter table puzzles add column hidden integer default 0")
         backfill_prev_moves(con)
+        load_library(con)
         # XP started later: give earlier practice its XP once, so your streak keeps its history.
         if not con.execute("select 1 from xp limit 1").fetchone():
             for r in con.execute("select at, kind, ok from activity").fetchall():
                 amount = XP_FOR.get((r["kind"], bool(r["ok"])), 0)
                 if amount:
                     con.execute("insert into xp (at, kind, amount, note) values (?, ?, ?, 'earlier')", (r["at"], r["kind"], amount))
+
+
+LIBRARY_FILE = HERE / "data" / "lichess_library.jsonl"
+
+
+def load_library(con):
+    """The Lichess puzzle selection (data/lichess_library.jsonl, CC0): loaded into the database once."""
+    if not LIBRARY_FILE.exists() or con.execute("select 1 from library limit 1").fetchone():
+        return
+    for line in LIBRARY_FILE.read_text().splitlines():
+        r = json.loads(line)
+        con.execute("insert or ignore into library (id, fen, moves, rating, popularity, themes, concept, step) values (?,?,?,?,?,?,?,?)",
+                    (r["id"], r["fen"], json.dumps(r["moves"]), r["rating"], r["popularity"], r["themes"], r["concept"], r["concept"]))
 
 
 def backfill_prev_moves(con):
@@ -689,6 +706,68 @@ def api_puzzle_hide(b, pid):
     return {"ok": True}
 
 
+# ---------------------------------------------------------------- the puzzle library (Lichess)
+
+def library_row(r):
+    d = dict(r)
+    d["moves"] = json.loads(d["moves"])
+    return d
+
+
+def api_library_pick(q):
+    """Library puzzles for a path step, near your level: the target rating starts at 700
+    and rises 60 per puzzle of that step you've solved. Save your piece and Stop the
+    threat both draw from the "defend" puzzles (the page tells them apart)."""
+    step = (q.get("concept") or [""])[0]
+    n = int((q.get("n") or ["5"])[0])
+    pool = "defend" if step in ("save", "threat") else step
+    with db() as con:
+        solved = con.execute("select coalesce(sum(solved), 0) s from library where step = ?", (step,)).fetchone()["s"]
+        target = min(1550, 700 + 60 * solved)
+        rows = con.execute("""select * from library where concept = ? and solved = 0 and attempts < 2
+                              order by abs(rating - ?), popularity desc limit ?""", (pool, target, n)).fetchall()
+    return {"puzzles": [library_row(r) for r in rows], "target": target}
+
+
+def api_library_progress(q):
+    """Right-first-time library solves per path step (they count toward levels)."""
+    with db() as con:
+        rows = con.execute("select step, sum(solved) s from library group by step").fetchall()
+        left = con.execute("select concept, count(*) n from library where solved = 0 and attempts < 2 group by concept").fetchall()
+    return {"solved": {r["step"]: r["s"] for r in rows if r["s"]}, "available": {r["concept"]: r["n"] for r in left}}
+
+
+def api_library_answer(b, lid):
+    """A library answer (the page checks it against the solution). A wrong first try is
+    explained (the engine's answer to it) and the puzzle joins your own puzzles."""
+    now = time.time()
+    with db() as con:
+        row = con.execute("select * from library where id = ?", (lid,)).fetchone()
+        if not row:
+            return {"error": "no such puzzle"}
+        ok, first = bool(b.get("correct")), not b.get("second_try")
+        step = b.get("step") or row["step"]
+        if first:
+            con.execute("update library set attempts = attempts + 1, solved = solved + ?, last_tried = ?, step = ? where id = ?",
+                        (1 if ok else 0, now, step, lid))
+            con.execute("insert into activity (at, kind, ok) values (?, 'puzzle', ?)", (now, 1 if ok else 0))
+        x = {"xp": 0, "goal_reached": False}
+        if ok and first:
+            x = award(con, "puzzle", 5 if b.get("hinted") else 10, "lichess " + lid)
+        out = {"correct": ok, **x}
+        if not ok and b.get("fen") and b.get("fen_after") and b.get("uci"):
+            j = judge(b["fen"], b["uci"], b["fen_after"], mated_after=b.get("mated", False))
+            if j:
+                out["refutation"] = {"after": j["after"], "reply_pv": j["reply_pv"], "win_after": j["win_after"]}
+                out["best"] = j["before"]
+                if first:   # it joins your own puzzles, so it comes back on the spaced schedule
+                    add_puzzle(con, None, "lichess", b["fen"], int(b["fen"].split()[5]), b["uci"], b.get("san"), j,
+                               prev_uci=b.get("prev_uci"))
+                    out["added"] = True
+        out["state"] = xp_state(con)
+    return out
+
+
 def api_puzzle_answer(b, pid):
     """Check an answer: the engine's move, or one that's just as good."""
     now = time.time()
@@ -891,11 +970,14 @@ ROUTES = {
     ("POST", "/api/openings"): api_opening_result,
     ("GET", "/api/home"): api_home,
     ("GET", "/api/xp"): api_xp,
+    ("GET", "/api/library/pick"): api_library_pick,
+    ("GET", "/api/library/progress"): api_library_progress,
     ("POST", "/api/xp"): api_xp_award,
 }
 PATTERNS = [
     (("POST", r"/api/puzzles/(\d+)/answer"), api_puzzle_answer),
     (("POST", r"/api/puzzles/(\d+)/hide"), api_puzzle_hide),
+    (("POST", r"/api/library/(\w+)/answer"), api_library_answer),
 ]
 
 
