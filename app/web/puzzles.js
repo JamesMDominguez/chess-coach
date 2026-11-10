@@ -1,6 +1,6 @@
 // Puzzles made from your own mistakes, brought back on a spaced schedule.
 import { Chess, parsePGN, sqIndex } from './chess.js';
-import { Board } from './board.js';
+import { Board, miniBoard } from './board.js';
 import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, topbar, titlePill, showXp } from './app.js';
 import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
 import { ic } from './icons.js';
@@ -29,7 +29,9 @@ export async function show(root, args = []) {
     : args[0] === 'daily'            // Daily practice: due puzzles + your weakest concept, then a summary
     ? { name: 'Daily practice', short: 'Daily practice', tip: '', daily: true, back: '#home', icon: ic('target'), match: () => true }
     : args[0] === 'one' && args[1]   // one puzzle from the catalog
-    ? { name: 'Puzzle', short: 'Puzzle', tip: '', single: true, back: '#puzzles/all', icon: ic('puzzle'), match: p => p.id === +args[1] }
+    ? { name: 'Puzzle', short: 'Puzzle', tip: '', single: true, back: args[2] === 'path' ? '#puzzles' : '#puzzles/all', icon: ic('puzzle'), match: p => p.id === +args[1] }
+    : args[0] === 'lib' && args[1]   // one Lichess puzzle, picked from a step's popover
+    ? { name: 'Puzzle', short: 'Lichess puzzle', tip: '', single: true, libOne: args[1], back: '#puzzles', icon: ic('puzzle'), match: () => false }
     : args[0] === 'concept' && CONCEPTS[args[1]]
     ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, back: '#puzzles', icon: ic('coach'), match: p => conceptKey(p) === args[1] }
     : null;
@@ -96,6 +98,10 @@ async function load() {
     const extra = weakest ? all.mistakes.filter(x => conceptKey(x) === weakest[0] && !dueIds.has(x.id) && x.box < 4).slice(0, due.length ? 2 : 8) : [];
     extra.forEach(x => { x.extra = true; });
     data = { due: [...due, ...extra], total: due.length + extra.length, boxes: {}, mastered: 0, weakest: weakest && weakest[0], next_due: p.next_due };
+  } else if (practice && practice.libOne) {
+    const r = await api(`library/one?id=${encodeURIComponent(practice.libOne)}`);
+    data = { due: [libPuzzle(r.puzzle)], total: 1, boxes: {}, mastered: 0 };
+    ratings = (await api('library/progress').catch(() => ({}))).ratings || ratings;
   } else if (practice && practice.path) {
     const now = Date.now() / 1000, all = (await api('mistakes')).mistakes;
     const own = all.filter(practice.match).sort((a, b) => (b.due <= now) - (a.due <= now) || a.box - b.box || a.created - b.created);
@@ -126,7 +132,7 @@ function next() {
   if (!cur && practice) {
     el.querySelector('#body').innerHTML = `<div class="card" style="max-width:560px"><h2>Done</h2>
       ${sittingScore()}<p>${practice.single ? 'That’s the one.' : `You’ve been through all ${data.total} of these. The idea to keep in mind: ${esc(practice.tip)}`}</p>
-      <div class="row"><a class="btn primary" href="${practice.single ? '#puzzles/all' : '#puzzles'}">${ic('puzzle')}${practice.single ? 'Back to all puzzles' : 'Puzzles'}</a><a class="btn" href="#play">${ic('pawn')}Play a game</a></div></div>`;
+      <div class="row"><a class="btn primary" href="${practice.single ? practice.back : '#puzzles'}">${ic('puzzle')}${practice.single ? (practice.back === '#puzzles' ? 'Back to the path' : 'Back to all puzzles') : 'Puzzles'}</a><a class="btn" href="#play">${ic('pawn')}Play a game</a></div></div>`;
     pageTopbar();
     return;
   }
@@ -348,7 +354,7 @@ function renderSide(result) {
         <button id="replay">${ic('play')}Play through the line</button>
         ${cur.lib ? '' : `<button class="ghost" id="hide" title="Never show this puzzle again">${ic('flag')}Not useful</button>`}</div>`;
   }
-  s.innerHTML = body + `<div class="muted small">${practice && (practice.daily || practice.path) ? `${left} to go` : practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
+  s.innerHTML = body + `<div class="muted small">${practice && practice.single ? '' : practice && (practice.daily || practice.path) ? `${left} to go` : practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
   if (wrong) {
     s.querySelector('#try-again').onclick = tryAgain;
     s.querySelector('#show-what').onclick = playRefutation;
@@ -713,8 +719,83 @@ async function hub() {
     <p class="muted" style="margin:-4px 0 14px">Learn one idea at a time. Each step has 5 levels — earn them by solving its puzzles right first time. The next step opens at level 1.</p>
     <div class="path-layout"><div class="path-col">${pathProgressHTML(mk.mistakes, lib)}${pathHTML(mk.mistakes, lib)}</div><div class="path-side">${pathCardHTML(mk.mistakes, lib)}</div></div>
   </div>`;
-  el.querySelectorAll('.path-step[data-why]').forEach(a => a.onclick = e => { e.preventDefault(); toast(a.dataset.why); });
+  el.querySelectorAll('.path-step[data-key]').forEach(a => a.onclick = e => { e.preventDefault(); stepPopover(a, a.dataset.key, mk.mistakes, lib); });
   renderImport();
+}
+
+/**
+ * A step's popover on the path: where you are on it, Practise, and a few of its
+ * puzzles to pick from (yours from games, and Lichess ones near your rating).
+ * A locked step shows the kind of puzzle it teaches instead.
+ */
+let popFor = null;
+function closePopover() {
+  el.querySelectorAll('.step-pop').forEach(x => x.remove());
+  el.querySelectorAll('.path-step.open-pop').forEach(x => x.classList.remove('open-pop'));
+  popFor = null;
+  document.removeEventListener('pointerdown', outside, true);
+  document.removeEventListener('keydown', escClose, true);
+}
+const outside = e => { if (!e.target.closest('.step-pop, .path-step')) closePopover(); };
+const escClose = e => { if (e.key === 'Escape') closePopover(); };
+
+async function stepPopover(a, key, mk, lib) {
+  if (popFor === key) { closePopover(); return; }
+  closePopover();
+  popFor = key;
+  a.classList.add('open-pop');
+  const id = epoch;
+  const st = pathState(mk, lib).find(s => s.key === key), c = CONCEPTS[key], idx = PATH.indexOf(key);
+  const x = parseFloat(a.style.left), y = parseFloat(a.style.top);
+  const W = 380, left = Math.max(W / 2 - 20, Math.min(440 - W / 2 + 20, x));
+  const pop = document.createElement('div');
+  pop.className = 'step-pop card';
+  pop.style.cssText = `left:${left}px;top:${y + 104}px;--arrow:${x - left}px`;
+  const pipsHTML = `<span class="pips">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= st.level ? 'on' : ''}"></i>`).join('')}</span>`;
+  const head = `<div class="pop-head"><span class="tb-tile">${c.icon}</span>
+      <div class="grow"><span class="muted small">Step ${idx + 1} of ${PATH.length}</span><h3>${esc(c.name)}</h3></div>
+      <button class="icon-btn pop-close" aria-label="Close">${ic('plus')}</button></div>`;
+  if (st.locked || !st.total) {
+    const ex = new Chess(c.example.fen), mv = c.example.move;
+    pop.innerHTML = `${head}
+      <p class="small">${st.locked ? `<b>Locked.</b> Reach level 1 in ${esc(CONCEPTS[PATH[idx - 1]].name)} to open it.` : 'No puzzles here yet: they come from your games as you play and import them.'}</p>
+      <div class="pop-example">${miniBoard(ex, ex.turn, { from: sqIndex(mv.slice(0, 2)), to: sqIndex(mv.slice(2, 4)) })}
+        <div><b class="small">What you’ll learn</b><p class="small muted">${esc(c.lesson.split(/(?<=[.!?])\s/)[0])}</p><p class="small">${sqText(c.example.caption)}</p></div></div>`;
+  } else {
+    pop.innerHTML = `${head}
+      <div class="pop-level">${st.level >= 5 ? '<b>Mastered</b>' : `<b>Level ${st.level} of 5</b><span class="muted small">${st.next} more right to level ${st.level + 1}</span>`}${pipsHTML}</div>
+      <a class="btn primary pop-go" href="#puzzles/path/${key}">${ic('target')}${st.level >= 5 ? 'Practise' : st.level ? `Practise · level ${st.level + 1}` : 'Start level 1'}<span class="muted-ink">5 puzzles</span></a>
+      <h4 class="pop-h">Or pick one</h4>
+      <div class="pop-grid"><div class="pop-loading muted small">Finding puzzles…</div></div>
+      ${st.own ? `<a class="pop-all small" href="#puzzles/all/${key}">See all ${st.own} from your games ${ic('next', true)}</a>` : ''}`;
+  }
+  a.closest('.path').appendChild(pop);
+  pop.querySelector('.pop-close').onclick = closePopover;
+  setTimeout(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', escClose, true); });
+  // Keep the popover on screen.
+  const r = pop.getBoundingClientRect(), view = el.getBoundingClientRect();
+  if (r.bottom > view.bottom) el.scrollBy({ top: r.bottom - view.bottom + 16, behavior: 'smooth' });
+  if (st.locked || !st.total) return;
+
+  // The puzzles: up to 2 of yours (due first), then Lichess ones near your rating.
+  const now = Date.now() / 1000;
+  const own = mk.filter(p => ownKey(p) === key).sort((p, q) => (q.due <= now) - (p.due <= now) || p.box - q.box).slice(0, 2);
+  let libs = [];
+  try {
+    const r = await api(`library/pick?concept=${key}&n=${key === 'save' || key === 'threat' ? 30 : 6}`);
+    libs = r.puzzles.map(libPuzzle).filter(p => conceptKey(p) === key);
+  } catch (e) { /* just yours, then */ }
+  if (id !== epoch || popFor !== key) return;
+  const picks = [...own, ...libs].slice(0, 4);
+  const mine = (ratings[key] || (lib.ratings || {})[key] || { rating: 700 }).rating;
+  const grid = pop.querySelector('.pop-grid');
+  grid.innerHTML = picks.length ? picks.map(p => {
+    const c2 = new Chess(p.fen), d = p.lib ? p.rating - mine : 0;
+    const tag = p.lib ? `<span class="diff-chip ${d < -100 ? 'easy' : d <= 100 ? 'level' : 'hard'}"><i></i>${p.rating}</span>`
+      : `<span class="pop-src" title="From one of your games">Yours${p.due <= now ? ' · due' : ''}</span>`;
+    return `<a class="pop-pz" href="${p.lib ? `#puzzles/lib/${p.libId}` : `#puzzles/one/${p.id}/path`}" title="${c2.turn === 'w' ? 'White' : 'Black'} to move">
+      ${miniBoard(c2, c2.turn)}${tag}</a>`;
+  }).join('') : '<p class="muted small">No puzzles left to pick here right now.</p>';
 }
 
 function renderImport(status) {

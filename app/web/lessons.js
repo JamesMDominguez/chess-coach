@@ -150,9 +150,8 @@ export function pathHTML(mk, lib) {
     const r = rt(lib, st.key);
     const badge = st.locked ? `<span class="node-badge">${ic('lock')}</span>` : st.level >= 5 ? `<span class="node-badge good">${ic('check')}</span>` : '';
     const sub = st.locked ? 'Locked' : !st.total ? 'No puzzles yet' : r.tries ? `rating ${r.rating}` : '';
-    // A step opens its puzzles straight away; a locked or empty one says why when clicked.
-    const go = !st.locked && st.total ? `href="#puzzles/path/${st.key}"` : `href="#puzzles" data-why="${esc(hint)}"`;
-    return `<a class="path-step ${state}" ${go} style="left:${nodeX(i)}px;top:${nodeY(i)}px" title="${esc(c.name)} — ${esc(hint)}">
+    // Clicking a step opens its popover (puzzles to pick from, Practise); see stepPopover in puzzles.js.
+    return `<a class="path-step ${state}" href="#puzzles/path/${st.key}" data-key="${st.key}" style="left:${nodeX(i)}px;top:${nodeY(i)}px" title="${esc(c.name)} — ${esc(hint)}">
       <span class="step-tag">${st.current ? (st.level ? 'Continue' : 'Start here') : 'Step ' + (i + 1)}</span>
       ${starArc(st.locked ? 0 : st.level)}
       ${medal(kind, c.icon, badge)}

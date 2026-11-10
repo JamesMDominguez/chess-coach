@@ -781,6 +781,13 @@ def api_library_pick(q):
     return {"puzzles": [library_row(r) for r in rows], "target": target, "rating": mine}
 
 
+def api_library_one(q):
+    """One library puzzle (picked from a step's preview)."""
+    with db() as con:
+        r = con.execute("select * from library where id = ?", ((q.get("id") or [""])[0],)).fetchone()
+    return {"puzzle": library_row(r)} if r else {"error": "no such puzzle"}
+
+
 def api_library_progress(q):
     """Right-first-time library solves per path step (they count toward levels), and your rating for each step."""
     with db() as con:
@@ -1128,6 +1135,7 @@ ROUTES = {
     ("GET", "/api/xp"): api_xp,
     ("GET", "/api/library/pick"): api_library_pick,
     ("GET", "/api/library/progress"): api_library_progress,
+    ("GET", "/api/library/one"): api_library_one,
     ("POST", "/api/xp"): api_xp_award,
     ("GET", "/api/badges"): api_badges,
     ("GET", "/api/ladder"): api_ladder,
