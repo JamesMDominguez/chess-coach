@@ -34,6 +34,7 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
   - `puzzles.js`: hub, sessions, path steps, daily practice
   - `lessons.js`: the skill path (`pathState(mk, lib)`, `pathHTML`, `pathProgressHTML`)
   - `openings-notes.js`: a plain-words note for every move of every opening line, with board marks (`a>b` red arrow, `a+b` green, `a-b` blue, `!s` / `=s` / `*s` squares). Learn and Drill show them; keep one note per move.
+  - `opening-art.js`: each opening's emblem (`o-*` icons in `icons.js`) and colours; `openingBanner` draws the coloured banner (Openings page cards, top of a line)
   - `snake.js`: the snake road and hex medallions shared by Puzzles' path and Openings' repertoire
   - `catalog.js`, `play.js`, `openings.js`, `home.js`, `board.js`, `sounds.js`, `icons.js`, `dropdown.js`, `settings.js`, `style.css`
 - `desktop/` holds the Swift WKWebView wrapper.

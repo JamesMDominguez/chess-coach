@@ -1,6 +1,7 @@
 // Openings trainer: learn a line move by move, then drill it from memory.
 import { Chess, NAME, sqName, sqIndex } from './chess.js';
 import { NOTES } from './openings-notes.js';
+import { openingIcon, openingBanner } from './opening-art.js';
 import { Board } from './board.js';
 import { api, esc, sqText, inTime, topbar, titlePill, showXp, learnSwitch } from './app.js';
 import { OPENINGS, ALL_LINES } from './openings-data.js';
@@ -71,6 +72,12 @@ function list() {
         <p class="muted small">Learn walks you through a line move by move, with why each move is played. Drill asks you to play it from memory. A line counts as known once you still remember it after a few days.</p>
       </div>
     </div>
+    <h2 class="hub-h">Your openings</h2>
+    <div class="op-grid">${OPENINGS.map(o => {
+      const k = o.lines.filter(known).length, d = o.lines.filter(isDue).length, first = o.lines.find(l => !started(l)) || o.lines[0];
+      return `<a class="op-card" href="#openings/${first.id}/${started(first) ? 'drill' : 'learn'}" title="${esc(o.about)}">
+        ${openingBanner(o, `${o.lines.length} lines · ${k ? `${k} known` : 'new'}`, d ? `<span class="op-due">${d} due</span>` : '')}</a>`;
+    }).join('')}</div>
     <h2 class="hub-h">Your repertoire</h2>
     <p class="muted" style="margin:-4px 0 14px">One row per opening, one coin per line. New lines open in Learn; after that, a coin drills the line.</p>
     <div class="card path-progress">
@@ -94,7 +101,7 @@ function renderRepertoire() {
     const any = o.lines.some(started), all = o.lines.every(known);
     flags.push(any);
     const head = { href: `#openings/${o.lines[0].id}/${started(o.lines[0]) ? 'drill' : 'learn'}`, title: `${o.name} — ${o.about}`,
-      html: `${medal(all ? 'green' : any ? 'amber' : 'silver', ic('pawn'), all ? `<span class="node-badge good">${ic('check')}</span>` : '')}
+      html: `${medal(all ? 'green' : any ? 'amber' : 'silver', openingIcon(o), all ? `<span class="node-badge good">${ic('check')}</span>` : '')}
         <span class="snake-name">${esc(o.name)}</span><span class="snake-sub">as ${o.color === 'w' ? 'White' : 'Black'}</span>`,
       cls: o.color === 'b' ? 'as-black' : '' };
     const coins = o.lines.map((l, k) => {
@@ -189,9 +196,10 @@ function renderLearn() {
   board.setMarks(v.marks);
   const kinds = [...new Set(v.arrows.map(a => a.kind))];
   const side = el.querySelector('#side');
-  side.innerHTML = `<div class="card">
+  side.innerHTML = `${openingBanner(line.opening, line.name)}
+    <div class="card">
       <div class="note learn-note">
-        ${ply > 0 ? `<div class="learn-move">${esc(moveWords(last, ply - 1))}</div>` : `<div class="learn-move">${esc(line.opening.name)} · ${esc(line.name)}</div>`}
+        ${ply > 0 ? `<div class="learn-move">${esc(moveWords(last, ply - 1))}</div>` : `<div class="learn-move">About this opening</div>`}
         <p>${sqText(text)}</p>
         ${kinds.length ? `<div class="learn-key">${kinds.map(k => `<span><i class="k-${k}"></i>${KEY[k]}</span>`).join('')}</div>` : ''}
         ${nm && isYours(ply) ? `<div class="learn-next"><i class="k-line"></i>Your next move: ${esc(NAME[nm.piece.toLowerCase()])} ${nm.captured ? 'takes on' : 'to'} ${sqName(nm.to)}</div>` : ''}
@@ -270,7 +278,8 @@ function renderDrill(msg) {
   const noteOf = i => ((NOTES[line.id] || [])[i] || [''])[0];
   const note = ply > 0 ? noteOf(ply - 1) : null;
   const { last } = ply > 0 ? position(ply) : { last: null };
-  side.innerHTML = `<div class="card coachcard ${msg ? 'mistake' : ''}">
+  side.innerHTML = `${openingBanner(line.opening, line.name)}
+    <div class="card coachcard ${msg ? 'mistake' : ''}">
       <div class="title">${msg ? esc(msg) : isYours(ply) ? 'Your move' : '…'}</div>
       <p class="muted">${ply < sans.length ? `Play the ${line.opening.color === 'w' ? 'White' : 'Black'} moves of this line from memory.` : ''}</p>
       ${msg && noteOf(ply) ? `<div class="note learn-note"><div class="learn-move">Why</div><p>${sqText(noteOf(ply))}</p></div>`
@@ -288,7 +297,7 @@ function lineTopbar(doneText = null) {
     : mode === 'learn' ? [`${ply} / ${sans.length}`, 'go']
     : [`Move ${Math.min(ply + 1, sans.length)} of ${sans.length}${slips ? ` · ${slips} slip${slips > 1 ? 's' : ''}` : ''}`, slips ? 'bad' : 'go'];
   topbar({
-    left: titlePill({ back: '#openings', icon: ic('book'), title: esc(line.opening.name), sub: esc(line.name) }),
+    left: titlePill({ back: '#openings', icon: openingIcon(line.opening), title: esc(line.opening.name), sub: esc(line.name) }),
     mid: `<div class="pillgroup">
         <button class="tb-btn ${mode === 'learn' ? 'on' : ''}" id="tb-learn" title="Step through the line with notes">${ic('book')}<span class="label">Learn</span></button>
         <button class="tb-btn ${mode === 'drill' ? 'on' : ''}" id="tb-drill" title="Play your side from memory">${ic('target')}<span class="label">Drill</span></button>
