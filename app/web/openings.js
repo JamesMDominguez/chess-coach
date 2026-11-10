@@ -1,7 +1,7 @@
 // Openings trainer: learn a line move by move, then drill it from memory.
 import { Chess } from './chess.js';
 import { Board, miniBoard } from './board.js';
-import { api, esc, inTime } from './app.js';
+import { api, esc, inTime, topbar, titlePill } from './app.js';
 import { OPENINGS, ALL_LINES } from './openings-data.js';
 import { ic } from './icons.js';
 
@@ -76,15 +76,9 @@ function openLine(id, m) {
   mode = m;
   ply = 0;
   slips = 0;
+  // The opening's name, Learn/Drill and progress are in the top bar (lineTopbar).
   el.innerHTML = `<div class="page">
-    <div class="head"><div class="grow"><a href="#openings" class="small">← Openings</a>
-      <h1>${esc(line.opening.name)}</h1><p class="muted">${esc(line.name)}</p></div>
-      <div class="seg"><button data-m="learn" class="${m === 'learn' ? 'on' : ''}">${ic('book')}Learn</button><button data-m="drill" class="${m === 'drill' ? 'on' : ''}">${ic('target')}Drill</button></div></div>
     <div class="arena"><div><div id="board"></div></div><div class="panel" id="side"></div></div></div>`;
-  el.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
-    if (practice.length) practice = [];
-    location.hash = `#openings/${line.id}/${b.dataset.m}`;
-  });
   board = new Board(el.querySelector('#board'), { onMove, orientation: line.opening.color });
   if (keyHandler) window.removeEventListener('keydown', keyHandler);
   keyHandler = e => {
@@ -130,6 +124,7 @@ function renderLearn() {
   side.querySelector('#first').onclick = () => { ply = 0; renderLearn(); };
   side.querySelector('#prev').onclick = () => step(-1);
   side.querySelector('#next').onclick = () => step(1);
+  lineTopbar();
 }
 
 const isYours = i => (i % 2 === 0 ? 'w' : 'b') === line.opening.color;
@@ -200,6 +195,29 @@ function renderDrill(msg) {
     <div class="card"><div class="bar"><i style="width:${Math.round(100 * ply / sans.length)}%"></i></div>
       <p class="muted small" style="margin-top:6px">${ply} / ${sans.length} moves · ${slips} slip${slips === 1 ? '' : 's'}</p></div>
     ${practice.length ? `<p class="muted small">${practice.length} more due line${practice.length > 1 ? 's' : ''} after this one.</p>` : ''}`;
+  lineTopbar();
+}
+
+/** Top bar for a line: back to the list, its name, Learn/Drill, and how far you are. */
+function lineTopbar(doneText = null) {
+  const status = doneText ? [doneText, slips ? 'bad' : 'good']
+    : mode === 'learn' ? [`${ply} / ${sans.length}`, 'go']
+    : [`Move ${Math.min(ply + 1, sans.length)} of ${sans.length}${slips ? ` · ${slips} slip${slips > 1 ? 's' : ''}` : ''}`, slips ? 'bad' : 'go'];
+  topbar({
+    left: titlePill({ back: '#openings', icon: ic('book'), title: esc(line.opening.name), sub: esc(line.name) }),
+    mid: `<div class="pillgroup">
+        <button class="tb-btn ${mode === 'learn' ? 'on' : ''}" id="tb-learn" title="Step through the line with notes">${ic('book')}<span class="label">Learn</span></button>
+        <button class="tb-btn ${mode === 'drill' ? 'on' : ''}" id="tb-drill" title="Play your side from memory">${ic('target')}<span class="label">Drill</span></button>
+        <span class="sep"></span>
+        <span class="status-pill" data-tone="${status[1]}">${esc(status[0])}</span>
+      </div>`,
+    right: mode === 'drill' ? `<div class="pillgroup"><button class="tb-btn" id="tb-again" title="Start this line again">${ic('repeat')}<span class="label">Restart</span></button></div>` : '',
+  });
+  const go = m => { if (practice.length) practice = []; location.hash = `#openings/${line.id}/${m}`; };
+  document.getElementById('tb-learn').onclick = () => go('learn');
+  document.getElementById('tb-drill').onclick = () => go('drill');
+  const again = document.getElementById('tb-again');
+  if (again) again.onclick = () => startDrill();
 }
 
 async function drillDone() {
@@ -220,6 +238,7 @@ async function drillDone() {
   side.querySelector('#again').onclick = () => startDrill();
   const n = side.querySelector('#nextline');
   if (n) n.onclick = nextPractice;
+  lineTopbar(ok ? 'Perfect' : `Done · ${slips} slip${slips > 1 ? 's' : ''}`);
 }
 
 function nextPractice() {

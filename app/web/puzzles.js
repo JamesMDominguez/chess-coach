@@ -1,7 +1,7 @@
 // Puzzles made from your own mistakes, brought back on a spaced schedule.
 import { Chess, parsePGN, sqIndex } from './chess.js';
 import { Board } from './board.js';
-import { api, state, saveSettings, esc, toast, inTime, refreshBadge } from './app.js';
+import { api, state, saveSettings, esc, toast, inTime, refreshBadge, topbar, titlePill } from './app.js';
 import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment } from './coach.js';
 import { ic } from './icons.js';
 
@@ -17,11 +17,9 @@ export async function show(root, args = []) {
   el.innerHTML = `<div class="page">
     <div class="head"><div class="grow">${T ? '<a class="back-link" href="#puzzles">← All puzzles</a>' : ''}<h1>${T ? esc(T.name) : 'Puzzles'}</h1>
       <p class="muted">${T ? esc(T.tip) + ' These puzzles are all mistakes of this kind; practising them doesn’t change when they’re due.'
-        : 'Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.'}</p></div>
-      ${T ? '' : '<button id="imp">' + ic('download') + 'Import Chess.com games</button>'}</div>
+        : 'Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.'}</p></div></div>
     <div id="body"></div></div>`;
-  const imp = el.querySelector('#imp');
-  if (imp) imp.onclick = () => { epoch++; summary(); };
+  pageTopbar();
   await load();
 }
 
@@ -45,6 +43,7 @@ function next() {
     el.querySelector('#body').innerHTML = `<div class="card" style="max-width:560px"><h2>Done</h2>
       ${sittingScore()}<p>You’ve been through all ${data.total} of these. The tip to keep in mind: ${esc(THEMES[practice].tip)}</p>
       <div class="row"><a class="btn primary" href="#puzzles">${ic('puzzle')}All puzzles</a><a class="btn" href="#play">${ic('pawn')}Play a game</a></div></div>`;
+    pageTopbar();
     return;
   }
   if (!cur) return summary();
@@ -76,8 +75,7 @@ function renderSide(result) {
         <div class="title"><span class="tag ${cur.kind}">${esc(cur.kind)}</span> Find the best move for ${side}</div>
         <p>In ${SOURCE[cur.source] || 'a game'} you played <b>${esc(cur.played_san || cur.played_uci)}</b> here${cur.move_number ? ' (move ' + cur.move_number + ')' : ''}. What’s better?</p>
         ${result === 'wrong' ? `<p style="color:var(--blunder)"><b>Not quite.</b> ${tries > 1 ? esc(hintText(cur.fen, cur.best_uci)) : 'Try again.'}</p>` : ''}
-      </div>
-      <div class="row"><button id="hint">${ic('hint')}Hint</button><button id="give">${ic('eye')}Show answer</button><span style="flex:1"></span><button class="ghost" id="skip">${ic('skip')}Skip</button></div>`;
+      </div>`;
   } else {
     const ex = explain(cur.fen, cur.played_uci, { kind: cur.kind, before: cur.score_before, after: cur.score_after, best_uci: cur.best_uci, best_pv: cur.best_pv, reply_pv: cur.reply_pv });
     const good = phase === 'solved';
@@ -92,15 +90,40 @@ function renderSide(result) {
       </div>
       <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' + ic('next', true) : ic('check') + 'Finish'}</button><button id="replay">${ic('play')}Play through the line</button></div>`;
   }
-  s.innerHTML = sessionHTML() + body + `<div class="muted small">${practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
-  if (phase === 'solve') {
-    s.querySelector('#hint').onclick = () => { board.setMarks({ [sqIndex(cur.best_uci.slice(0, 2))]: 'hint' }); };
-    s.querySelector('#give').onclick = () => answer({ giveUp: true });
-    s.querySelector('#skip').onclick = () => { queue.push(cur); next(); };
-  } else {
+  s.innerHTML = body + `<div class="muted small">${practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
+  if (phase !== 'solve') {
     s.querySelector('#next').onclick = () => { refreshBadge(); next(); };
     s.querySelector('#replay').onclick = replay;
   }
+  el.querySelector('.head').hidden = true;   // the title is in the top bar while solving
+  pageTopbar();
+}
+
+/** Top bar: Puzzles (or the theme, with a way back), the tools, this sitting's progress, Import. */
+function pageTopbar() {
+  const T = practice && THEMES[practice];
+  const solving = !!cur && phase === 'solve';
+  const due = data ? data.due.length : 0;
+  const pill = session && session.total && cur
+    ? `<span class="sep"></span><span class="status-pill" data-tone="${session.streak >= 2 ? 'good' : 'go'}" title="Puzzles finished this sitting${session.streak >= 2 ? ', and right first time in a row' : ''}">${session.finished.size} of ${session.total}${session.streak >= 2 ? ` · 🔥 ${session.streak}` : ''}</span>` : '';
+  topbar({
+    left: titlePill(T ? { back: '#puzzles', icon: ic('target'), title: esc(T.short), sub: 'practice' }
+      : { icon: ic('puzzle'), title: 'Puzzles', sub: data ? `${due} due` : '' }),
+    mid: cur ? `<div class="pillgroup">
+        <button class="icon-btn" id="tb-hint" title="Hint: which piece to move" aria-label="Hint" ${solving ? '' : 'disabled'}>${ic('hint')}</button>
+        <button class="icon-btn" id="tb-give" title="Show the answer" aria-label="Show the answer" ${solving ? '' : 'disabled'}>${ic('eye')}</button>
+        <button class="icon-btn" id="tb-skip" title="Skip for now" aria-label="Skip" ${solving ? '' : 'disabled'}>${ic('skip')}</button>
+        ${pill}
+      </div>` : '',
+    right: T ? '' : `<div class="pillgroup"><button class="tb-btn" id="tb-import" title="Import your Chess.com games">${ic('download')}<span class="label">Import games</span></button></div>`,
+  });
+  const $ = id => document.getElementById(id);
+  if ($('tb-hint')) {
+    $('tb-hint').onclick = () => board.setMarks({ [sqIndex(cur.best_uci.slice(0, 2))]: 'hint' });
+    $('tb-give').onclick = () => answer({ giveUp: true });
+    $('tb-skip').onclick = () => { queue.push(cur); next(); };
+  }
+  if ($('tb-import')) $('tb-import').onclick = () => { epoch++; cur = null; summary(); };
 }
 
 function onMove(mv) {
@@ -152,17 +175,6 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   }
 }
 
-/** The bar at the top of the panel: how far through this sitting, and the streak. */
-function sessionHTML() {
-  if (!session || !session.total) return '';
-  const done = session.finished.size, pct = Math.round(100 * done / session.total);
-  return `<div class="session">
-      <div class="bar"><i style="width:${pct}%"></i></div>
-      <span class="small"><b>${done}</b> of ${session.total}</span>
-      ${session.streak >= 2 ? `<span class="streak" title="Right first time, in a row">🔥 ${session.streak} in a row</span>` : ''}
-    </div>`;
-}
-
 /** "This sitting: 8 of 10 right first time · best streak 5", once you've done some. */
 function sittingScore() {
   if (!session || !session.finished.size) return '';
@@ -202,6 +214,8 @@ async function replay() {
 
 function summary() {
   if (queue.length || cur) data.due = [cur, ...queue].filter(Boolean);
+  el.querySelector('.head').hidden = false;
+  const was = cur; cur = null; pageTopbar(); cur = was;
   const body = el.querySelector('#body');
   const b = data.boxes || {};
   const learning = (b[0] || 0) + (b[1] || 0) + (b[2] || 0) + (b[3] || 0);

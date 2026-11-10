@@ -109,7 +109,32 @@ export async function refreshBadge() {
   try {
     const h = await api('home');
     document.getElementById('nav-due').textContent = h.puzzles_due || '';
+    const st = document.getElementById('streak');
+    st.hidden = !h.streak;
+    st.textContent = `🔥 ${h.streak} day${h.streak === 1 ? '' : 's'}`;
   } catch (e) { /* ignore */ }
+}
+
+/**
+ * The top bar's three page slots, like Photo Studio's and ezinputs': where you
+ * are (left), this page's tools (middle), actions (right). Pages fill them with
+ * HTML and bind their buttons with document.getElementById('tb-…').
+ */
+export function topbar({ left = '', mid = '', right = '' } = {}) {
+  for (const [id, html] of [['tb-left', left], ['tb-mid', mid], ['tb-right', right]]) {
+    const slot = document.getElementById(id);
+    if (slot.innerHTML !== html) slot.innerHTML = html;
+    slot.hidden = !html;
+  }
+}
+
+/** A title pill: optional back link, an icon tile, the title and a quieter line. */
+export function titlePill({ back = null, icon = '', title = '', sub = '' }) {
+  return `<div class="title-pill">
+    ${back ? `<a class="icon-btn" href="${back}" title="Back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></a>` : ''}
+    ${icon ? `<span class="tb-tile">${icon}</span>` : ''}
+    <span class="tb-title">${title}${sub ? `<span class="tb-sub">${sub}</span>` : ''}</span>
+  </div>`;
 }
 
 let current = null;
@@ -121,6 +146,7 @@ async function route() {
   if (current && current.leave) current.leave();
   current = view;
   const el = document.getElementById('view');
+  topbar();
   el.innerHTML = '';
   el.scrollTop = 0;
   document.title = `${TITLES[name] || 'Today'} · Chess Coach`;   // the Mac app shows this in its title bar

@@ -1,7 +1,7 @@
 // Play against the coach: the computer at your level, with feedback on every move.
 import { Chess, START, sqIndex } from './chess.js';
 import { Board, pieceHTML } from './board.js';
-import { api, state, saveSettings, esc, toast } from './app.js';
+import { api, state, saveSettings, esc, toast, topbar, titlePill } from './app.js';
 import { explain, hintText, walk, THEMES, whiteShare } from './coach.js';
 import { ic } from './icons.js';
 
@@ -62,6 +62,7 @@ function setup() {
   board.arrows([]);
   el.querySelector('#top').innerHTML = '';
   el.querySelector('#bottom').innerHTML = '';
+  topbar({ left: titlePill({ icon: ic('pawn'), title: 'New game' }) });
   const s = state.settings;
   el.querySelector('#panel').innerHTML = `<div class="card">
       <h2>New game</h2>
@@ -366,23 +367,64 @@ async function updateEval(c) {
 function renderPanel(status) {
   const p = el.querySelector('#panel');
   p.innerHTML = `<div class="card coachcard" id="coach"></div>
-    <div class="row">
-      <button id="hint" ${g.over ? 'disabled' : ''}>${ic('hint')}Hint</button>
-      <button id="back" ${g.moves.length ? '' : 'disabled'}>${ic('undo')}Take back</button>
-      <button id="flip">${ic('flip')}Flip board</button>
-      <span style="flex:1"></span>
-      ${g.over ? '<button class="primary" id="new">' + ic('plus') + 'New game</button>' : '<button id="resign">' + ic('flag') + 'Resign</button>'}
-    </div>
-    <div class="moves" id="moves"></div>
-    <div class="muted small">${g.coach ? 'Coach is on: it pauses after mistakes.' : 'Coach is off: you’ll see how you did after the game.'} <a href="#" id="toggle">${g.coach ? 'Turn off' : 'Turn on'}</a></div>`;
-  p.querySelector('#hint').onclick = hint;
-  p.querySelector('#back').onclick = takeBack;
-  p.querySelector('#flip').onclick = () => { board.flip(); updateEval(board.chess); };
-  p.querySelector('#toggle').onclick = e => { e.preventDefault(); g.coach = !g.coach; save(); if (!g.coach && waiting) continueAfterMistake(); else renderPanel(); };
-  if (g.over) p.querySelector('#new').onclick = () => { epoch++; localStorage.removeItem(KEY); g = null; viewPly = null; setup(); };
-  else p.querySelector('#resign').onclick = resign;
+    <div class="moves" id="moves"></div>`;
   renderMoves();
   renderCoach({ status });
+  renderTopbar(status);
+}
+
+// ---------------------------------------------------------------- the top bar
+
+/** One or two words on where the game stands, for the status pill. */
+function gameStatus(status) {
+  if (g.over) {
+    const won = (g.over.result === '1-0' && g.userColor === 'w') || (g.over.result === '0-1' && g.userColor === 'b');
+    return g.over.result === '1/2-1/2' ? ['Draw', ''] : won ? ['You won', 'good'] : ['You lost', 'bad'];
+  }
+  if (walking) return ['Walk-through', ''];
+  if (viewPly !== null) return ['Looking back', ''];
+  if (status) return ['Coach is looking…', 'busy'];
+  if (g.retry) return [g.retry.revealed ? 'Coach’s answer' : 'Find a better move', 'bad'];
+  if (waiting) return ['Coach paused', 'bad'];
+  if (busy && !userTurn()) return ['Thinking…', 'busy'];
+  return [userTurn() ? 'Your move' : 'Computer’s move', 'go'];
+}
+
+function renderTopbar(status) {
+  if (!g) return;
+  const [word, tone] = gameStatus(status);
+  const canAct = !g.over && !busy && viewPly === null && !walking;
+  const showEval = !!state.settings.show_eval;
+  topbar({
+    left: titlePill({ icon: ic('pawn'), title: 'vs Computer', sub: `${esc(levelName(g.level))} · You’re ${g.userColor === 'w' ? 'White' : 'Black'}` }),
+    mid: `<div class="pillgroup">
+        <button class="icon-btn" id="tb-hint" title="Hint (⌘I)" aria-label="Hint" ${canAct && userTurn() && !waiting ? '' : 'disabled'}>${ic('hint')}</button>
+        <button class="icon-btn" id="tb-back" title="Take back (⌘Z)" aria-label="Take back" ${!busy && (g.moves.length || g.retry) ? '' : 'disabled'}>${ic('undo')}</button>
+        <button class="icon-btn" id="tb-flip" title="Flip board (⌘F)" aria-label="Flip board">${ic('flip')}</button>
+        <span class="sep"></span>
+        <button class="icon-btn ${showEval ? 'on' : ''}" id="tb-eval" title="Evaluation bar while playing: ${showEval ? 'on' : 'off'}" aria-label="Evaluation bar" aria-pressed="${showEval}">${ic('evalbar')}</button>
+        <button class="icon-btn ${g.coach ? 'on' : ''}" id="tb-coach" title="${g.coach ? 'Coach is on: it pauses after mistakes' : 'Coach is off: you’ll see how you did after the game'}" aria-label="Coach" aria-pressed="${g.coach}">${ic('coach')}</button>
+        <span class="sep"></span>
+        <span class="status-pill" data-tone="${tone}">${esc(word)}</span>
+      </div>`,
+    right: `<div class="pillgroup">
+        ${g.over ? '' : `<button class="tb-btn" id="tb-resign" title="Resign">${ic('flag')}<span class="label">Resign</span></button>`}
+        <button class="tb-btn ${g.over ? 'primary' : ''}" id="tb-new" title="New game (⌘N)">${ic('plus')}<span class="label">New game</span></button>
+      </div>`,
+  });
+  const $ = id => document.getElementById(id);
+  $('tb-hint').onclick = hint;
+  $('tb-back').onclick = takeBack;
+  $('tb-flip').onclick = () => { board.flip(); updateEval(board.chess); };
+  $('tb-eval').onclick = async () => { await saveSettings({ show_eval: !showEval }); renderTopbar(); updateEval(board.chess); };
+  $('tb-coach').onclick = () => {
+    g.coach = !g.coach; save();
+    toast(g.coach ? 'Coach on: it pauses after mistakes.' : 'Coach off: you’ll see how you did after the game.');
+    if (!g.coach && (waiting || g.retry)) { if (g.retry) playAfterRetry(g.retry.uci); else continueAfterMistake(); }
+    else renderTopbar();
+  };
+  if ($('tb-resign')) $('tb-resign').onclick = resign;
+  $('tb-new').onclick = () => command('new');
 }
 
 function renderMoves() {
@@ -593,6 +635,7 @@ function walkTo(i) {
   const c = new Chess(step ? step.fen : j.fen);
   board.set(c, { lastMove: step ? step.move : null, movable: null });
   updateEval(c);
+  renderTopbar();
   const next = steps[walking.i + 1];
   board.arrows(next ? [{ from: next.move.from, to: next.move.to, kind: walking.tab === 'best' ? 'best' : next.mine ? 'line' : 'bad' }] : []);
   board.setMarks(walking.tab === 'bad' && ex.target !== null && walking.i <= 0 ? { [ex.target]: 'bad' } : {});

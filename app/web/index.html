@@ -14,11 +14,19 @@
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><img class="logo" src="logo.svg" alt="">Chess Coach</div>
-  <span class="spacer"></span>
-  <span class="status" id="engine-status"></span>
-  <button class="icon-btn" id="theme-btn"></button>
-  <button class="icon-btn" id="refresh" title="Refresh" aria-label="Refresh"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-8-8c2.24 0 4.38.89 6 2.44L20 8.5"/><path d="M20 4v4.5h-4.5"/></svg></button>
+  <div class="tb-start">
+    <div class="brand"><img class="logo" src="logo.svg" alt="">Chess Coach</div>
+    <div id="tb-left" class="tb-slot"></div>
+  </div>
+  <div id="tb-mid" class="tb-slot"></div>
+  <div class="tb-end">
+    <div id="tb-right" class="tb-slot"></div>
+    <div class="pillgroup">
+      <span class="streak-pill" id="streak" hidden title="Days in a row you’ve practised"></span>
+      <button class="icon-btn" id="theme-btn"></button>
+      <button class="icon-btn" id="refresh" title="Refresh" aria-label="Refresh"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-8-8c2.24 0 4.38.89 6 2.44L20 8.5"/><path d="M20 4v4.5h-4.5"/></svg></button>
+    </div>
+  </div>
 </header>
 <nav class="rail" aria-label="Sections">
   <div class="rail-tab still" id="rail-tab"></div>
