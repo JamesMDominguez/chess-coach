@@ -2,7 +2,7 @@
 import { Chess, START, sqIndex } from './chess.js';
 import { Board, pieceHTML } from './board.js';
 import { api, state, saveSettings, esc, toast, topbar, titlePill } from './app.js';
-import { explain, hintText, walk, THEMES, whiteShare, themeOf, winChance } from './coach.js';
+import { explain, hintText, walk, THEMES, whiteShare, themeOf, winChance, whyNot } from './coach.js';
 import { ic } from './icons.js';
 
 const KEY = 'cc-game';
@@ -160,7 +160,9 @@ async function afterUserMove(ply, fenBefore, m) {
       engineMove();
     } else {
       retry.tries++;
-      retry.last = { san: m.san, kind: j ? j.kind : null };
+      // Why this try doesn't work either: the opponent's best answer to it.
+      const why = j && j.reply_pv ? whyNot({ fen: fenBefore, uci: m.uci, best: j.before, bestPv: j.best_pv, after: j.after, replyPv: j.reply_pv }) : null;
+      retry.last = { san: m.san, uci: m.uci, kind: j ? j.kind : null, why, replyPv: j ? j.reply_pv : [], fen: fenBefore };
       g.moves.pop();
       rebuild();
       if (retry.tries >= 2) retry.revealed = true;
@@ -610,7 +612,11 @@ function retryCard(c) {
   }
   c.innerHTML = `<div class="title"><span class="tag ${j.kind}">${esc(ex.title)}</span> ${esc(r.san)}</div>
     <p><b>${esc(TEASER[ex.theme] || TEASER.position)}</b> I’ve taken it back — can you find a better move?</p>
-    ${r.last ? `<p style="color:var(--q-blunder)">Not quite — ${esc(r.last.san)} isn’t it either. One more try.</p>` : ''}
+    ${r.last ? (r.last.why ? `<div class="why-not">
+        <p class="why-head">${ic('flag')}${esc(r.last.why.headline)}</p>
+        <ul class="reasons open">${r.last.why.reasons.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+        <div class="row"><button id="show-try">${ic('play')}Show what happens</button><span class="muted small">Then find a better move — one more try.</span></div>
+      </div>` : `<p style="color:var(--q-blunder)">Not quite — ${esc(r.last.san)} isn’t it either. One more try.</p>`) : ''}
     ${clues.map(x => `<div class="note" style="min-height:0;margin-top:8px">💡 ${esc(x)}</div>`).join('')}
     <div class="row" style="margin-top:12px">
       ${r.clue < 2 ? `<button class="tonal" id="clue">${ic('hint')}${r.clue ? 'Another clue' : 'Give me a clue'}</button>` : ''}
@@ -619,8 +625,28 @@ function retryCard(c) {
     </div>`;
   const cl = c.querySelector('#clue');
   if (cl) cl.onclick = retryClue;
+  const st = c.querySelector('#show-try');
+  if (st) st.onclick = () => showTry(r.last);
   c.querySelector('#reveal').onclick = () => { r.revealed = true; save(); render(); };
   c.querySelector('#keep').onclick = () => playAfterRetry(r.uci);
+}
+
+/** Play your wrong try and the opponent's answer on the board, then put the position back. */
+async function showTry(last) {
+  const id = epoch, x = new Chess(last.fen);
+  busy = true;
+  board.arrows([]); board.setMarks({});
+  for (const u of [last.uci, ...(last.replyPv || []).slice(0, 3)]) {
+    const m = x.move(u);
+    if (!m) break;
+    board.set(x, { lastMove: m, movable: null });
+    await new Promise(res => setTimeout(res, 800));
+    if (id !== epoch) return;
+  }
+  await new Promise(res => setTimeout(res, 600));
+  if (id !== epoch) return;
+  busy = false;
+  render();
 }
 
 /** You found a better move after a mistake (or played the one the coach showed). */

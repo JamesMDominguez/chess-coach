@@ -680,6 +680,7 @@ def api_puzzle_answer(b, pid):
             return {"error": "no such puzzle"}
         ok = b["uci"] == p["best_uci"]
         also = False
+        refutation = None   # for a wrong try: the opponent's best answer to it, so the page can say why
         if not ok and b.get("fen_after"):
             mated = b.get("mated", False)
             if mated:
@@ -687,6 +688,8 @@ def api_puzzle_answer(b, pid):
             else:
                 after = analyse_cached(b["fen_after"])
                 mine = win_chance(flip(top_score(after))) if after else 50.0
+                if after:
+                    refutation = {"after": flip(after[0]["score"]), "reply_pv": after[0]["pv"][:8], "win_after": round(mine, 1)}
                 # How close to the best counts: 4 points of winning chances, more for "plan" puzzles.
                 tol = max(2, min(12, float(b.get("tolerance", 4))))
                 if mine >= p["win_before"] - tol and mine > 40:
@@ -699,7 +702,7 @@ def api_puzzle_answer(b, pid):
                         (box, due, 1 if ok else 0, "ok" if ok else "miss", now, p["id"]))
             con.execute("insert into activity (at, kind, ok) values (?, 'puzzle', ?)", (now, 1 if ok else 0))
         p = con.execute("select * from puzzles where id = ?", (int(pid),)).fetchone()
-    return {"correct": ok, "also_good": also, "puzzle": puzzle_json(p)}
+    return {"correct": ok, "also_good": also, "puzzle": puzzle_json(p), "refutation": None if ok else refutation}
 
 
 def api_openings(q):

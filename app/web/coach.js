@@ -607,3 +607,46 @@ export function warmLabels(puzzles) {
   const idle = window.requestIdleCallback || (f => setTimeout(() => f(null), 30));
   if (todo.length) idle(step);
 }
+
+// ---------------------------------------------------------------- why a try doesn't work
+//
+// For a move you try in a puzzle (or as a second try in a game): what the
+// opponent does against it, and why that hurts — the same reasoning as for game
+// mistakes, plus, when nothing is lost, how it misses the puzzle's idea.
+
+const MISSES = {
+  mate: 'It isn’t checkmate — and after it the mating chance may be gone.',
+  fork: 'It doesn’t attack two things at once, so nothing is won.',
+  pin: 'It doesn’t use the pinned piece, so nothing is won.',
+  hanging: 'It doesn’t take the undefended piece — it’s still there for the taking.',
+  win: 'It doesn’t win anything. Look again at checks, captures and attacks.',
+  save: 'Your piece is still in trouble after it.',
+  threat: 'It doesn’t stop what your opponent wants to do.',
+  plan: 'It’s playable, but it doesn’t improve your position much.',
+};
+
+/**
+ * try: {fen, uci, best: score before (best play), bestPv, after: score after the try
+ * (the trier's side), replyPv, concept key?}. Returns {san, verdict, headline, reasons,
+ * threat: {from,to}|null, target, replyLine}.
+ */
+export function whyNot({ fen, uci, best, bestPv, after, replyPv, concept = null }) {
+  const c = new Chess(fen), m = c.clone().move(uci);
+  const san = m ? m.san : uci;
+  const wb = winChance(best), wa = winChance(after), drop = Math.max(0, wb - wa);
+  const kind = drop >= 15 ? 'blunder' : drop >= 10 ? 'mistake' : 'inaccuracy';
+  const ex = explain(fen, uci, { kind, before: best, after, best_pv: bestPv || [], reply_pv: replyPv || [] });
+  const st = standing(after);
+  const losesMaterial = ex.target !== null;
+  const losing = wa < 35 || (after && after.mate < 0) || losesMaterial;
+  const generic = r => /^It gives (White|Black) a strong answer|^This gives away|^It weakens/.test(r);
+  let reasons = ex.reasons.filter(r => !generic(r) && !/^Moving your king gives up castling|^You moved your|^Bringing the queen|^Pawn moves on the edge/.test(r));
+  if (!reasons.length && concept && MISSES[concept]) reasons = [MISSES[concept]];
+  if (!reasons.length) reasons = ex.reasons.slice(0, 1);
+  if (concept && MISSES[concept] && !reasons.includes(MISSES[concept]) && !losing) reasons.push(MISSES[concept]);
+  const headline = after && after.mate < 0 ? `${san} doesn’t work — it lets your opponent checkmate you.`
+    : losing && wa < 35 ? `${san} doesn’t work — after it you’d ${st === 'equal' ? 'only be equal' : st.replace(/^are /, 'be ')}.`
+    : losing ? `${san} doesn’t work — it loses material.`
+    : `${san} is playable, but there’s something much stronger.`;
+  return { san, verdict: losing ? 'loses' : 'weaker', headline, reasons: reasons.slice(0, 3), threat: ex.threat, target: ex.target, replyLine: ex.replyLine };
+}

@@ -2,12 +2,13 @@
 import { Chess, parsePGN, sqIndex } from './chess.js';
 import { Board } from './board.js';
 import { api, state, saveSettings, esc, toast, inTime, refreshBadge, topbar, titlePill } from './app.js';
-import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey, themeKey } from './coach.js';
+import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey, themeKey, whyNot } from './coach.js';
 import { ic } from './icons.js';
 import * as catalog from './catalog.js';
 import { lessonCards } from './lessons.js';
 
 let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
+let wrong = null;      // your last wrong try: {fen (after it), uci, why, replyPv, lineFen?}
 let hintLevel = 0;      // 0 none, 1 the concept's hint, 2 which piece
 let line = null;       // playing out a forcing line: {chess, at (index in best_pv), done, need}
 let session = null;   // this sitting: {total, finished: Set of ids, right, streak, best}
@@ -88,6 +89,7 @@ function next() {
   layout();
   hintLevel = 0;
   line = null;
+  wrong = null;
   const c = new Chess(cur.fen);
   board.setOrientation(c.turn);
   board.arrows([]);
@@ -105,6 +107,7 @@ const prevMove = p => p.prev_uci ? { from: sqIndex(p.prev_uci.slice(0, 2)), to: 
 /** Hints: first the concept's hint, then the piece to move. */
 function giveHint() {
   if (phase !== 'solve' && phase !== 'line') return;
+  if (wrong) tryAgain();
   hintLevel = Math.min(2, hintLevel + 1);
   if (hintLevel >= 2) {
     const u = phase === 'line' ? cur.best_pv[line.at] : cur.best_uci;
@@ -136,11 +139,17 @@ function renderSide(result) {
     body = `<div class="card coachcard concept">
         <div class="title">${chip}<span class="muted small" style="font-style:normal;font-family:var(--sans)">${side} to move</span></div>
         ${phase === 'line'
-          ? `<p class="prompt"><b>${result === 'lineWrong' ? 'Close — there’s a stronger move here. Play the green arrow.' : 'Good! Keep going.'}</b> ${togo} more move${togo > 1 ? 's' : ''} to finish the idea.</p>`
+          ? `<p class="prompt"><b>${result === 'lineWrong' ? 'Not that one.' : 'Good! Keep going.'}</b> ${togo} more move${togo > 1 ? 's' : ''} to finish the idea.</p>`
           : `<p class="prompt">${esc(concept.prompt)}</p>
              ${last ? `<p class="lastmove">↳ ${esc(last)}</p>` : ''}
              ${concept.steps > 1 ? `<p class="small muted">This one takes ${concept.steps} moves — play them all.</p>` : ''}
-             ${result === 'wrong' ? `<p style="color:var(--q-blunder)"><b>Not quite.</b> Try again${tries > 1 ? ' — or take a hint' : ''}.</p>` : ''}`}
+             ${result === 'wrong' && !wrong ? `<p style="color:var(--q-blunder)"><b>Not quite.</b> Try again${tries > 1 ? ' — or take a hint' : ''}.</p>` : ''}`}
+        ${wrong ? `<div class="why-not">
+            <p class="why-head">${ic('flag')}${esc(wrong.why.headline)}</p>
+            <ul class="reasons open">${wrong.why.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+            <div class="row"><button class="primary" id="try-again">${ic('undo')}Try again</button>
+              <button id="show-what">${ic('play')}Show what happens</button></div>
+          </div>` : ''}
         ${hintLevel >= 1 ? `<div class="note" style="min-height:0;margin-top:8px">💡 ${esc(concept.hint)}</div>` : ''}
         ${hintLevel >= 2 ? `<div class="note" style="min-height:0;margin-top:6px">💡 ${esc(hintText(phase === 'line' ? line.chess.fen() : cur.fen, phase === 'line' ? cur.best_pv[line.at] : cur.best_uci))}</div>` : ''}
         ${phase === 'solve' ? `<p class="small muted origin">${origin}</p>` : ''}
@@ -162,6 +171,10 @@ function renderSide(result) {
         <button class="ghost" id="hide" title="Never show this puzzle again">${ic('flag')}Not useful</button></div>`;
   }
   s.innerHTML = body + `<div class="muted small">${practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
+  if (wrong) {
+    s.querySelector('#try-again').onclick = tryAgain;
+    s.querySelector('#show-what').onclick = playRefutation;
+  }
   if (phase === 'solved' || phase === 'shown') {
     s.querySelector('#next').onclick = () => { refreshBadge(); next(); };
     s.querySelector('#replay').onclick = replay;
@@ -202,6 +215,7 @@ function pageTopbar() {
   if ($('tb-hint')) {
     $('tb-hint').onclick = giveHint;
     $('tb-give').onclick = () => {
+      if (wrong) tryAgain();
       if (phase === 'line') {   // mid-line: show the next move of the idea
         const w = new Chess(line.chess.fen()).find(cur.best_pv[line.at]);
         if (w) board.arrows([{ from: w.from, to: w.to, kind: 'best' }]);
@@ -214,6 +228,7 @@ function pageTopbar() {
 }
 
 function onMove(mv) {
+  if (wrong) return false;   // your wrong try is on the board: Try again first
   if (phase === 'line') return lineMove(mv);
   if (phase !== 'solve') return false;
   const c = new Chess(cur.fen), m = c.move(mv);
@@ -269,8 +284,16 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
     renderSide();
   } else {
     if (tries === 1) queue.push(cur);
-    board.flash([uci.slice(0, 2), uci.slice(2, 4)], 'bad');
-    setTimeout(() => { if (id === epoch && phase === 'solve') board.set(new Chess(cur.fen), { lastMove: null, movable: c.turn }); }, 500);
+    if (r.refutation) {
+      // Keep your try on the board and say why it fails: their best answer, and what it does.
+      const why = whyNot({ fen: cur.fen, uci, best: cur.score_before, bestPv: cur.best_pv, after: r.refutation.after,
+        replyPv: r.refutation.reply_pv, concept: conceptKey(cur) });
+      wrong = { fen: fenAfter, uci, why, replyPv: r.refutation.reply_pv };
+      showWrong();
+    } else {
+      board.flash([uci.slice(0, 2), uci.slice(2, 4)], 'bad');
+      setTimeout(() => { if (id === epoch && phase === 'solve') board.set(new Chess(cur.fen), { lastMove: null, movable: c.turn }); }, 500);
+    }
     renderSide('wrong');
   }
 }
@@ -288,6 +311,38 @@ function flashBoard(kind) {
   b.classList.remove('flash-good', 'flash-bad');
   void b.offsetWidth;   // restart the animation
   b.classList.add('flash-' + kind);
+}
+
+/** Your wrong try on the board: the opponent's answer in red, the piece it goes after marked. */
+function showWrong() {
+  const after = new Chess(wrong.fen);
+  board.set(after, { lastMove: { from: sqIndex(wrong.uci.slice(0, 2)), to: sqIndex(wrong.uci.slice(2, 4)) }, movable: null });
+  const r = wrong.replyPv && wrong.replyPv[0];
+  board.arrows(r ? [{ from: r.slice(0, 2), to: r.slice(2, 4), kind: 'bad' }] : []);
+  board.setMarks(wrong.why.target !== null && wrong.why.target !== undefined ? { [wrong.why.target]: 'bad' } : {});
+}
+
+/** "Show what happens": play the opponent's punishing line after your try. */
+async function playRefutation() {
+  const id = epoch, c = new Chess(wrong.fen);
+  board.arrows([]); board.setMarks({});
+  for (const u of wrong.replyPv.slice(0, 4)) {
+    await new Promise(r => setTimeout(r, 750));
+    if (id !== epoch || !wrong) return;
+    const m = c.move(u);
+    if (!m) break;
+    board.set(c, { lastMove: m, movable: null });
+  }
+}
+
+/** Back to the position before your wrong try. */
+function tryAgain() {
+  const lineFen = wrong && wrong.lineFen;
+  wrong = null;
+  board.arrows([]); board.setMarks({});
+  if (phase === 'line' && line) board.set(line.chess, { lastMove: null, movable: line.chess.turn });
+  else { const c = new Chess(cur.fen); board.set(c, { lastMove: prevMove(cur), movable: c.turn }); }
+  renderSide();
 }
 
 /** The computer's answer in a forcing line, then your turn. */
@@ -323,12 +378,23 @@ function lineMove(mv) {
     lineReply();
     return true;
   }
-  // Not the line: show the stronger move and let you play it.
-  const w = new Chess(line.chess.fen()).find(want);
-  board.flash([m.from, m.to], 'bad', 600);
-  if (w) board.arrows([{ from: w.from, to: w.to, kind: 'best' }]);
-  renderSide('lineWrong');
+  // Not the line: say why (ask the engine about both positions), then let you try again.
+  line.misses = (line.misses || 0) + 1;
+  explainLineMiss(m.uci, test.fen());
   return false;
+}
+
+async function explainLineMiss(uci, fenAfter) {
+  const id = epoch, fen = line.chess.fen();
+  const [b, a] = await Promise.all([api('analyse', { fen, depth: 12, movetime: 500 }), api('analyse', { fen: fenAfter, depth: 12, movetime: 500 })]);
+  if (id !== epoch || phase !== 'line') return;
+  const best = b.lines[0], ans = a.lines[0];
+  if (!best || !ans) { renderSide('lineWrong'); return; }
+  const flipScore = sc => Object.fromEntries(Object.entries(sc).map(([k, v]) => [k, -v]));
+  const why = whyNot({ fen, uci, best: best.score, bestPv: best.pv, after: flipScore(ans.score), replyPv: ans.pv, concept: conceptKey(cur) });
+  wrong = { fen: fenAfter, uci, why, replyPv: ans.pv, lineFen: fen };
+  showWrong();
+  renderSide('lineWrong');
 }
 
 function lineSolved() {
