@@ -150,7 +150,9 @@ export function pathHTML(mk, lib) {
     const r = rt(lib, st.key);
     const badge = st.locked ? `<span class="node-badge">${ic('lock')}</span>` : st.level >= 5 ? `<span class="node-badge good">${ic('check')}</span>` : '';
     const sub = st.locked ? 'Locked' : !st.total ? 'No puzzles yet' : r.tries ? `rating ${r.rating}` : '';
-    return `<a class="path-step ${state}" href="#puzzles/lesson/${st.key}" style="left:${nodeX(i)}px;top:${nodeY(i)}px" title="${esc(c.name)} — ${esc(hint)}">
+    // A step opens its puzzles straight away; a locked or empty one says why when clicked.
+    const go = !st.locked && st.total ? `href="#puzzles/path/${st.key}"` : `href="#puzzles" data-why="${esc(hint)}"`;
+    return `<a class="path-step ${state}" ${go} style="left:${nodeX(i)}px;top:${nodeY(i)}px" title="${esc(c.name)} — ${esc(hint)}">
       <span class="step-tag">${st.current ? (st.level ? 'Continue' : 'Start here') : 'Step ' + (i + 1)}</span>
       ${starArc(st.locked ? 0 : st.level)}
       ${medal(kind, c.icon, badge)}
@@ -217,7 +219,7 @@ export function pathCardHTML(mk, lib) {
     ${r.tries ? `<p class="small"><span class="muted">Your puzzle rating here:</span> <b>${r.rating}</b>${r.rating !== r.week_ago ? ` <span class="${r.rating > r.week_ago ? 'up' : 'down'}">${r.rating > r.week_ago ? '▲' : '▼'} ${Math.abs(r.rating - r.week_ago)} this week</span>` : ''}</p>` : ''}
     <div class="row">
       <a class="btn primary" href="#puzzles/path/${st.key}">${ic('target')}${st.level ? 'Practise · level ' + (st.level + 1) : 'Start level 1'}</a>
-      <a class="btn" href="#puzzles/lesson/${st.key}">${ic('book')}About this step</a>
+      ${st.own ? `<a class="btn" href="#puzzles/all/${st.key}">${ic('puzzle')}Your ${st.own} from games</a>` : ''}
     </div>
   </div>`;
 }

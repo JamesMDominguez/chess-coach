@@ -25,7 +25,7 @@ export async function show(root, args = []) {
   practice = args[0] === 'theme' && THEMES[args[1]]
     ? { ...THEMES[args[1]], back: '#puzzles', icon: ic('target'), match: p => themeKey(p) === args[1] }
     : args[0] === 'path' && CONCEPTS[args[1]]   // a step of the path: up to 5 puzzles that count toward its levels
-    ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, path: args[1], back: `#puzzles/lesson/${args[1]}`, icon: ic('coach'), match: p => conceptKey(p) === args[1] }
+    ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, path: args[1], back: '#puzzles', icon: ic('coach'), match: p => conceptKey(p) === args[1] }
     : args[0] === 'daily'            // Daily practice: due puzzles + your weakest concept, then a summary
     ? { name: 'Daily practice', short: 'Daily practice', tip: '', daily: true, back: '#home', icon: ic('target'), match: () => true }
     : args[0] === 'one' && args[1]   // one puzzle from the catalog
@@ -208,7 +208,7 @@ async function pathDone() {
       <p>${right}/${done} right first time${(session && session.xp) ? ` · +${session.xp} XP` : ''}</p>
       <p class="muted">${st.level >= 5 ? 'Every level of this step is done.' : `${st.next} more right answer${st.next > 1 ? 's' : ''} to level ${st.level + 1}. Puzzles you got right come back on their schedule; ones you missed come back tomorrow.`}</p>
       <div class="row" style="justify-content:center;margin-top:12px">
-        ${nextStep && !nextStep.locked && st.level >= 1 ? `<a class="btn primary" href="#puzzles/lesson/${nextStep.key}">${ic('next')}Next step: ${esc(CONCEPTS[nextStep.key].name)}</a>` : ''}
+        ${nextStep && !nextStep.locked && st.level >= 1 ? `<a class="btn primary" href="#puzzles/path/${nextStep.key}">${ic('next')}Next step: ${esc(CONCEPTS[nextStep.key].name)}</a>` : ''}
         <button id="again">${ic('repeat')}Practise again</button>
         <a class="btn" href="#puzzles">${ic('prev')}Back to the path</a>
       </div>
@@ -713,6 +713,7 @@ async function hub() {
     <p class="muted" style="margin:-4px 0 14px">Learn one idea at a time. Each step has 5 levels — earn them by solving its puzzles right first time. The next step opens at level 1.</p>
     <div class="path-layout"><div class="path-col">${pathProgressHTML(mk.mistakes, lib)}${pathHTML(mk.mistakes, lib)}</div><div class="path-side">${pathCardHTML(mk.mistakes, lib)}</div></div>
   </div>`;
+  el.querySelectorAll('.path-step[data-why]').forEach(a => a.onclick = e => { e.preventDefault(); toast(a.dataset.why); });
   renderImport();
 }
 
