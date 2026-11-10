@@ -1,7 +1,7 @@
 // Puzzles made from your own mistakes, brought back on a spaced schedule.
 import { Chess, parsePGN, sqIndex } from './chess.js';
 import { Board } from './board.js';
-import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, topbar, titlePill, showXp } from './app.js';
+import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, topbar, titlePill, showXp, learnSwitch } from './app.js';
 import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
 import { ic } from './icons.js';
 import * as catalog from './catalog.js';
@@ -678,7 +678,7 @@ async function hub() {
   const [p, mk, lib] = await Promise.all([api('puzzles'), api('mistakes'), api('library/progress')]);
   if (id !== epoch) return;
   data = p;
-  topbar({ left: titlePill({ icon: ic('puzzle'), title: 'Puzzles', sub: `${p.due.length} due` }) });
+  topbar({ left: titlePill({ icon: ic('coach'), title: 'Learn', sub: `${p.due.length} puzzles due` }), mid: learnSwitch('puzzles') });
   const b = p.boxes || {};
   const learning = (b[0] || 0) + (b[1] || 0) + (b[2] || 0) + (b[3] || 0);
   el.innerHTML = `<div class="page" id="hub">

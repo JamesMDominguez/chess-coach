@@ -8,6 +8,7 @@ import { watch as watchDropdowns } from './dropdown.js';
 import { sound, STYLES as SOUND_STYLES, play as playSound } from './sounds.js';
 import { warmLabels } from './coach.js';
 import { Board } from './board.js';
+import { ic } from './icons.js';
 
 const VIEWS = { home, play, puzzles, openings, settings: settingsPage };
 
@@ -242,14 +243,31 @@ function navKind(from, to) {
   return b.length > a.length ? 'forward' : b.length < a.length ? 'back' : 'switch';
 }
 
+/**
+ * Learn: Puzzles and Openings share one rail item, with a switch between them
+ * in the top bar's middle on their main pages. The rail item opens whichever
+ * you used last.
+ */
+const LEARN = ['puzzles', 'openings'];
+export function learnSwitch(active) {
+  return `<nav class="learn-switch" aria-label="Learn">${[['puzzles', 'puzzle', 'Puzzles'], ['openings', 'book', 'Openings']].map(([k, icon, label]) =>
+    `<a href="#${k}" class="${k === active ? 'on' : ''}" ${k === active ? 'aria-current="page"' : ''}>${ic(icon)}${label}</a>`).join('')}</nav>`;
+}
+
 async function route() {
   if (location.hash === '#lessons') { location.replace('#puzzles/lessons'); return; }   // Lessons lives in Puzzles now
+  if (location.hash === '#learn') { let last = 'puzzles'; try { last = localStorage.getItem('learnTab') || last; } catch (e) { /* none */ } location.replace('#' + last); return; }
   const hash = location.hash || '#home';
   const name = (hash.slice(1).split('/')[0]) || 'home';
+  if (LEARN.includes(name)) {
+    try { localStorage.setItem('learnTab', name); } catch (e) { /* fine */ }
+    document.getElementById('nav-learn').setAttribute('href', '#' + name);
+  }
+  const railName = LEARN.includes(name) ? 'learn' : name;
   const view = VIEWS[name] || home;
   const el = document.getElementById('view');
   const swap = async () => {
-    document.querySelectorAll('.rail a').forEach(a => a.dataset.view === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+    document.querySelectorAll('.rail a').forEach(a => a.dataset.view === railName ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     // During a page transition the tab jumps and the transition itself slides it (see style.css).
     if (document.documentElement.classList.contains('vt')) document.getElementById('rail-tab').classList.add('still');
     placeRailTab();
@@ -278,10 +296,10 @@ async function route() {
   }
   refreshBadge();
 }
-const TITLES = { home: 'Today', play: 'Play', puzzles: 'Puzzles', lessons: 'Lessons', openings: 'Openings', settings: 'Settings' };
+const TITLES = { home: 'Today', play: 'Play', puzzles: 'Learn · Puzzles', lessons: 'Lessons', openings: 'Learn · Openings', settings: 'Settings' };
 
 // Commands from the Mac app's menus (Game and Go), via window.cc.command(name).
-const GO = { today: '#home', play: '#play', puzzles: '#puzzles', lessons: '#puzzles/lessons', openings: '#openings', settings: '#settings' };
+const GO = { today: '#home', play: '#play', learn: '#learn', puzzles: '#puzzles', lessons: '#puzzles/lessons', openings: '#openings', settings: '#settings' };
 window.cc = {
   command(name) {
     if (GO[name]) { location.hash = GO[name]; return; }

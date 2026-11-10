@@ -1,7 +1,7 @@
 // Openings trainer: learn a line move by move, then drill it from memory.
 import { Chess } from './chess.js';
 import { Board, miniBoard } from './board.js';
-import { api, esc, inTime, topbar, titlePill, showXp } from './app.js';
+import { api, esc, inTime, topbar, titlePill, showXp, learnSwitch } from './app.js';
 import { OPENINGS, ALL_LINES } from './openings-data.js';
 import { ic } from './icons.js';
 
@@ -44,6 +44,7 @@ function boxes(l) {
 
 function list() {
   const due = dueLines();
+  topbar({ left: titlePill({ icon: ic('coach'), title: 'Learn', sub: `${due.length} line${due.length === 1 ? '' : 's'} due` }), mid: learnSwitch('openings') });
   const group = color => OPENINGS.filter(o => o.color === color).map(o => `
     <div class="card">
       <h2>${esc(o.name)}</h2>

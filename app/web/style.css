@@ -1016,3 +1016,11 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .coachcard .title:has(.diff-chip) { flex-wrap: wrap; row-gap: 6px; }
 .diff-chip, .concept-chip { white-space: nowrap; }
 
+
+/* Learn: Puzzles | Openings, in the top bar's middle */
+.learn-switch { display: flex; gap: 4px; padding: 5px; background: var(--sheet); border-radius: var(--md-sys-shape-corner-large); }
+.learn-switch a { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: var(--md-sys-shape-corner-medium);
+  color: var(--muted); text-decoration: none; font-weight: 600; transition: background-color var(--md-sys-motion-duration-short) linear, color var(--md-sys-motion-duration-short) linear; }
+.learn-switch a svg.i { width: 20px; height: 20px; }
+.learn-switch a:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.learn-switch a.on { background: var(--accent-soft); color: var(--accent-text); }

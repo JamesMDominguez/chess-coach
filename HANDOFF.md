@@ -20,6 +20,8 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
 - **Badges:** 24 milestones (`BADGES` in `server.py`), worked out from existing data, stored in the `badges` table. Every XP `state` carries `new_badges`; `announceBadges` in `app.js` shows a snackbar and posts `/api/badges/seen`. There's a card on Today and a full shelf at `#home/badges`.
 - **The ladder:** on the Play page under New game. A rung is cleared by beating that level or any level above it (`ladder_state` in `server.py`, `GET /api/ladder`). Challenge starts a game at the next rung; a new rung gives +50 XP and a note in the game review.
 
+- **Learn tab:** Puzzles and Openings share one rail item, Learn. Their main pages show a Puzzles | Openings switch in the top bar's middle (`learnSwitch` in `app.js`), and the rail item reopens the last one used. The `#puzzles` and `#openings` routes are unchanged.
+
 ## How it's built
 - `app/server.py` is Python 3.9 standard library only.
   - It serves on port **8772**.
