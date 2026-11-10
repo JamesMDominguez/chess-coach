@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     var quitting = false
     var builtAt: Date?            // when this copy of the app was built (see watchForRebuild)
     var rebuilt = false
+    var titleWatch: NSKeyValueObservation?   // the page's title ("Play · Chess Coach") → the window's
 
     // MARK: launch and quit
 
@@ -193,6 +194,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         web.navigationDelegate = self
         web.isHidden = true
         web.setValue(false, forKey: "drawsBackground")
+        titleWatch = web.observe(\.title, options: [.new]) { [weak self] w, _ in
+            guard let t = w.title, !t.isEmpty else { return }
+            self?.window.title = t
+        }
 
         loading = buildLoading(in: window.contentView!.bounds)
 
@@ -385,6 +390,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         if web.url == nil { if serverAnswers() { show() } } else { web.reload() }
     }
     @objc func openLog() { NSWorkspace.shared.open(logURL) }
+
+    // Game and Go menus: passed to the page (window.cc.command in app.js).
+    func page(_ command: String) { web.evaluateJavaScript("window.cc && window.cc.command('\(command)')") }
+    @objc func newGame() { page("new") }
+    @objc func hint() { page("hint") }
+    @objc func takeBack() { page("takeback") }
+    @objc func flipBoard() { page("flip") }
+    @objc func resign() { page("resign") }
+    @objc func goToday() { page("today") }
+    @objc func goPlay() { page("play") }
+    @objc func goPuzzles() { page("puzzles") }
+    @objc func goOpenings() { page("openings") }
+    @objc func goSettings() { page("settings") }
     @objc func openNotices() {
         if let url = Bundle.main.url(forResource: "STOCKFISH-COPYING", withExtension: "txt") { NSWorkspace.shared.open(url) }
     }
@@ -406,6 +424,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         menu("Chess Coach", [
             item("About Chess Coach", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             .separator(),
+            item("Settings…", #selector(goSettings), ","),
+            .separator(),
             item("Hide Chess Coach", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
@@ -422,6 +442,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             item("Copy", #selector(NSText.copy(_:)), "c"),
             item("Paste", #selector(NSText.paste(_:)), "v"),
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
+        ])
+        menu("Game", [
+            item("New Game", #selector(newGame), "n"),
+            .separator(),
+            item("Hint", #selector(hint), "i"),
+            item("Take Back", #selector(takeBack), "z"),
+            item("Flip Board", #selector(flipBoard), "f"),
+            .separator(),
+            item("Resign…", #selector(resign)),
+        ])
+        menu("Go", [
+            item("Today", #selector(goToday), "1"),
+            item("Play", #selector(goPlay), "2"),
+            item("Puzzles", #selector(goPuzzles), "3"),
+            item("Openings", #selector(goOpenings), "4"),
         ])
         menu("View", [
             item("Reload", #selector(reloadPage), "r"),

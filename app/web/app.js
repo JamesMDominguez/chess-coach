@@ -69,12 +69,20 @@ function placeRailTab() {
 addEventListener('resize', () => { document.getElementById('rail-tab').classList.add('still'); placeRailTab(); });
 
 let toastTimer;
-export function toast(msg, ms = 2600) {
+/** A snackbar at the bottom; with an action it stays until used or closed. */
+export function toast(msg, ms = 2600, action = null) {
   const t = document.getElementById('toast');
   t.textContent = msg;
+  if (action) {
+    const b = document.createElement('button');
+    b.className = 'snack-action';
+    b.textContent = action.label;
+    b.onclick = () => { t.hidden = true; action.run(); };
+    t.appendChild(b);
+  }
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+  if (!action) toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -115,9 +123,31 @@ async function route() {
   const el = document.getElementById('view');
   el.innerHTML = '';
   el.scrollTop = 0;
+  document.title = `${TITLES[name] || 'Today'} · Chess Coach`;   // the Mac app shows this in its title bar
   await view.show(el, location.hash.slice(1).split('/').slice(1));
   refreshBadge();
 }
+
+const TITLES = { home: 'Today', play: 'Play', puzzles: 'Puzzles', openings: 'Openings', settings: 'Settings' };
+
+// Commands from the Mac app's menus (Game and Go), via window.cc.command(name).
+const GO = { today: '#home', play: '#play', puzzles: '#puzzles', openings: '#openings', settings: '#settings' };
+window.cc = {
+  command(name) {
+    if (GO[name]) { location.hash = GO[name]; return; }
+    if (name === 'takeback' && document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) {
+      document.execCommand('undo');   // ⌘Z in a text box still undoes typing
+      return;
+    }
+    if (current === play) { play.command && play.command(name); return; }
+    if (name === 'new') { location.hash = '#play'; setTimeout(() => play.command && play.command('new'), 400); }
+  },
+};
+
+// After desktop/build.sh rebuilds the Mac app, it asks the page to offer a restart.
+window.appRebuilt = () => toast('Chess Coach has an update.', 0, {
+  label: 'Restart', run: () => { try { window.webkit.messageHandlers.restart.postMessage(1); } catch (e) { /* in a browser */ } },
+});
 
 window.addEventListener('hashchange', route);
 watchDropdowns(document.getElementById('view'));   // custom dropdowns for every <select>

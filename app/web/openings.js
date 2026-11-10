@@ -1,6 +1,6 @@
 // Openings trainer: learn a line move by move, then drill it from memory.
 import { Chess } from './chess.js';
-import { Board } from './board.js';
+import { Board, miniBoard } from './board.js';
 import { api, esc, inTime } from './app.js';
 import { OPENINGS, ALL_LINES } from './openings-data.js';
 import { ic } from './icons.js';
@@ -49,10 +49,11 @@ function list() {
       <h2>${esc(o.name)}</h2>
       <p class="muted">${esc(o.about)}</p>
       <div class="list">${o.lines.map(l => `
-        <div class="item"><div class="grow"><b>${esc(l.name)}</b><div class="muted small">${esc(l.moves.split(' ').slice(0, 6).join(' '))}…</div></div>
-          ${boxes(l)} ${status(l)}
-          <a class="btn" href="#openings/${l.id}/learn">${ic('book')}Learn</a>
-          <a class="btn ${isDue(l) ? 'primary' : ''}" href="#openings/${l.id}/drill">${ic('target')}Drill</a></div>`).join('')}
+        <div class="item">${miniBoard(finalPosition(l), o.color)}<div class="grow"><b>${esc(l.name)}</b><div class="muted small">${esc(l.moves.split(' ').slice(0, 6).join(' '))}…</div>
+            <div class="row" style="margin-top:6px">${boxes(l)} ${status(l)}</div></div>
+          <div class="line-actions">
+            <a class="btn" href="#openings/${l.id}/learn">${ic('book')}Learn</a>
+            <a class="btn ${isDue(l) ? 'primary' : ''}" href="#openings/${l.id}/drill">${ic('target')}Drill</a></div></div>`).join('')}
       </div>
     </div>`).join('');
   el.innerHTML = `<div class="page">
@@ -225,4 +226,11 @@ function nextPractice() {
   const id = practice.shift();
   if (!id) { location.hash = '#openings'; return; }
   openLine(id, 'drill');
+}
+
+/** Where a line ends (for the list's small board pictures). */
+function finalPosition(l) {
+  const c = new Chess();
+  for (const m of l.moves.split(' ')) c.move(m);
+  return c;
 }

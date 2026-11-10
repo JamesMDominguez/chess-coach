@@ -130,14 +130,20 @@ export class Board {
   }
 
   drawArrows() {
+    // Arrowheads sit after the line's end (refX 0) and are a fixed size, so a
+    // one-square arrow is a short shaft with a normal head, not a stub.
+    const HEAD = 2.3, W = 15, L = HEAD * W;   // head length in board units (a square is 100)
     const defs = `<defs>${['hint', 'best', 'bad', 'line'].map(k =>
-      `<marker id="ah-${k}" class="ah-${k}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker>`).join('')}</defs>`;
+      `<marker id="ah-${k}" class="ah-${k}" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="${HEAD}" markerHeight="${HEAD}" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker>`).join('')}</defs>`;
     const lines = this.arrowList.map(a => {
       const from = typeof a.from === 'string' ? sqIndex(a.from) : a.from, to = typeof a.to === 'string' ? sqIndex(a.to) : a.to;
       const [x1, y1] = this.center(from), [x2, y2] = this.center(to);
-      const len = Math.hypot(x2 - x1, y2 - y1), k = (len - 34) / len;
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      // Start a little off the piece's centre; stop so the tip lands just short of the target's centre.
+      const start = Math.min(18, len * 0.15), end = len - L - 14;
+      const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
       const kind = a.kind || 'hint';
-      return `<line class="ar ar-${kind}" x1="${x1}" y1="${y1}" x2="${x1 + (x2 - x1) * k}" y2="${y1 + (y2 - y1) * k}" marker-end="url(#ah-${kind})"/>`;
+      return `<line class="ar ar-${kind}" x1="${x1 + ux * start}" y1="${y1 + uy * start}" x2="${x1 + ux * end}" y2="${y1 + uy * end}" marker-end="url(#ah-${kind})"/>`;
     }).join('');
     this.svg.innerHTML = defs + lines;
   }
@@ -236,4 +242,14 @@ export class Board {
     this.marks = m; this.render();
     setTimeout(() => { this.marks = keep; this.render(); }, ms);
   }
+}
+
+/** A small still picture of a position (no clicks), e.g. an opening's final position. */
+export function miniBoard(chess, orientation = 'w') {
+  const order = [...Array(64).keys()];
+  if (orientation === 'b') order.reverse();
+  return `<div class="mini" aria-hidden="true">${order.map(s => {
+    const p = chess.board[s], dark = (s % 8 + Math.floor(s / 8)) % 2;
+    return `<i class="${dark ? 'dark' : 'light'}">${p ? pieceHTML(p) : ''}</i>`;
+  }).join('')}</div>`;
 }

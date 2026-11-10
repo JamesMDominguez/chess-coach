@@ -6,6 +6,7 @@ import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, pu
 import { ic } from './icons.js';
 
 let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
+let session = null;   // this sitting: {total, finished: Set of ids, right, streak, best}
 let practice = null;   // a theme key when practising one kind of mistake (#puzzles/theme/<key>)
 
 export async function show(root, args = []) {
@@ -32,6 +33,7 @@ async function load() {
     data = { due: mk, total: mk.length, boxes: {}, mastered: 0 };
   } else data = await api('puzzles');
   queue = data.due.slice();
+  session = { total: new Set(queue.map(p => p.id)).size, finished: new Set(), right: 0, streak: 0, best: 0 };
   next();
 }
 
@@ -41,7 +43,7 @@ function next() {
   phase = 'solve';
   if (!cur && practice) {
     el.querySelector('#body').innerHTML = `<div class="card" style="max-width:560px"><h2>Done</h2>
-      <p>You’ve been through all ${data.total} of these. The tip to keep in mind: ${esc(THEMES[practice].tip)}</p>
+      ${sittingScore()}<p>You’ve been through all ${data.total} of these. The tip to keep in mind: ${esc(THEMES[practice].tip)}</p>
       <div class="row"><a class="btn primary" href="#puzzles">${ic('puzzle')}All puzzles</a><a class="btn" href="#play">${ic('pawn')}Play a game</a></div></div>`;
     return;
   }
@@ -90,7 +92,7 @@ function renderSide(result) {
       </div>
       <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' + ic('next', true) : ic('check') + 'Finish'}</button><button id="replay">${ic('play')}Play through the line</button></div>`;
   }
-  s.innerHTML = body + `<div class="muted small">${practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
+  s.innerHTML = sessionHTML() + body + `<div class="muted small">${practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
   if (phase === 'solve') {
     s.querySelector('#hint').onclick = () => { board.setMarks({ [sqIndex(cur.best_uci.slice(0, 2))]: 'hint' }); };
     s.querySelector('#give').onclick = () => answer({ giveUp: true });
@@ -122,6 +124,15 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   if (id !== epoch) return;
   if (tries === 1) cur.due = r.puzzle.due;
   const c = new Chess(cur.fen);
+  // This sitting's score: first tries only; a puzzle is finished once solved or shown.
+  if (session) {
+    if (tries === 1) {
+      if (r.correct) { session.right++; session.streak++; session.best = Math.max(session.best, session.streak); }
+      else session.streak = 0;
+    }
+    if (r.correct || giveUp) session.finished.add(cur.id);
+  }
+  flashBoard(r.correct ? 'good' : 'bad');
   if (r.correct) {
     phase = 'solved';
     board.setMarks({ [sqIndex(uci.slice(2, 4))]: 'good' });
@@ -139,6 +150,32 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
     setTimeout(() => { if (id === epoch && phase === 'solve') board.set(new Chess(cur.fen), { lastMove: null, movable: c.turn }); }, 500);
     renderSide('wrong');
   }
+}
+
+/** The bar at the top of the panel: how far through this sitting, and the streak. */
+function sessionHTML() {
+  if (!session || !session.total) return '';
+  const done = session.finished.size, pct = Math.round(100 * done / session.total);
+  return `<div class="session">
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <span class="small"><b>${done}</b> of ${session.total}</span>
+      ${session.streak >= 2 ? `<span class="streak" title="Right first time, in a row">🔥 ${session.streak} in a row</span>` : ''}
+    </div>`;
+}
+
+/** "This sitting: 8 of 10 right first time · best streak 5", once you've done some. */
+function sittingScore() {
+  if (!session || !session.finished.size) return '';
+  return `<p class="note" style="min-height:0"><b>This sitting:</b> ${session.right} of ${session.finished.size} right first time${session.best >= 2 ? ` · best streak ${session.best}` : ''}.</p>`;
+}
+
+/** A quick green or red glow around the board. */
+function flashBoard(kind) {
+  const b = el.querySelector('.board');
+  if (!b) return;
+  b.classList.remove('flash-good', 'flash-bad');
+  void b.offsetWidth;   // restart the animation
+  b.classList.add('flash-' + kind);
 }
 
 function showLine() {
@@ -171,6 +208,7 @@ function summary() {
   body.innerHTML = `<div class="grid two">
       <div class="card">
         <h2>${data.due.length ? data.due.length + ' puzzles waiting' : data.total ? 'All caught up' : 'No puzzles yet'}</h2>
+        ${sittingScore()}
         ${data.due.length ? '<p><button class="primary" id="solve">' + ic('puzzle') + 'Solve them</button></p>' : ''}
         ${data.total ? `<p>${!data.due.length && data.next_due ? 'The next puzzle comes back ' + inTime(data.next_due) + '.' : ''}</p>
           <div class="grid two" style="margin-top:12px">

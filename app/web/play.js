@@ -445,7 +445,7 @@ function showJudgment(ply, c = el.querySelector('#coach'), deciding = false) {
   const bad = isBad(j) || j.kind === 'inaccuracy';
   c.innerHTML = `<div class="title"><span class="tag ${j.kind}">${esc(ex.title)}</span> ${esc(ex.played)}</div>
     ${bad ? `<p class="headline">${esc(ex.headline)}</p>
-      <ul class="reasons">${ex.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+      ${reasonsHTML(ex.reasons)}
       <p class="better"><span class="tag best">Better</span> <b>${esc(ex.best)}</b>${ex.bestWhy ? ' — ' + esc(ex.bestWhy) : ''}</p>`
     : `<p>${esc(ex.text)}</p>`}
     ${j.saved ? '<p class="muted small">Saved to your puzzles, so you can practise it later.</p>' : ''}
@@ -454,6 +454,7 @@ function showJudgment(ply, c = el.querySelector('#coach'), deciding = false) {
       ${deciding ? `<button class="primary" id="retry">${ic('undo')}Take back and try again</button>
         <button class="ghost" id="cont">${ic('play')}Keep playing</button>` : ''}
     </div>`;
+  bindMore(c);
   if (bad) c.querySelector('#walk').onclick = () => startWalk(j, g.moves[ply]);
   if (deciding) {
     c.querySelector('#retry').onclick = takeBack;
@@ -464,6 +465,23 @@ function showJudgment(ply, c = el.querySelector('#coach'), deciding = false) {
       board.setMarks(ex.target !== null ? { [ex.target]: 'bad' } : {});
     }
   }
+}
+
+// The coach's reasons: the main one, and the rest behind "More" (remembered while you play).
+let allReasons = false;
+function reasonsHTML(rs) {
+  const extra = rs.length - 1;
+  return `<ul class="reasons ${allReasons ? 'open' : ''}">${rs.map((r, i) => `<li class="${i ? 'extra' : ''}">${esc(r)}</li>`).join('')}</ul>`
+    + (extra > 0 ? `<button class="ghost more-btn">${allReasons ? 'Less' : `More (${extra})`}</button>` : '');
+}
+function bindMore(c) {
+  const b = c.querySelector('.more-btn');
+  if (!b) return;
+  b.onclick = () => {
+    allReasons = !allReasons;
+    c.querySelector('.reasons').classList.toggle('open', allReasons);
+    b.textContent = allReasons ? 'Less' : `More (${c.querySelectorAll('.reasons .extra').length})`;
+  };
 }
 
 // ---------------------------------------------------------------- try it yourself
@@ -487,7 +505,7 @@ function retryCard(c) {
     board.setMarks(ex.target !== null ? { [ex.target]: 'bad' } : {});
     c.innerHTML = `<div class="title"><span class="tag ${j.kind}">${esc(ex.title)}</span> ${esc(r.san)}</div>
       <p class="headline">${esc(ex.headline)}</p>
-      <ul class="reasons">${ex.reasons.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      ${reasonsHTML(ex.reasons)}
       <p class="better"><span class="tag best">Better</span> <b>${esc(ex.best)}</b>${ex.bestWhy ? ' — ' + esc(ex.bestWhy) : ''}</p>
       ${j.saved ? '<p class="muted small">Saved to your puzzles, so you can practise it later.</p>' : ''}
       <div class="row" style="margin-top:12px">
@@ -495,6 +513,7 @@ function retryCard(c) {
         <button class="tonal" id="walk">${ic('play')}Walk me through it</button>
         <button class="ghost" id="keep">${ic('check')}Keep ${esc(r.san)}</button>
       </div>`;
+    bindMore(c);
     c.querySelector('#playbest').onclick = () => playAfterRetry(j.best_uci);
     c.querySelector('#walk').onclick = () => startWalk(j, r.uci);
     c.querySelector('#keep').onclick = () => playAfterRetry(r.uci);
@@ -658,4 +677,17 @@ function finishCard(c) {
     }).join('')}</div>
     <div class="row" style="margin-top:10px"><a class="btn primary" href="#puzzles">${ic('puzzle')}Practise these in Puzzles</a></div>` : ''}`;
   c.querySelectorAll('.item').forEach(it => it.onclick = () => { viewPly = +it.dataset.i; render(); });
+}
+
+/** Menu commands from the Mac app (Game menu). */
+export function command(name) {
+  if (!g) { if (name === 'new') return; return; }
+  if (name === 'hint') hint();
+  else if (name === 'takeback') takeBack();
+  else if (name === 'flip') { board.flip(); updateEval(board.chess); }
+  else if (name === 'resign') resign();
+  else if (name === 'new') {
+    if (!g.over && g.moves.length && !confirm('Start a new game? This one will be left unfinished.')) return;
+    epoch++; localStorage.removeItem(KEY); g = null; viewPly = null; setup();
+  }
 }

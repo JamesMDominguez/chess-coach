@@ -469,7 +469,7 @@ label.field .muted { font-weight: 400; }
 .pc.b path.x { stroke: #d9d0c2; stroke-width: 2.6; }
 .pc.ghost { position: fixed; z-index: 100; pointer-events: none; }
 .board .arrows { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
-.ar { stroke-width: 16; stroke-linecap: round; opacity: .82; }
+.ar { stroke-width: 15; stroke-linecap: butt; opacity: .85; }
 .ar-hint { stroke: #2f7fc0; } .ah-hint { fill: #2f7fc0; }
 .ar-best { stroke: #3a9a5b; } .ah-best { fill: #3a9a5b; }
 .ar-bad { stroke: #c8402f; } .ah-bad { fill: #c8402f; }
@@ -604,3 +604,27 @@ label.field .muted { font-weight: 400; }
 .evalbar.flipped span.w { bottom: auto; top: 14px; }
 .evalbar.flipped span.b { top: auto; bottom: 14px; }
 .captured .pc.b path { stroke: var(--md-sys-color-outline); }
+/* Coach card: the main reason first; the rest open with "More". */
+.coachcard .reasons:not(.open) li.extra { display: none; }
+.sheet .coachcard button.more-btn { padding: 2px 8px; margin: -4px 0 8px 12px; font-size: var(--md-sys-typescale-label-medium); }
+
+/* Puzzles: this sitting's progress and streak, and a glow on right/wrong. */
+.session { display: flex; align-items: center; gap: 12px; }
+.session .bar { flex: 1; margin: 0; }
+.session .streak { font-size: var(--md-sys-typescale-label-medium); font-weight: 700; color: var(--accent-text); background: var(--accent-soft); border-radius: var(--md-sys-shape-corner-full); padding: 2px 10px; }
+.board.flash-good::after, .board.flash-bad::after { content: ""; position: absolute; inset: -5px; border-radius: 20px; pointer-events: none; z-index: 6; animation: glow 900ms ease-out forwards; }
+.board.flash-good::after { box-shadow: 0 0 0 5px var(--q-good), 0 0 28px 4px color-mix(in srgb, var(--q-good) 60%, transparent); }
+.board.flash-bad::after { box-shadow: 0 0 0 5px var(--q-blunder), 0 0 28px 4px color-mix(in srgb, var(--q-blunder) 60%, transparent); }
+@keyframes glow { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .board.flash-good::after, .board.flash-bad::after { animation-duration: 1ms; } }
+
+/* Small board pictures (Openings list). */
+.mini { width: 72px; height: 72px; flex: none; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); border-radius: 6px; overflow: hidden; }
+.mini i { display: grid; place-items: center; }
+.mini i.light { background: var(--light); }
+.mini i.dark { background: var(--dark); }
+.mini .pc svg { width: 100%; height: 100%; filter: none; }
+.mini .pc path { stroke-width: 5; }
+.line-actions { display: flex; flex-direction: column; gap: 6px; }
+.line-actions .btn { justify-content: flex-start; }
+#toast .snack-action { margin-left: 12px; border: 0; background: transparent; color: var(--md-sys-color-inverse-primary); font-weight: 600; padding: 8px 12px; border-radius: var(--md-sys-shape-corner-pill); }
