@@ -27,6 +27,8 @@ export async function show(root, args = []) {
     ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, back: '#puzzles', icon: ic('coach'), match: p => conceptKey(p) === args[1] }
     : null;
   const T = practice;
+  window.removeEventListener('keydown', keys);
+  window.addEventListener('keydown', keys);
   el.innerHTML = `<div class="page">
     <div class="head" hidden><div class="grow"><h1>${T ? esc(T.name) : 'Puzzles'}</h1>
       <p class="muted">${T ? esc(T.tip) + ' These puzzles are all mistakes of this kind; practising them doesn’t change when they’re due.'
@@ -36,7 +38,24 @@ export async function show(root, args = []) {
   await load();
 }
 
-export function leave() { epoch++; clearInterval(pollTimer); }
+export function leave() { epoch++; clearInterval(pollTimer); window.removeEventListener('keydown', keys); }
+
+/**
+ * Keyboard: Space tries again after a wrong move (or goes to the next puzzle once
+ * solved — Enter too), H gives a hint, S shows what happens after a wrong try.
+ */
+function keys(e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest && e.target.closest('input, select, textarea, .menu')) return;
+  if (!cur || !el.querySelector('#side')) return;
+  const k = e.key.toLowerCase();
+  const click = id => { const b = el.querySelector('#' + id); if (b && !b.disabled) { e.preventDefault(); b.click(); return true; } return false; };
+  if (k === ' ' || k === 'enter') {
+    if (wrong) { e.preventDefault(); tryAgain(); return; }
+    if (phase === 'solved' || phase === 'shown') click('next');
+  } else if (k === 'h' && (phase === 'solve' || phase === 'line')) { e.preventDefault(); giveHint(); }
+  else if (k === 's' && wrong) click('show-what');
+}
 
 /** Once: find the opponent's last move for older puzzles by replaying your saved coach games. */
 async function fillPrevMoves() {
@@ -147,8 +166,8 @@ function renderSide(result) {
         ${wrong ? `<div class="why-not">
             <p class="why-head">${ic('flag')}${esc(wrong.why.headline)}</p>
             <ul class="reasons open">${wrong.why.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
-            <div class="row"><button class="primary" id="try-again">${ic('undo')}Try again</button>
-              <button id="show-what">${ic('play')}Show what happens</button></div>
+            <div class="row"><button class="primary" id="try-again">${ic('undo')}Try again<kbd>Space</kbd></button>
+              <button id="show-what">${ic('play')}Show what happens<kbd>S</kbd></button></div>
           </div>` : ''}
         ${hintLevel >= 1 ? `<div class="note" style="min-height:0;margin-top:8px">💡 ${esc(concept.hint)}</div>` : ''}
         ${hintLevel >= 2 ? `<div class="note" style="min-height:0;margin-top:6px">💡 ${esc(hintText(phase === 'line' ? line.chess.fen() : cur.fen, phase === 'line' ? cur.best_pv[line.at] : cur.best_uci))}</div>` : ''}
@@ -165,7 +184,7 @@ function renderSide(result) {
         <p class="small"><b>Why ${esc(cur.played_san || 'your move')} failed:</b> ${esc(ex.reasons[0] || ex.text)}</p>
         <p class="muted small">${practice || cur.extra ? '' : good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.'}</p>
       </div>
-      <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' + ic('next', true) : ic('check') + 'Finish'}</button>
+      <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' + ic('next', true) : ic('check') + 'Finish'}<kbd>Space</kbd></button>
         <button class="tonal" id="like">${ic('repeat')}Another ${esc(concept.name.toLowerCase())} puzzle</button>
         <button id="replay">${ic('play')}Play through the line</button>
         <button class="ghost" id="hide" title="Never show this puzzle again">${ic('flag')}Not useful</button></div>`;
@@ -204,7 +223,7 @@ function pageTopbar() {
     left: titlePill(T ? { back: T.back, icon: T.icon, title: esc(T.short), sub: 'practice' }
       : { back: '#puzzles', icon: ic('puzzle'), title: 'Puzzles', sub: data ? `${due} due` : '' }),
     mid: cur ? `<div class="pillgroup">
-        <button class="icon-btn" id="tb-hint" title="Hint: which piece to move" aria-label="Hint" ${solving ? '' : 'disabled'}>${ic('hint')}</button>
+        <button class="icon-btn" id="tb-hint" title="Hint (H)" aria-label="Hint" ${solving ? '' : 'disabled'}>${ic('hint')}</button>
         <button class="icon-btn" id="tb-give" title="Show the answer" aria-label="Show the answer" ${solving ? '' : 'disabled'}>${ic('eye')}</button>
         <button class="icon-btn" id="tb-skip" title="Skip for now" aria-label="Skip" ${solving ? '' : 'disabled'}>${ic('skip')}</button>
         ${pill}
