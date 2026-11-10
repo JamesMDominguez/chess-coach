@@ -5,7 +5,7 @@
 // forks, pins and checks in the opponent's answer, opening principles, and
 // what the better move does. walk() gives a note for every move of a line, for
 // the "Walk me through it" view.
-import { Chess, NAME, VALUE, sqName, colorOfPiece } from './chess.js';
+import { Chess, NAME, VALUE, sqName, sqIndex, colorOfPiece } from './chess.js';
 
 const SIDE = { w: 'White', b: 'Black' };
 const other = c => (c === 'w' ? 'b' : 'w');
@@ -415,4 +415,128 @@ export function themeCounts(mistakes) {
   }
   return Object.entries(by).map(([key, ids]) => ({ key, ...THEMES[key], count: ids.length, ids }))
     .sort((a, b) => b.count - a.count);
+}
+
+// ---------------------------------------------------------------- puzzle concepts
+//
+// A puzzle teaches better when you know what kind of problem it is before you
+// start. puzzleConcept() looks at the position, the best line and your game move
+// and names the idea: checkmate, a fork, a pin, free material, winning material,
+// saving a piece, stopping a threat, or (no tactic) finding a good plan. It also
+// gives a prompt, a hint, the idea afterwards, and how many of your moves the
+// solution has (forcing lines are played out move by move).
+
+export const CONCEPTS = {
+  mate: { name: 'Checkmate', icon: '♚' },
+  fork: { name: 'Fork', icon: '⑂' },
+  pin: { name: 'Pin', icon: '📌' },
+  hanging: { name: 'Free material', icon: '🎁' },
+  win: { name: 'Win material', icon: '⚔' },
+  save: { name: 'Save your piece', icon: '🛡' },
+  threat: { name: 'Stop the threat', icon: '⚠' },
+  plan: { name: 'Find a good plan', icon: '🧭' },
+};
+
+const isForcing = (c, m) => !!m.captured || (() => { const x = new Chess(c.fen()); x.move(m); return x.inCheck(); })();
+
+/** How many of your moves the solution has: keep going while the line is forcing (checks and captures). */
+function solutionLength(fen, pv) {
+  const c = new Chess(fen);
+  let mine = 0;
+  for (let i = 0; i < Math.min(pv.length, 6); i++) {
+    const m = c.find(pv[i]);
+    if (!m) break;
+    if (i % 2 === 0) {
+      if (mine > 0 && !isForcing(c, m)) break;   // after the first move, only checks and captures
+      mine++;
+    }
+    c.move(pv[i]);
+    if (c.isCheckmate()) break;
+  }
+  return Math.max(1, Math.min(mine, 3));
+}
+
+/**
+ * The idea of a puzzle (a saved mistake). j: {kind, before, after, best_uci, best_pv, reply_pv}.
+ * Returns {key, name, icon, prompt, hint, idea(solvedSan), steps}.
+ */
+export function puzzleConcept(fen, playedUci, j) {
+  const start = new Chess(fen), me = start.turn, them = other(me);
+  const best = playLine(fen, j.best_pv || [], 6);
+  const m0 = best.moves[0];
+  const bestSan = best.sans[0] || j.best_uci;
+  const ex = explain(fen, playedUci, j);
+  const out = { key: 'plan', prompt: '', hint: '', idea: '', steps: 1, bestSan };
+  const after0 = new Chess(fen); if (m0) after0.move(m0.uci);
+  const forkTargets = m0 ? threatsFrom(after0, m0.to).filter(s => typeOf(after0.board[s]) !== 'p') : [];
+  const gain = swing(best.moves.slice(0, 5), me);
+  const steps = solutionLength(fen, j.best_pv || []);
+
+  if (j.before && j.before.mate > 0) {
+    const n = j.before.mate;
+    Object.assign(out, { key: 'mate', steps: Math.min(n, 3),
+      prompt: n === 1 ? 'There’s a checkmate in one move. Find it.' : `There’s a forced checkmate in ${n}. Find the first move.`,
+      hint: 'Look at every check you have — even the surprising ones.',
+      idea: 'Checkmate: the king is in check and has no safe square left. When you’re attacking, always check every check.' });
+  } else if (m0 && (gain >= 2 || (gain >= 1 && isForcing(start, m0)))) {
+    const pinRaw = pinFrom(after0, m0.to);
+    const pin = pinRaw && typeOf(after0.board[pinRaw.pinned]) !== 'p' ? pinRaw : null;
+    const capt = m0.captured ? typeOf(m0.captured) : null;
+    const undefended = capt && defenders(start, m0.to, them).length === 0;
+    const lost = biggestLoss(best.moves.slice(0, 5), best.sans, them);
+    const what = lost ? `${article(NAME[lost.type])} ${NAME[lost.type]}` : 'material';
+    if (forkTargets.length >= 2 || (after0.inCheck() && forkTargets.length >= 1 && threatsFrom(after0, m0.to).length >= 2)) {
+      const names = threatsFrom(after0, m0.to).filter(s => typeOf(after0.board[s]) !== 'p').map(s => NAME[typeOf(after0.board[s])]);
+      Object.assign(out, { key: 'fork', steps,
+        prompt: `You can win ${what}. Look for one move that attacks two things at once.`,
+        hint: 'Knights and queens are the best forkers. Which square hits two targets?',
+        idea: `${bestSan} attacks the ${list([...new Set(names)])} at the same time — a fork. Your opponent can only save one.` });
+    } else if (pin) {
+      Object.assign(out, { key: 'pin', steps,
+        prompt: `You can win ${what}. One of their pieces is stuck in front of a more valuable one.`,
+        hint: 'Find a piece that can’t move without exposing its king or queen.',
+        idea: `${bestSan} pins the ${NAME[typeOf(after0.board[pin.pinned])]} to the ${NAME[typeOf(after0.board[pin.behind])]}: it can’t move without losing something bigger.` });
+    } else if (undefended) {
+      Object.assign(out, { key: 'hanging', steps: 1,
+        prompt: 'Something of theirs has no defender. Find it and take it.',
+        hint: 'Go through their pieces one by one: is each one defended?',
+        idea: `The ${NAME[capt]} on ${sqName(m0.to)} had no defenders, so ${bestSan} simply wins it. Before every move, ask: what’s undefended — theirs and mine?` });
+    } else {
+      Object.assign(out, { key: 'win', steps,
+        prompt: `There’s a way to win ${what}. Look at checks, captures and attacks.`,
+        hint: 'Start with forcing moves: checks first, then captures, then attacks.',
+        idea: `${bestSan} wins ${what}${ex.bestLine ? ': ' + ex.bestLine : ''}. Forcing moves — checks, captures, attacks — are where tactics hide.` });
+    }
+  } else if (ex.target !== null && start.board[ex.target] && colorOfPiece(start.board[ex.target]) === me) {
+    const sq = ex.target, t = typeOf(start.board[sq]);
+    const att = start.attackers(sq, them).length, def = defenders(start, sq, me).length;
+    Object.assign(out, { key: 'save', steps: 1,
+      prompt: att > def ? `Your ${NAME[t]} on ${sqName(sq)} is attacked ${times(att)} and defended ${def ? times(def) : 'by nothing'}. Deal with it.`
+        : `Your ${NAME[t]} on ${sqName(sq)} is in danger. Keep it safe.`,
+      hint: 'You can move it, defend it, or trade it off — or block the attack.',
+      idea: `Your ${NAME[t]} was attacked more times than it was defended. ${bestSan}${ex.bestWhy ? ' — ' + ex.bestWhy : ''}. Count attackers and defenders before every move.` });
+  } else if ((j.after && j.after.mate < 0) || ex.theme === 'tactic' || ex.theme === 'mate') {
+    const reply = ex.threat ? playLine(new Chess(fen).fen(), [playedUci, ...(j.reply_pv || []).slice(0, 1)]).sans[1] : '';
+    Object.assign(out, { key: 'threat', steps: 1,
+      prompt: j.after && j.after.mate < 0 ? 'Your opponent is threatening checkmate. Stop it.' : 'Your opponent has a strong threat. What do they want to do? Stop it.',
+      hint: 'Imagine it’s their move: what checks, captures and attacks would they have?',
+      idea: `In the game you allowed ${reply || 'a strong reply'}. ${bestSan} stops it${ex.bestWhy ? ' — ' + ex.bestWhy : ''}. Before you move, always ask what your opponent wants.` });
+  } else {
+    Object.assign(out, { key: 'plan', steps: 1,
+      prompt: 'No tactic here — find a move that improves your position. Several good moves count.',
+      hint: ex.theme === 'opening' || ex.theme === 'king' ? 'Develop a piece, take the centre, or get your king safe.' : 'Improve your worst piece, or stop what your opponent wants to do.',
+      idea: `${bestSan}${ex.bestWhy ? ' — ' + ex.bestWhy : ' was the strongest plan'}. When there’s no tactic, make every move do something useful.` });
+  }
+  return Object.assign(out, CONCEPTS[out.key]);
+}
+
+/** "Black just moved their knight to f6 — attacking your pawn on e4." (prevUci: the opponent's last move) */
+export function lastMoveNote(fen, prevUci) {
+  if (!prevUci) return '';
+  const c = new Chess(fen), to = sqIndex(prevUci.slice(2, 4)), p = c.board[to];
+  if (!p) return '';
+  const who = SIDE[colorOfPiece(p)];
+  const hits = threatsFrom(c, to).filter(s => typeOf(c.board[s]) !== 'k');
+  const check = c.inCheck() ? ', giving check' : '';
+  return `${who} just moved their ${NAME[typeOf(p)]} to ${sqName(to)}${check}${hits.length ? ` — it attacks your ${list(hits.map(s => `${NAME[typeOf(c.board[s])]} on ${sqName(s)}`))}` : ''}.`;
 }

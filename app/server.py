@@ -281,6 +281,29 @@ def db():
 def init_db():
     with db() as con:
         con.executescript(SCHEMA)
+        # Added later: the opponent's move just before each puzzle (shown on the board).
+        cols = {r["name"] for r in con.execute("pragma table_info(puzzles)")}
+        if "prev_uci" not in cols:
+            con.execute("alter table puzzles add column prev_uci text")
+        backfill_prev_moves(con)
+
+
+def backfill_prev_moves(con):
+    """Fill in prev_uci for puzzles from imported games (their moves and positions are stored)."""
+    rows = con.execute("select id, game_id, fen from puzzles where prev_uci is null and game_id is not null").fetchall()
+    games = {}
+    for r in rows:
+        g = games.get(r["game_id"])
+        if g is None:
+            g = con.execute("select moves, fens from games where id = ?", (r["game_id"],)).fetchone()
+            games[r["game_id"]] = g
+        if not g or not g["fens"]:
+            continue
+        fens, moves = json.loads(g["fens"]), json.loads(g["moves"])
+        if r["fen"] in fens:
+            i = fens.index(r["fen"])
+            if i > 0:
+                con.execute("update puzzles set prev_uci = ? where id = ?", (moves[i - 1], r["id"]))
 
 
 def get_settings(con):
@@ -297,15 +320,15 @@ def schedule(box, ok, now):
     return box, due
 
 
-def add_puzzle(con, game_id, source, fen, move_number, played_uci, played_san, j):
+def add_puzzle(con, game_id, source, fen, move_number, played_uci, played_san, j, prev_uci=None):
     now = time.time()
     con.execute(
         """insert or ignore into puzzles (game_id, source, fen, move_number, played_uci, played_san,
-           best_uci, best_pv, reply_pv, kind, win_drop, score_before, score_after, win_before, box, due, created)
-           values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)""",
+           best_uci, best_pv, reply_pv, kind, win_drop, score_before, score_after, win_before, box, due, created, prev_uci)
+           values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)""",
         (game_id, source, fen, move_number, played_uci, played_san, j["best_uci"], json.dumps(j["best_pv"]),
          json.dumps(j["reply_pv"]), j["kind"], j["drop"], json.dumps(j["before"]), json.dumps(j["after"]),
-         j["win_before"], now, now))
+         j["win_before"], now, now, prev_uci))
 
 
 def puzzle_json(row):
@@ -378,7 +401,8 @@ def analyse_game(game_id):
             if j["kind"] in counts:
                 counts[j["kind"]] += 1
             if is_worth_a_puzzle(j):
-                add_puzzle(con, game_id, "chesscom", fen, int(fen.split()[5]), uci, sans[i], j)
+                add_puzzle(con, game_id, "chesscom", fen, int(fen.split()[5]), uci, sans[i], j,
+                           prev_uci=moves[i - 1] if i > 0 else None)
                 jobs["puzzles"] += 1
         acc = accuracy(losses)
         con.execute("update games set analysed = 1, blunders = ?, mistakes = ?, inaccuracies = ?, accuracy = ? where id = ?",
@@ -517,7 +541,8 @@ def api_judge(b):
     j = judge(b["fen"], b["uci"], b["fen_after"], mated_after=b.get("mated", False))
     if j and is_worth_a_puzzle(j) and b.get("save", True):
         with db() as con:
-            add_puzzle(con, None, "coach", b["fen"], int(b["fen"].split()[5]), b["uci"], b.get("san"), j)
+            add_puzzle(con, None, "coach", b["fen"], int(b["fen"].split()[5]), b["uci"], b.get("san"), j,
+                       prev_uci=b.get("prev_uci"))
         j["saved"] = True
     return j or {"kind": "none"}
 

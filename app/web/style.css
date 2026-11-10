@@ -734,3 +734,15 @@ label.field .muted { font-weight: 400; }
 /* Graph dots: fixed strong colours (the theme's soft dark-mode tones vanish on the light area). */
 .evalgraph .gdot { stroke: #1d1b18; stroke-width: 1.5; }
 .evalgraph .gdot.blunder { fill: #d23a2c; } .evalgraph .gdot.mistake { fill: #e8832a; } .evalgraph .gdot.inaccuracy { fill: #d9ad2b; }
+
+/* Puzzles: the concept first, then the idea afterwards. */
+.concept-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 10px; border-radius: var(--md-sys-shape-corner-full);
+  background: var(--accent-soft); color: var(--accent-text); font: 700 var(--md-sys-typescale-label-medium)/1.5 var(--sans); font-style: normal; letter-spacing: .02em; }
+.coachcard .title .concept-chip { margin-right: 4px; }
+.coachcard.concept .title { justify-content: space-between; }
+.coachcard .prompt { font: italic 600 var(--md-sys-typescale-title-large)/1.3 var(--serif); margin: 6px 0 10px; }
+.coachcard .prompt b { font-style: normal; font-family: var(--sans); font-size: var(--md-sys-typescale-body-large); }
+.coachcard .lastmove { color: var(--muted); margin: 0 0 8px; }
+.coachcard .origin { margin-top: 12px; }
+.coachcard .idea-h { margin: 10px 0 4px; font-size: var(--md-sys-typescale-label-medium); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.coachcard .idea { font-size: var(--md-sys-typescale-body-large); margin: 0 0 6px; }

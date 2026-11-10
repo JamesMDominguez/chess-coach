@@ -141,7 +141,8 @@ async function afterUserMove(ply, fenBefore, m) {
   let j = null;
   try {
     // Second tries aren't saved as puzzles: the first try already was.
-    j = await api('judge', { fen: fenBefore, uci: m.uci, san: m.san, fen_after: chess.fen(), mated: chess.isCheckmate(), save: !retry });
+    j = await api('judge', { fen: fenBefore, uci: m.uci, san: m.san, fen_after: chess.fen(), mated: chess.isCheckmate(), save: !retry,
+      prev_uci: g.moves[ply - 1] || null });   // the opponent's move just before, shown in the puzzle
   } catch (e) { toast('The coach couldn’t check that move: ' + e.message); }
   if (id !== epoch) return;
   if (j && j.kind !== 'none') j.fen = fenBefore;

@@ -2,10 +2,12 @@
 import { Chess, parsePGN, sqIndex } from './chess.js';
 import { Board } from './board.js';
 import { api, state, saveSettings, esc, toast, inTime, refreshBadge, topbar, titlePill } from './app.js';
-import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment } from './coach.js';
+import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS } from './coach.js';
 import { ic } from './icons.js';
 
 let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
+let hintLevel = 0;      // 0 none, 1 the concept's hint, 2 which piece
+let line = null;       // playing out a forcing line: {chess, at (index in best_pv), done, need}
 let session = null;   // this sitting: {total, finished: Set of ids, right, streak, best}
 let practice = null;   // a theme key when practising one kind of mistake (#puzzles/theme/<key>)
 
@@ -48,11 +50,30 @@ function next() {
   }
   if (!cur) return summary();
   layout();
+  hintLevel = 0;
+  line = null;
   const c = new Chess(cur.fen);
   board.setOrientation(c.turn);
   board.arrows([]);
   board.setMarks({});
-  board.set(c, { lastMove: null, movable: c.turn });
+  board.set(c, { lastMove: prevMove(cur), movable: c.turn });
+  renderSide();
+}
+
+/** The puzzle's idea (computed once per puzzle). */
+const conceptOf = p => p.concept || (p.concept = puzzleConcept(p.fen, p.played_uci, puzzleJudgment(p)));
+
+/** The opponent's move just before the puzzle, for the board's highlight. */
+const prevMove = p => p.prev_uci ? { from: sqIndex(p.prev_uci.slice(0, 2)), to: sqIndex(p.prev_uci.slice(2, 4)) } : null;
+
+/** Hints: first the concept's hint, then the piece to move. */
+function giveHint() {
+  if (phase !== 'solve' && phase !== 'line') return;
+  hintLevel = Math.min(2, hintLevel + 1);
+  if (hintLevel >= 2) {
+    const u = phase === 'line' ? cur.best_pv[line.at] : cur.best_uci;
+    board.setMarks({ [sqIndex(u.slice(0, 2))]: 'hint' });
+  }
   renderSide();
 }
 
@@ -69,31 +90,45 @@ function renderSide(result) {
   const c = new Chess(cur.fen), side = c.turn === 'w' ? 'White' : 'Black';
   const left = queue.length;
   const s = el.querySelector('#side');
+  const concept = conceptOf(cur);
+  const chip = `<span class="concept-chip">${concept.icon} ${esc(concept.name)}</span>`;
+  const origin = `In ${SOURCE[cur.source] || 'a game'} you played <b>${esc(cur.played_san || cur.played_uci)}</b> here${cur.move_number ? ' (move ' + cur.move_number + ')' : ''} — a ${esc(cur.kind)}.`;
   let body;
-  if (phase === 'solve') {
-    body = `<div class="card coachcard">
-        <div class="title"><span class="tag ${cur.kind}">${esc(cur.kind)}</span> Find the best move for ${side}</div>
-        <p>In ${SOURCE[cur.source] || 'a game'} you played <b>${esc(cur.played_san || cur.played_uci)}</b> here${cur.move_number ? ' (move ' + cur.move_number + ')' : ''}. What’s better?</p>
-        ${result === 'wrong' ? `<p style="color:var(--blunder)"><b>Not quite.</b> ${tries > 1 ? esc(hintText(cur.fen, cur.best_uci)) : 'Try again.'}</p>` : ''}
+  if (phase === 'solve' || phase === 'line') {
+    const last = phase === 'solve' ? lastMoveNote(cur.fen, cur.prev_uci) : '';
+    const togo = phase === 'line' ? line.need - line.done : concept.steps;
+    body = `<div class="card coachcard concept">
+        <div class="title">${chip}<span class="muted small" style="font-style:normal;font-family:var(--sans)">${side} to move</span></div>
+        ${phase === 'line'
+          ? `<p class="prompt"><b>${result === 'lineWrong' ? 'Close — there’s a stronger move here. Play the green arrow.' : 'Good! Keep going.'}</b> ${togo} more move${togo > 1 ? 's' : ''} to finish the idea.</p>`
+          : `<p class="prompt">${esc(concept.prompt)}</p>
+             ${last ? `<p class="lastmove">↳ ${esc(last)}</p>` : ''}
+             ${concept.steps > 1 ? `<p class="small muted">This one takes ${concept.steps} moves — play them all.</p>` : ''}
+             ${result === 'wrong' ? `<p style="color:var(--q-blunder)"><b>Not quite.</b> Try again${tries > 1 ? ' — or take a hint' : ''}.</p>` : ''}`}
+        ${hintLevel >= 1 ? `<div class="note" style="min-height:0;margin-top:8px">💡 ${esc(concept.hint)}</div>` : ''}
+        ${hintLevel >= 2 ? `<div class="note" style="min-height:0;margin-top:6px">💡 ${esc(hintText(phase === 'line' ? line.chess.fen() : cur.fen, phase === 'line' ? cur.best_pv[line.at] : cur.best_uci))}</div>` : ''}
+        ${phase === 'solve' ? `<p class="small muted origin">${origin}</p>` : ''}
       </div>`;
   } else {
-    const ex = explain(cur.fen, cur.played_uci, { kind: cur.kind, before: cur.score_before, after: cur.score_after, best_uci: cur.best_uci, best_pv: cur.best_pv, reply_pv: cur.reply_pv });
+    const ex = explain(cur.fen, cur.played_uci, puzzleJudgment(cur));
     const good = phase === 'solved';
     body = `<div class="card coachcard ${good ? 'best' : 'blunder'}">
-        <div class="title">${good ? (result === 'also' ? 'Correct — that works too!' : 'Correct!') : 'The answer'}</div>
-        <p class="better"><span class="tag best">Best</span> <b>${esc(ex.best)}</b>${ex.bestWhy ? ' — ' + esc(ex.bestWhy) : ''}</p>
-        <p class="line" style="margin:8px 0 14px">${esc(ex.bestLine)}</p>
-        <p class="headline">Why ${esc(cur.played_san || 'your move')} was a ${esc(cur.kind)}</p>
-        <ul class="reasons">${(ex.reasons.length ? ex.reasons : [ex.text]).map(r => `<li>${esc(r)}</li>`).join('')}</ul>
-        <p class="muted small"><span class="tag theme-chip">${esc((THEMES[ex.theme] || THEMES.position).short)}</span>
-          ${practice ? '' : good && tries === 1 ? ' Comes back ' + inTime(cur.due) + '.' : ' Comes back tomorrow.'}</p>
+        <div class="title">${good ? (result === 'also' ? 'Correct — that works too!' : 'Correct!') : 'The answer'} ${chip}</div>
+        <h3 class="idea-h">The idea</h3>
+        <p class="idea">${esc(concept.idea)}</p>
+        <p class="line" style="margin:8px 0 12px">${esc(ex.bestLine)}</p>
+        <p class="small"><b>Why ${esc(cur.played_san || 'your move')} failed:</b> ${esc(ex.reasons[0] || ex.text)}</p>
+        <p class="muted small">${practice || cur.extra ? '' : good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.'}</p>
       </div>
-      <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' + ic('next', true) : ic('check') + 'Finish'}</button><button id="replay">${ic('play')}Play through the line</button></div>`;
+      <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' + ic('next', true) : ic('check') + 'Finish'}</button>
+        <button class="tonal" id="like">${ic('repeat')}Another ${esc(concept.name.toLowerCase())} puzzle</button>
+        <button id="replay">${ic('play')}Play through the line</button></div>`;
   }
   s.innerHTML = body + `<div class="muted small">${practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
-  if (phase !== 'solve') {
+  if (phase === 'solved' || phase === 'shown') {
     s.querySelector('#next').onclick = () => { refreshBadge(); next(); };
     s.querySelector('#replay').onclick = replay;
+    s.querySelector('#like').onclick = anotherLikeThis;
   }
   el.querySelector('.head').hidden = true;   // the title is in the top bar while solving
   pageTopbar();
@@ -102,7 +137,7 @@ function renderSide(result) {
 /** Top bar: Puzzles (or the theme, with a way back), the tools, this sitting's progress, Import. */
 function pageTopbar() {
   const T = practice && THEMES[practice];
-  const solving = !!cur && phase === 'solve';
+  const solving = !!cur && (phase === 'solve' || phase === 'line');
   const due = data ? data.due.length : 0;
   const pill = session && session.total && cur
     ? `<span class="sep"></span><span class="status-pill" data-tone="${session.streak >= 2 ? 'good' : 'go'}" title="Puzzles finished this sitting${session.streak >= 2 ? ', and right first time in a row' : ''}">${session.finished.size} of ${session.total}${session.streak >= 2 ? ` · 🔥 ${session.streak}` : ''}</span>` : '';
@@ -119,14 +154,22 @@ function pageTopbar() {
   });
   const $ = id => document.getElementById(id);
   if ($('tb-hint')) {
-    $('tb-hint').onclick = () => board.setMarks({ [sqIndex(cur.best_uci.slice(0, 2))]: 'hint' });
-    $('tb-give').onclick = () => answer({ giveUp: true });
+    $('tb-hint').onclick = giveHint;
+    $('tb-give').onclick = () => {
+      if (phase === 'line') {   // mid-line: show the next move of the idea
+        const w = new Chess(line.chess.fen()).find(cur.best_pv[line.at]);
+        if (w) board.arrows([{ from: w.from, to: w.to, kind: 'best' }]);
+        return;
+      }
+      answer({ giveUp: true });
+    };
     $('tb-skip').onclick = () => { queue.push(cur); next(); };
   }
   if ($('tb-import')) $('tb-import').onclick = () => { epoch++; cur = null; summary(); };
 }
 
 function onMove(mv) {
+  if (phase === 'line') return lineMove(mv);
   if (phase !== 'solve') return false;
   const c = new Chess(cur.fen), m = c.move(mv);
   if (!m) return false;
@@ -140,9 +183,9 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   tries++;
   let r;
   if (giveUp) {
-    r = await api(`puzzles/${cur.id}/answer`, { uci: '-', retry: tries > 1 || !!practice });
+    r = await api(`puzzles/${cur.id}/answer`, { uci: '-', retry: tries > 1 || !!practice || !!cur.extra });
   } else {
-    r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 || !!practice });
+    r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 || !!practice || !!cur.extra });
   }
   if (id !== epoch) return;
   if (tries === 1) cur.due = r.puzzle.due;
@@ -157,6 +200,18 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   }
   flashBoard(r.correct ? 'good' : 'bad');
   if (r.correct) {
+    const concept = conceptOf(cur);
+    board.setMarks({});
+    if (!r.also_good && uci === cur.best_uci && concept.steps > 1 && !mated) {
+      // A forcing line: play the rest of it, the computer answering.
+      const lc = new Chess(fenAfter);
+      line = { chess: lc, at: 1, done: 1, need: concept.steps };
+      phase = 'line';
+      board.set(lc, { lastMove: { from: sqIndex(uci.slice(0, 2)), to: sqIndex(uci.slice(2, 4)) }, movable: null });
+      renderSide('lineGood');
+      lineReply();
+      return;
+    }
     phase = 'solved';
     board.setMarks({ [sqIndex(uci.slice(2, 4))]: 'good' });
     if (!r.also_good) showLine(); else board.set(new Chess(fenAfter), { lastMove: c.find(uci), movable: null });
@@ -188,6 +243,72 @@ function flashBoard(kind) {
   b.classList.remove('flash-good', 'flash-bad');
   void b.offsetWidth;   // restart the animation
   b.classList.add('flash-' + kind);
+}
+
+/** The computer's answer in a forcing line, then your turn. */
+function lineReply() {
+  const id = epoch, u = cur.best_pv[line.at];
+  if (!u) return lineSolved();
+  setTimeout(() => {
+    if (id !== epoch || phase !== 'line') return;
+    const m = line.chess.move(u);
+    if (!m) return lineSolved();
+    line.at++;
+    hintLevel = 0;
+    board.setMarks({});
+    board.set(line.chess, { lastMove: m, movable: line.chess.turn });
+    if (!cur.best_pv[line.at]) return lineSolved();
+    renderSide('lineGood');
+  }, 550);
+}
+
+/** Your move in a forcing line: the engine's move, or any checkmate. */
+function lineMove(mv) {
+  const want = cur.best_pv[line.at];
+  const test = new Chess(line.chess.fen()), m = test.move(mv);
+  if (!m) return false;
+  if (m.uci === want || test.isCheckmate()) {
+    line.chess.move(m.uci);
+    line.at++;
+    line.done++;
+    board.arrows([]);
+    board.set(line.chess, { lastMove: m, movable: null });
+    if (line.done >= line.need || line.chess.isCheckmate()) { lineSolved(); return true; }
+    renderSide('lineGood');
+    lineReply();
+    return true;
+  }
+  // Not the line: show the stronger move and let you play it.
+  const w = new Chess(line.chess.fen()).find(want);
+  board.flash([m.from, m.to], 'bad', 600);
+  if (w) board.arrows([{ from: w.from, to: w.to, kind: 'best' }]);
+  renderSide('lineWrong');
+  return false;
+}
+
+function lineSolved() {
+  phase = 'solved';
+  flashBoard('good');
+  board.set(line.chess, { lastMove: line.chess.history.length ? line.chess.history[line.chess.history.length - 1].move : null, movable: null });
+  renderSide('ok');
+}
+
+/** "Another one like this": the next puzzle with the same idea (due or not). */
+async function anotherLikeThis() {
+  const key = conceptOf(cur).key, id = epoch;
+  let k = queue.findIndex(p => p.id !== cur.id && conceptOf(p).key === key);
+  if (k >= 0) { queue.unshift(queue.splice(k, 1)[0]); }
+  else {
+    const all = (await api('mistakes')).mistakes;
+    if (id !== epoch) return;
+    const seen = new Set([cur.id, ...queue.map(p => p.id), ...(session ? session.finished : [])]);
+    const more = all.find(p => !seen.has(p.id) && conceptOf(p).key === key);
+    if (!more) { toast(`No more ${CONCEPTS[key].name.toLowerCase()} puzzles yet — they come from your games.`); return; }
+    more.extra = true;   // not due: practising it doesn't change its schedule
+    queue.unshift(more);
+  }
+  refreshBadge();
+  next();
 }
 
 function showLine() {
