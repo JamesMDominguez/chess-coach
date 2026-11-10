@@ -27,7 +27,26 @@ export async function show(root, args = []) {
 
 export function leave() { epoch++; clearInterval(pollTimer); }
 
+/** Once: find the opponent's last move for older puzzles by replaying your saved coach games. */
+async function fillPrevMoves() {
+  const r = await api('puzzles/prev-missing');
+  if (!r.puzzles.length || !r.games.length) return;
+  const want = new Map(r.puzzles.map(p => [p.fen.split(' ').slice(0, 4).join(' '), p.id]));
+  const items = [];
+  for (const g of r.games) {
+    const c = new Chess(g.start_fen || undefined);
+    for (const u of g.moves) {
+      const key = c.fen().split(' ').slice(0, 4).join(' ');
+      const id = want.get(key);
+      if (id && c.history.length) { items.push({ id, prev_uci: c.uci(c.history[c.history.length - 1].move) }); want.delete(key); }
+      if (!c.move(u)) break;
+    }
+  }
+  if (items.length) await api('puzzles/prev', { items });
+}
+
 async function load() {
+  try { await fillPrevMoves(); } catch (e) { /* not essential */ }
   if (practice) {
     const mk = (await api('mistakes')).mistakes.filter(p => themeOf(p.fen, p.played_uci, puzzleJudgment(p)) === practice);
     data = { due: mk, total: mk.length, boxes: {}, mastered: 0 };

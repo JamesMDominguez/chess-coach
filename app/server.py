@@ -642,6 +642,23 @@ def api_mistakes(q):
     return {"mistakes": [puzzle_json(r) for r in rows], "now": time.time()}
 
 
+def api_prev_missing(q):
+    """Puzzles without the opponent's last move, and the coach games they may come from
+    (the page replays those games to find it: the server has no chess rules)."""
+    with db() as con:
+        pz = [dict(r) for r in con.execute("select id, fen from puzzles where prev_uci is null")]
+        games = [{"start_fen": r["start_fen"], "moves": json.loads(r["moves"] or "[]")}
+                 for r in con.execute("select start_fen, moves from games where source = 'coach'")] if pz else []
+    return {"puzzles": pz, "games": games}
+
+
+def api_prev_save(b):
+    with db() as con:
+        for it in b.get("items", []):
+            con.execute("update puzzles set prev_uci = ? where id = ? and prev_uci is null", (it["prev_uci"], int(it["id"])))
+    return {"ok": True}
+
+
 def api_puzzle_answer(b, pid):
     """Check an answer: the engine's move, or one that's just as good."""
     now = time.time()
@@ -733,6 +750,8 @@ ROUTES = {
     ("GET", "/api/jobs"): api_jobs,
     ("GET", "/api/puzzles"): api_puzzles,
     ("GET", "/api/mistakes"): api_mistakes,
+    ("GET", "/api/puzzles/prev-missing"): api_prev_missing,
+    ("POST", "/api/puzzles/prev"): api_prev_save,
     ("GET", "/api/openings"): api_openings,
     ("POST", "/api/openings"): api_opening_result,
     ("GET", "/api/home"): api_home,
