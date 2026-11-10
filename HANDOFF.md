@@ -1,0 +1,57 @@
+# Chess Coach — handoff
+
+Paste this into a new chat to pick up where we left off:
+
+> Continue work on my Chess Coach Mac app at `~/Desktop/Chess Coach`. Read `HANDOFF.md` first.
+
+Last commit: `a27e781` (2026-11-10). The working tree is clean. There's no git remote, so don't push unless asked.
+
+## What the app is
+A desktop chess trainer for a casual player (800–1400) who plays on Chess.com. It's built like the user's Photo Studio app and matches its look (M3 tokens, top bar, rail with a sliding tab, serif italic headings, amber).
+
+- **Play the coach:** Stockfish at a chosen level. Includes try-it-yourself on mistakes, Resign / Take back / Hint under the move list, and a game review (summary, eval graph, key moments).
+- **Puzzles:** made from your own mistakes (coach games and imported Chess.com games), plus 1,800 Lichess puzzles.
+  - Every puzzle teaches a concept: free material, save your piece, stop the threat, fork, pin, mate, win material, plan.
+  - A wrong try is explained ("why not"); Space tries again, H gives a hint, S shows what happens.
+  - Has a catalog (`#puzzles/all`) and a skill path: 8 steps with 5 levels each, levels at 1/3/6/10/15 right-first-time solves.
+- **Openings trainer:** lines with spaced repetition (Leitner boxes 0,1,3,7,14,30,60 days).
+- **Gamification:** XP, a daily goal (20/50/100), a streak with freezes (1 per 7 goal days, max 2), and Daily practice.
+
+## How it's built
+- `app/server.py` is Python 3.9 standard library only.
+  - It serves on port **8772**.
+  - Data lives in SQLite at `~/Library/Application Support/Chess Coach/coach.db`.
+  - It wraps Stockfish 19 at `app/engine/stockfish`, which is git-ignored and downloaded with the user's approval.
+- `app/web/` holds plain ES modules with no build step:
+  - `app.js`: router with view transitions, top bar, XP toasts
+  - `chess.js`: the **only** place chess rules live (perft-tested); the server never parses moves, so pages send FENs and UCI moves
+  - `coach.js`: explanations, `whyNot`, `walk`, puzzle concepts, `libraryConcept` / `defendKind`
+  - `puzzles.js`: hub, sessions, path steps, daily practice
+  - `lessons.js`: skill path, `pathState(mk, lib)`
+  - `catalog.js`, `play.js`, `openings.js`, `home.js`, `board.js`, `sounds.js`, `icons.js`, `dropdown.js`, `settings.js`, `style.css`
+- `desktop/` holds the Swift WKWebView wrapper.
+  - `desktop/build.sh` builds `desktop/build/Chess Coach.app` (bundle id `coach.chess.mac`).
+  - The app starts the server itself.
+- Lichess library:
+  - `app/data/lichess_library.jsonl` holds the puzzles: CC0, 300 per concept, rated 600–1600.
+  - `app/tools/filter_lichess.py` regenerates it.
+  - The server loads it into the `library` table on first run.
+  - Endpoints:
+    - `GET /api/library/pick?concept=&n=`: the target rating rises with how many you've solved
+    - `GET /api/library/progress`
+    - `POST /api/library/<id>/answer`: a missed puzzle is added to your own puzzles with source `lichess`
+
+## Working rules (from the user)
+- Commit after each change, with the Claude co-author line. Don't push.
+- Test against a **copy** of the data on another port, never the user's real DB:
+  `CHESS_COACH_DATA=<scratch>/data CHESS_COACH_PORT=8790 python3 app/server.py`.
+  Point the browser back at 8772 afterwards (a tab left on a stopped test server looks "stuck").
+- After server changes, restart the real server by killing the PID on port 8772 (`lsof -ti tcp:8772 -sTCP:LISTEN`); the app restarts it.
+  **Never** `pkill -f server.py`, because that would also kill Photo Studio.
+- Explanations should be plain words, not move notation. Keep secondary text readable and explanations visual (arrows and marks on the board).
+- Keep the UI in step with Photo Studio (`style.css` begins with its token block).
+
+## Ideas suggested but not started
+- Gamification sections 3–4: achievements/badges, an opponent ladder (beat each coach level), reminder notifications.
+- Renaming the "🎁 Free material" label and using line icons in place of emoji for concepts.
+- Showing "rated N" difficulty more prominently, or a per-step Lichess rating so the user can see progress.
