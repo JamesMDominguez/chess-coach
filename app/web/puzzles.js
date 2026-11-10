@@ -721,105 +721,24 @@ async function hub() {
     <div id="path-area"></div>
   </div>`;
   hubData = { mk: mk.mistakes, lib };
-  openKey = null;
   renderPath();
+  // A locked stop (or an idea with no puzzles yet) says why instead of opening.
   el.querySelector('#path-area').onclick = e => {
-    const a = e.target.closest('.path-step[data-key]');
-    if (!a) return;
-    e.preventDefault();
-    openKey = openKey === a.dataset.key ? null : a.dataset.key;
-    renderPath(true);
+    const a = e.target.closest('[data-why]');
+    if (a) { e.preventDefault(); toast(a.dataset.why); }
   };
   renderImport();
 }
 
-/**
- * The path on the Puzzles page, as wide as the page allows. Clicking a step opens
- * its panel right on the road (the steps after it move down): where you are on
- * it, Practise, and a few of its puzzles to pick from. A locked step shows what
- * it teaches instead. Clicking the step again folds it away.
- */
-let hubData = null, openKey = null;
-const picksCache = {};   // step → puzzles to pick from (fetched once per visit)
-
-function renderPath(scroll = false) {
+/** The path on the Puzzles page, as wide as the page allows (it refits when the window changes). */
+let hubData = null;
+function renderPath() {
   const box = el.querySelector('#path-area');
   if (!box || !hubData) return;
-  const width = Math.max(440, Math.min(900, box.clientWidth));
-  const wide = width >= 700;
-  const st = openKey && pathState(hubData.mk, hubData.lib).find(s => s.key === openKey);
-  const panelH = !st ? 0 : st.locked || !st.total ? (wide ? 210 : 330) : (wide ? 240 : 470);
-  box.innerHTML = pathHTML(hubData.mk, hubData.lib, { width, open: openKey, panel: st ? stepPanelHTML(st, wide) : '', panelH });
-  if (!st) return;
-  if (scroll) {
-    const r = box.querySelector('.step-panel').getBoundingClientRect(), view = el.getBoundingClientRect();
-    if (r.bottom > view.bottom - 16) el.scrollBy({ top: r.bottom - view.bottom + 24, behavior: 'smooth' });
-  }
-  if (!st.locked && st.total) fillPicks(st.key);
+  box.innerHTML = pathHTML(hubData.mk, hubData.lib, { width: Math.max(440, Math.min(900, box.clientWidth)) });
 }
 let resizeTimer;
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (el && el.querySelector('#path-area')) renderPath(); }, 150); });
-
-function stepPanelHTML(st, wide) {
-  const c = CONCEPTS[st.key], idx = PATH.indexOf(st.key);
-  const pips = `<span class="pips big">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= st.level ? 'on' : ''}"></i>`).join('')}</span>`;
-  const idea = c.lesson.split(/(?<=[.!?])\s/)[0];
-  const head = `<div class="pop-head"><span class="tb-tile">${c.icon}</span>
-      <div class="grow"><span class="muted small">Step ${idx + 1} of ${PATH.length}</span><h3>${esc(c.name)}</h3></div></div>`;
-  if (st.locked || !st.total) {
-    const ex = new Chess(c.example.fen), mv = c.example.move;
-    return `<div class="panel-cols ${wide ? '' : 'stack'}">
-      <div>${head}
-        <p class="small">${st.locked ? `<b>Locked.</b> Reach level 1 in ${esc(CONCEPTS[PATH[idx - 1]].name)} to open it.` : 'No puzzles here yet: they come from your games as you play and import them.'}</p>
-        <p class="small muted">${esc(idea)}</p></div>
-      <div class="pop-example">${miniBoard(ex, ex.turn, { from: sqIndex(mv.slice(0, 2)), to: sqIndex(mv.slice(2, 4)) })}
-        <div><b class="small">What you’ll learn</b><p class="small">${sqText(c.example.caption)}</p></div></div>
-    </div>`;
-  }
-  const from = LEVELS[st.level - 1] || 0, to = LEVELS[st.level];
-  const pct = st.level >= 5 ? 100 : Math.round(100 * (st.right - from) / (to - from));
-  return `<div class="panel-cols ${wide ? '' : 'stack'}">
-    <div class="panel-main">${head}
-      <p class="small muted panel-idea">${esc(idea)}</p>
-      <div class="pop-level"><b>${st.level >= 5 ? 'Mastered' : `Level ${st.level} of 5`}</b>${pips}</div>
-      <div class="bar"><i style="width:${pct}%"></i></div>
-      <p class="small muted" style="margin:6px 0 12px">${st.level >= 5 ? 'Every level done. Practise to keep it sharp.' : `${st.next} more right answer${st.next > 1 ? 's' : ''} to level ${st.level + 1}.`}</p>
-      <a class="btn primary pop-go" href="#puzzles/path/${st.key}">${ic('target')}${st.level >= 5 ? 'Practise' : st.level ? `Practise · level ${st.level + 1}` : 'Start level 1'}<span class="muted-ink">5 puzzles</span></a>
-    </div>
-    <div class="panel-picks">
-      <h4 class="pop-h">Or pick one</h4>
-      <div class="pop-grid"><div class="pop-loading muted small">Finding puzzles…</div></div>
-      ${st.own ? `<a class="pop-all small" href="#puzzles/all/${st.key}">See all ${st.own} from your games ${ic('next', true)}</a>` : ''}
-    </div>
-  </div>`;
-}
-
-/** The open step's puzzles to pick from: up to 2 of yours (due first), then Lichess ones near your rating. */
-async function fillPicks(key) {
-  const id = epoch;
-  if (!picksCache[key]) {
-    const now = Date.now() / 1000;
-    const own = hubData.mk.filter(p => ownKey(p) === key).sort((p, q) => (q.due <= now) - (p.due <= now) || p.box - q.box).slice(0, 2);
-    let libs = [];
-    try {
-      const r = await api(`library/pick?concept=${key}&n=${key === 'save' || key === 'threat' ? 30 : 6}`);
-      libs = r.puzzles.map(libPuzzle).filter(p => conceptKey(p) === key);
-    } catch (e) { /* just yours, then */ }
-    picksCache[key] = [...own, ...libs].slice(0, 4);
-  }
-  if (id !== epoch || openKey !== key) return;
-  const grid = el.querySelector('.step-panel .pop-grid');
-  if (!grid) return;
-  const now = Date.now() / 1000, picks = picksCache[key];
-  const mine = (ratings[key] || (hubData.lib.ratings || {})[key] || { rating: 700 }).rating;
-  grid.innerHTML = picks.length ? picks.map(p => {
-    const c2 = new Chess(p.fen), d = p.lib ? p.rating - mine : 0;
-    const tag = p.lib ? `<span class="diff-chip ${d < -100 ? 'easy' : d <= 100 ? 'level' : 'hard'}" title="Lichess puzzle rated ${p.rating}"><i></i>${p.rating}</span>`
-      : `<span class="pop-src" title="From one of your games">Yours${p.due <= now ? ' · due' : ''}</span>`;
-    return `<a class="pop-pz" href="${p.lib ? `#puzzles/lib/${p.libId}` : `#puzzles/one/${p.id}/path`}" title="${c2.turn === 'w' ? 'White' : 'Black'} to move">
-      ${miniBoard(c2, c2.turn)}${tag}</a>`;
-  }).join('') : '<p class="muted small">No puzzles left to pick here right now.</p>';
-}
 
 function renderImport(status) {
   const box = el.querySelector('#import');

@@ -14,7 +14,7 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
   - Every puzzle teaches a concept: free piece, save your piece, stop the threat, fork, pin, mate, win material, plan.
   - A wrong try is explained ("why not"); Space tries again, H gives a hint, S shows what happens.
   - Has a catalog (`#puzzles/all`) and a skill path: 8 steps with 5 levels each, levels at 1/3/6/10/15 right-first-time solves.
-  - The path is a dashed road with medallions (`pathHTML` in `lessons.js`). It fills the page width (`renderPath` in `puzzles.js`). Clicking a step opens its panel on the road, pushing the later steps down: Practise, plus 4 puzzles to pick from (`stepPanelHTML`, `fillPicks`). The old step page (`#puzzles/lesson/<key>`) is no longer linked.
+  - The path (`pathHTML` in `lessons.js`, drawn by `renderPath` in `puzzles.js`) is in sections: a banner per idea, 5 small level stops on a winding dashed road, then the idea's medallion; a Path master reward at the end. Every stop of an open idea starts `#puzzles/path/<key>`; locked stops say why. The old step page (`#puzzles/lesson/<key>`) is no longer linked.
 - **Openings trainer:** lines with spaced repetition (Leitner boxes 0,1,3,7,14,30,60 days).
 - **Gamification:** XP, a daily goal (20/50/100), a streak with freezes (1 per 7 goal days, max 2), and Daily practice.
 - **Badges:** 24 milestones (`BADGES` in `server.py`), worked out from existing data, stored in the `badges` table. Every XP `state` carries `new_badges`; `announceBadges` in `app.js` shows a snackbar and posts `/api/badges/seen`. There's a card on Today and a full shelf at `#home/badges`.
