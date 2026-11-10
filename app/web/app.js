@@ -6,6 +6,7 @@ import * as openings from './openings.js';
 import * as settingsPage from './settings.js';
 import { watch as watchDropdowns } from './dropdown.js';
 import { sound, STYLES as SOUND_STYLES } from './sounds.js';
+import { warmLabels } from './coach.js';
 
 const VIEWS = { home, play, puzzles, openings, settings: settingsPage };
 
@@ -137,24 +138,54 @@ export function titlePill({ back = null, icon = '', title = '', sub = '' }) {
   </div>`;
 }
 
-let current = null;
-async function route() {
-  if (location.hash === '#lessons') { location.replace('#puzzles/lessons'); return; }   // Lessons lives in Puzzles now
-  const name = (location.hash.slice(1).split('/')[0]) || 'home';
-  const view = VIEWS[name] || home;
-  document.querySelectorAll('.rail a').forEach(a => a.dataset.view === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  placeRailTab();
-  if (current && current.leave) current.leave();
-  current = view;
-  const el = document.getElementById('view');
-  topbar();
-  el.innerHTML = '';
-  el.scrollTop = 0;
-  document.title = `${TITLES[name] || 'Today'} · Chess Coach`;   // the Mac app shows this in its title bar
-  await view.show(el, location.hash.slice(1).split('/').slice(1));
-  refreshBadge();
+let current = null, lastHash = location.hash || '#home';
+
+/**
+ * How a page change should move: deeper into the same tab (forward), back out
+ * of it (back), or to another tab (switch). "#puzzles/solve" is deeper than "#puzzles".
+ */
+function navKind(from, to) {
+  const a = from.slice(1).split('/'), b = to.slice(1).split('/');
+  if ((a[0] || 'home') !== (b[0] || 'home')) return 'switch';
+  return b.length > a.length ? 'forward' : b.length < a.length ? 'back' : 'switch';
 }
 
+async function route() {
+  if (location.hash === '#lessons') { location.replace('#puzzles/lessons'); return; }   // Lessons lives in Puzzles now
+  const hash = location.hash || '#home';
+  const name = (hash.slice(1).split('/')[0]) || 'home';
+  const view = VIEWS[name] || home;
+  const el = document.getElementById('view');
+  const swap = async () => {
+    document.querySelectorAll('.rail a').forEach(a => a.dataset.view === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+    // During a page transition the tab jumps and the transition itself slides it (see style.css).
+    if (document.documentElement.classList.contains('vt')) document.getElementById('rail-tab').classList.add('still');
+    placeRailTab();
+    if (current && current.leave) current.leave();
+    current = view;
+    topbar();
+    el.scrollTop = 0;
+    document.title = `${TITLES[name] || 'Today'} · Chess Coach`;   // the Mac app shows this in its title bar
+    await view.show(el, hash.slice(1).split('/').slice(1));
+  };
+  // The old page stays on screen while the new one gets its data, then one
+  // smooth transition (no blank sheet in between). Without View Transitions,
+  // or with Reduce motion on, the page just changes.
+  const kind = navKind(lastHash, hash);
+  lastHash = hash;
+  const root = document.documentElement;
+  // (Only while the window is visible: a hidden page holds a transition until it's shown.)
+  if (document.startViewTransition && document.visibilityState === 'visible' && !matchMedia('(prefers-reduced-motion: reduce)').matches && current) {
+    root.dataset.nav = kind;
+    root.classList.add('vt');
+    const t = document.startViewTransition(swap);
+    try { await t.finished; } catch (e) { /* a newer page change took over */ }
+  } else {
+    el.innerHTML = '';
+    await swap();
+  }
+  refreshBadge();
+}
 const TITLES = { home: 'Today', play: 'Play', puzzles: 'Puzzles', lessons: 'Lessons', openings: 'Openings', settings: 'Settings' };
 
 // Commands from the Mac app's menus (Game and Go), via window.cc.command(name).
@@ -178,6 +209,10 @@ window.appRebuilt = () => toast('Chess Coach has an update.', 0, {
 
 window.addEventListener('hashchange', route);
 watchDropdowns(document.getElementById('view'));   // custom dropdowns for every <select>
-loadSettings().then(route).catch(e => {
+loadSettings().then(route).then(() => {
+  // In the background: work out puzzle labels now, so Puzzles and Today open instantly.
+  api('mistakes').then(r => warmLabels(r.mistakes)).catch(() => {});
+  openings.warm();
+}).catch(e => {
   document.getElementById('view').innerHTML = `<div class="empty">Couldn't reach Chess Coach's engine: ${esc(e.message)}</div>`;
 });

@@ -789,3 +789,37 @@ label.field .muted { font-weight: 400; }
 .pstatus.learning { background: var(--accent-soft); color: var(--accent-text); }
 .ptile .restore { align-self: flex-start; margin-top: 6px; }
 .hub-h { margin: 28px 0 6px; }
+
+/* ------------------------------------------------------------------ page transitions
+   View Transitions (app.js route()): the old page stays until the new one is
+   ready, then: into a page → it slides in from the right; back out → it slides
+   back; another tab → a soft fade and rise. The rail's tab slides to the new tab,
+   and the top bar crossfades. Off with Reduce motion. */
+html.vt .page { animation: none; }                       /* the transition replaces the page's own fade-in */
+#view { view-transition-name: page; }
+#rail-tab { view-transition-name: rail-tab; }
+.topbar { view-transition-name: topbar; }
+::view-transition-group(*) { animation-duration: 340ms; animation-timing-function: cubic-bezier(.2, 0, 0, 1); }
+::view-transition-old(page), ::view-transition-new(page) { animation-duration: 300ms; animation-timing-function: cubic-bezier(.2, 0, 0, 1); }
+::view-transition-old(topbar), ::view-transition-new(topbar) { animation-duration: 220ms; }
+/* Keep the sheet's rounded shape still; only the picture inside moves. */
+::view-transition-image-pair(page) { isolation: isolate; }
+
+@keyframes vt-out-left { to { opacity: 0; transform: translateX(-28px); } }
+@keyframes vt-in-right { from { opacity: 0; transform: translateX(36px); } }
+@keyframes vt-out-right { to { opacity: 0; transform: translateX(28px); } }
+@keyframes vt-in-left { from { opacity: 0; transform: translateX(-36px); } }
+@keyframes vt-fade-out { to { opacity: 0; transform: scale(.985); } }
+@keyframes vt-rise-in { from { opacity: 0; transform: translateY(12px); } }
+
+html[data-nav="forward"]::view-transition-old(page) { animation-name: vt-out-left; animation-duration: 200ms; }
+html[data-nav="forward"]::view-transition-new(page) { animation-name: vt-in-right; }
+html[data-nav="back"]::view-transition-old(page) { animation-name: vt-out-right; animation-duration: 200ms; }
+html[data-nav="back"]::view-transition-new(page) { animation-name: vt-in-left; }
+html[data-nav="switch"]::view-transition-old(page) { animation-name: vt-fade-out; animation-duration: 160ms; }
+html[data-nav="switch"]::view-transition-new(page) { animation-name: vt-rise-in; animation-delay: 60ms; animation-fill-mode: both; }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+/* The sheet's rounded background is its own still layer, so during a page
+   transition only the content (clipped to the sheet) moves. */
+.sheet-bg { grid-row: 2; grid-column: 2; background: var(--sheet); border-radius: var(--md-sys-shape-corner-extra-large); margin: 0 18px 18px 0; }
+.sheet { grid-row: 2; grid-column: 2; background: transparent; position: relative; z-index: 1; }

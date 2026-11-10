@@ -4,7 +4,7 @@
 import { Chess } from './chess.js';
 import { miniBoard } from './board.js';
 import { api, esc, when, inTime, toast, topbar, titlePill, refreshBadge } from './app.js';
-import { CONCEPTS, puzzleConcept, puzzleJudgment } from './coach.js';
+import { CONCEPTS, conceptKey } from './coach.js';
 import { ic } from './icons.js';
 
 const STATUS = { due: 'Due', new: 'New', learning: 'Learning', mastered: 'Mastered', removed: 'Removed' };
@@ -27,7 +27,7 @@ export async function show(root, concept = null) {
   const now = Date.now() / 1000;
   all = (await api('mistakes?hidden=1')).mistakes;
   for (const p of all) {
-    p._concept = puzzleConcept(p.fen, p.played_uci, puzzleJudgment(p));
+    p._concept = { key: conceptKey(p), ...CONCEPTS[conceptKey(p)] };
     p._status = statusOf(p, now);
   }
   el.innerHTML = `<div class="page">

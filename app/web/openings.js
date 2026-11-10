@@ -248,8 +248,20 @@ function nextPractice() {
 }
 
 /** Where a line ends (for the list's small board pictures). */
+const finals = new Map();   // line id → its final position (they never change)
 function finalPosition(l) {
-  const c = new Chess();
-  for (const m of l.moves.split(' ')) c.move(m);
-  return c;
+  if (!finals.has(l.id)) {
+    const c = new Chess();
+    for (const m of l.moves.split(' ')) c.move(m);
+    finals.set(l.id, c.fen());
+  }
+  return new Chess(finals.get(l.id));
+}
+
+/** Work out the list's board pictures in the background, so Openings opens instantly. */
+export function warm() {
+  const todo = ALL_LINES.slice();
+  const idle = window.requestIdleCallback || (f => setTimeout(() => f(null), 30));
+  const step = d => { while (todo.length && (!d || d.timeRemaining() > 4)) finalPosition(todo.shift()); if (todo.length) idle(step); };
+  idle(step);
 }

@@ -410,7 +410,7 @@ export const puzzleJudgment = p => ({ kind: p.kind, before: p.score_before, afte
 export function themeCounts(mistakes) {
   const by = {};
   for (const p of mistakes) {
-    const t = p.theme || (p.theme = themeOf(p.fen, p.played_uci, puzzleJudgment(p)));
+    const t = themeKey(p);
     (by[t] = by[t] || []).push(p.id);
   }
   return Object.entries(by).map(([key, ids]) => ({ key, ...THEMES[key], count: ids.length, ids }))
@@ -555,4 +555,55 @@ export function lastMoveNote(fen, prevUci) {
   const hits = threatsFrom(c, to).filter(s => typeOf(c.board[s]) !== 'k');
   const check = c.inCheck() ? ', giving check' : '';
   return `${who} just moved their ${NAME[typeOf(p)]} to ${sqName(to)}${check}${hits.length ? ` — it attacks your ${list(hits.map(s => `${NAME[typeOf(c.board[s])]} on ${sqName(s)}`))}` : ''}.`;
+}
+
+// ---------------------------------------------------------------- remembered labels
+//
+// Working out a puzzle's concept and mistake type takes a few milliseconds each,
+// which adds up with a hundred puzzles on every visit to Puzzles or Today. A
+// puzzle never changes, so both labels are remembered by puzzle id, in memory and
+// in this browser's storage. Bump LABELS_VERSION when the rules above change.
+const LABELS_VERSION = 1, LABELS_KEY = 'cc-puzzle-labels';
+let labels = null, saveTimer = null;
+
+function loadLabels() {
+  if (labels) return labels;
+  try {
+    const saved = JSON.parse(localStorage.getItem(LABELS_KEY) || 'null');
+    labels = saved && saved.v === LABELS_VERSION ? saved.l : {};
+  } catch (e) { labels = {}; }
+  return labels;
+}
+
+function saveLabels() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem(LABELS_KEY, JSON.stringify({ v: LABELS_VERSION, l: labels })); } catch (e) { /* storage full or off */ }
+  }, 300);
+}
+
+function labelsOf(p) {
+  const L = loadLabels(), k = String(p.id);
+  if (!L[k]) {
+    const j = puzzleJudgment(p);
+    L[k] = { c: puzzleConcept(p.fen, p.played_uci, j).key, t: themeOf(p.fen, p.played_uci, j) };
+    saveLabels();
+  }
+  return L[k];
+}
+
+/** A saved puzzle's concept key (see CONCEPTS), remembered. */
+export const conceptKey = p => labelsOf(p).c;
+/** A saved puzzle's mistake type (see THEMES), remembered. */
+export const themeKey = p => labelsOf(p).t;
+
+/** Work out labels for any new puzzles in the background, a few at a time. */
+export function warmLabels(puzzles) {
+  const todo = puzzles.filter(p => !loadLabels()[String(p.id)]);
+  const step = deadline => {
+    while (todo.length && (!deadline || deadline.timeRemaining() > 4)) labelsOf(todo.shift());
+    if (todo.length) idle(step);
+  };
+  const idle = window.requestIdleCallback || (f => setTimeout(() => f(null), 30));
+  if (todo.length) idle(step);
 }

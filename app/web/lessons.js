@@ -4,7 +4,7 @@
 import { Chess, sqIndex } from './chess.js';
 import { miniBoard } from './board.js';
 import { esc } from './app.js';
-import { CONCEPTS, puzzleConcept, puzzleJudgment } from './coach.js';
+import { CONCEPTS, conceptKey } from './coach.js';
 import { ic } from './icons.js';
 
 /** The lesson cards for the Puzzles home page, from your saved mistakes. */
@@ -12,7 +12,7 @@ export function lessonCards(mk) {
   const now = Date.now() / 1000;
   const by = {};
   for (const p of mk) {
-    const k = puzzleConcept(p.fen, p.played_uci, puzzleJudgment(p)).key;
+    const k = conceptKey(p);
     (by[k] = by[k] || []).push(p);
   }
   // Concepts with the most of your puzzles first: that's where your games go wrong.

@@ -2,7 +2,7 @@
 import { Chess, parsePGN, sqIndex } from './chess.js';
 import { Board } from './board.js';
 import { api, state, saveSettings, esc, toast, inTime, refreshBadge, topbar, titlePill } from './app.js';
-import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS } from './coach.js';
+import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey, themeKey } from './coach.js';
 import { ic } from './icons.js';
 import * as catalog from './catalog.js';
 import { lessonCards } from './lessons.js';
@@ -19,11 +19,11 @@ export async function show(root, args = []) {
   if (args[0] === 'all') { practice = null; cur = null; return catalog.show(root, args[1]); }   // the catalog (#puzzles/all[/concept])
   if (!args[0] || args[0] === 'lessons') { practice = null; cur = null; return hub(); }              // the Puzzles home page (#puzzles)
   practice = args[0] === 'theme' && THEMES[args[1]]
-    ? { ...THEMES[args[1]], back: '#puzzles', icon: ic('target'), match: p => themeOf(p.fen, p.played_uci, puzzleJudgment(p)) === args[1] }
+    ? { ...THEMES[args[1]], back: '#puzzles', icon: ic('target'), match: p => themeKey(p) === args[1] }
     : args[0] === 'one' && args[1]   // one puzzle from the catalog
     ? { name: 'Puzzle', short: 'Puzzle', tip: '', single: true, back: '#puzzles/all', icon: ic('puzzle'), match: p => p.id === +args[1] }
     : args[0] === 'concept' && CONCEPTS[args[1]]
-    ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, back: '#puzzles', icon: ic('coach'), match: p => conceptOf(p).key === args[1] }
+    ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, back: '#puzzles', icon: ic('coach'), match: p => conceptKey(p) === args[1] }
     : null;
   const T = practice;
   el.innerHTML = `<div class="page">
@@ -62,7 +62,7 @@ async function load() {
     data = { due: mk, total: mk.length, boxes: {}, mastered: 0 };
   } else data = await api('puzzles');
   // Real tactics first; "find a good plan" puzzles (no one right answer) at the end.
-  queue = data.due.slice().sort((a, b) => (conceptOf(a).key === 'plan') - (conceptOf(b).key === 'plan'));
+  queue = data.due.slice().sort((a, b) => (conceptKey(a) === 'plan') - (conceptKey(b) === 'plan'));
   session = { total: new Set(queue.map(p => p.id)).size, finished: new Set(), right: 0, streak: 0, best: 0 };
   next();
 }
@@ -230,7 +230,7 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   if (giveUp) {
     r = await api(`puzzles/${cur.id}/answer`, { uci: '-', retry: tries > 1 || !!practice || !!cur.extra });
   } else {
-    r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 || !!practice || !!cur.extra, tolerance: conceptOf(cur).key === 'plan' ? 9 : 4 });
+    r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 || !!practice || !!cur.extra, tolerance: conceptKey(cur) === 'plan' ? 9 : 4 });
   }
   if (id !== epoch) return;
   if (tries === 1) cur.due = r.puzzle.due;
@@ -340,14 +340,14 @@ function lineSolved() {
 
 /** "Another one like this": the next puzzle with the same idea (due or not). */
 async function anotherLikeThis() {
-  const key = conceptOf(cur).key, id = epoch;
-  let k = queue.findIndex(p => p.id !== cur.id && conceptOf(p).key === key);
+  const key = conceptKey(cur), id = epoch;
+  let k = queue.findIndex(p => p.id !== cur.id && conceptKey(p) === key);
   if (k >= 0) { queue.unshift(queue.splice(k, 1)[0]); }
   else {
     const all = (await api('mistakes')).mistakes;
     if (id !== epoch) return;
     const seen = new Set([cur.id, ...queue.map(p => p.id), ...(session ? session.finished : [])]);
-    const more = all.find(p => !seen.has(p.id) && conceptOf(p).key === key);
+    const more = all.find(p => !seen.has(p.id) && conceptKey(p) === key);
     if (!more) { toast(`No more ${CONCEPTS[key].name.toLowerCase()} puzzles yet — they come from your games.`); return; }
     more.extra = true;   // not due: practising it doesn't change its schedule
     queue.unshift(more);
