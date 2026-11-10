@@ -18,7 +18,7 @@ const levelName = l => { const x = state.settings.levels[l - 1]; return x ? `${x
 export async function show(root) {
   el = root;
   try { g = JSON.parse(localStorage.getItem(KEY)); } catch (e) { g = null; }
-  el.innerHTML = `<div class="page"><div class="arena">
+  el.innerHTML = `<div class="page"><div class="arena play-arena">
       <div>
         <div class="who" id="top" style="margin-bottom:8px"></div>
         <div class="boardwrap">
@@ -366,8 +366,22 @@ async function updateEval(c) {
 
 function renderPanel(status) {
   const p = el.querySelector('#panel');
+  // Like Chess.com: the coach, the moves (taking the free height), then the game buttons.
+  const canAct = !g.over && !busy && viewPly === null;
   p.innerHTML = `<div class="card coachcard" id="coach"></div>
-    <div class="moves" id="moves"></div>`;
+    <div class="moves" id="moves"></div>
+    <div class="game-actions">
+      ${g.over
+        ? `<button class="primary" id="ga-new" title="New game (⌘N)">${ic('plus')}<span>New game</span></button>`
+        : `<button id="ga-resign" title="Resign">${ic('flag')}<span>Resign</span></button>`}
+      <button id="ga-back" title="Take back (⌘Z)" ${!busy && (g.moves.length || g.retry) ? '' : 'disabled'}>${ic('undo')}<span>Take back</span></button>
+      <button id="ga-hint" title="Hint (⌘I)" ${canAct && userTurn() && !waiting ? '' : 'disabled'}>${ic('hint')}<span>Hint</span></button>
+    </div>`;
+  const $ = id => p.querySelector('#' + id);
+  if ($('ga-new')) $('ga-new').onclick = () => command('new');
+  if ($('ga-resign')) $('ga-resign').onclick = resign;
+  $('ga-back').onclick = takeBack;
+  $('ga-hint').onclick = hint;
   renderMoves();
   renderCoach({ status });
   renderTopbar(status);
@@ -393,28 +407,21 @@ function gameStatus(status) {
 function renderTopbar(status) {
   if (!g) return;
   const [word, tone] = gameStatus(status);
-  const canAct = !g.over && !busy && viewPly === null && !walking;
   const showEval = !!state.settings.show_eval;
   topbar({
     left: titlePill({ icon: ic('pawn'), title: 'vs Computer', sub: `${esc(levelName(g.level))} · You’re ${g.userColor === 'w' ? 'White' : 'Black'}` }),
     mid: `<div class="pillgroup">
-        <button class="icon-btn" id="tb-hint" title="Hint (⌘I)" aria-label="Hint" ${canAct && userTurn() && !waiting ? '' : 'disabled'}>${ic('hint')}</button>
-        <button class="icon-btn" id="tb-back" title="Take back (⌘Z)" aria-label="Take back" ${!busy && (g.moves.length || g.retry) ? '' : 'disabled'}>${ic('undo')}</button>
         <button class="icon-btn" id="tb-flip" title="Flip board (⌘F)" aria-label="Flip board">${ic('flip')}</button>
-        <span class="sep"></span>
         <button class="icon-btn ${showEval ? 'on' : ''}" id="tb-eval" title="Evaluation bar while playing: ${showEval ? 'on' : 'off'}" aria-label="Evaluation bar" aria-pressed="${showEval}">${ic('evalbar')}</button>
         <button class="icon-btn ${g.coach ? 'on' : ''}" id="tb-coach" title="${g.coach ? 'Coach is on: it pauses after mistakes' : 'Coach is off: you’ll see how you did after the game'}" aria-label="Coach" aria-pressed="${g.coach}">${ic('coach')}</button>
         <span class="sep"></span>
         <span class="status-pill" data-tone="${tone}">${esc(word)}</span>
       </div>`,
     right: `<div class="pillgroup">
-        ${g.over ? '' : `<button class="tb-btn" id="tb-resign" title="Resign">${ic('flag')}<span class="label">Resign</span></button>`}
-        <button class="tb-btn ${g.over ? 'primary' : ''}" id="tb-new" title="New game (⌘N)">${ic('plus')}<span class="label">New game</span></button>
+        <button class="tb-btn" id="tb-new" title="New game (⌘N)">${ic('plus')}<span class="label">New game</span></button>
       </div>`,
   });
   const $ = id => document.getElementById(id);
-  $('tb-hint').onclick = hint;
-  $('tb-back').onclick = takeBack;
   $('tb-flip').onclick = () => { board.flip(); updateEval(board.chess); };
   $('tb-eval').onclick = async () => { await saveSettings({ show_eval: !showEval }); renderTopbar(); updateEval(board.chess); };
   $('tb-coach').onclick = () => {
@@ -423,7 +430,6 @@ function renderTopbar(status) {
     if (!g.coach && (waiting || g.retry)) { if (g.retry) playAfterRetry(g.retry.uci); else continueAfterMistake(); }
     else renderTopbar();
   };
-  if ($('tb-resign')) $('tb-resign').onclick = resign;
   $('tb-new').onclick = () => command('new');
 }
 

@@ -672,3 +672,21 @@ label.field .muted { font-weight: 400; }
 .tb-start { grid-column: 1; } #tb-mid { grid-column: 2; } .tb-end { grid-column: 3; }
 /* Not much room: when a page title is showing, the logo stands in for the name. */
 @media (max-width: 1500px) { .tb-start:has(#tb-left:not([hidden])) .brand { font-size: 0; gap: 0; } }
+
+/* Play: the side panel is as tall as the board column, like Chess.com's —
+   coach card, the move list taking the free space, then the game buttons. */
+.play-arena { align-items: stretch; }
+/* The panel doesn't size the row (contain: size), so it takes exactly the board
+   column's height and the move list scrolls inside it. */
+.play-arena > .panel { contain: size; min-height: 420px; }
+.play-arena .moves { flex: 1 1 0; max-height: none; min-height: 80px; align-content: start; overflow: auto; }
+@media (max-width: 1000px) { .play-arena > .panel { contain: none; min-height: 0; } .play-arena .moves { flex: none; max-height: 260px; } }
+.play-arena .moves:empty { display: grid; }
+.game-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sheet .game-actions button {
+  flex-direction: column; gap: 4px; height: 64px; padding: 6px; border: 0;
+  background: var(--card); border-radius: var(--md-sys-shape-corner-medium); font-size: var(--md-sys-typescale-label-medium); font-weight: 600;
+}
+.sheet .game-actions button svg.i { width: 24px; height: 24px; margin: 0; }
+.sheet .game-actions button.primary { background: var(--accent); color: var(--accent-ink); }
+.sheet .game-actions button:disabled { background: color-mix(in srgb, var(--card) 60%, transparent); }
