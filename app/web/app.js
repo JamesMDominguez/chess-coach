@@ -4,6 +4,7 @@ import * as play from './play.js';
 import * as puzzles from './puzzles.js';
 import * as openings from './openings.js';
 import * as settingsPage from './settings.js';
+import { watch as watchDropdowns } from './dropdown.js';
 
 const VIEWS = { home, play, puzzles, openings, settings: settingsPage };
 
@@ -115,6 +116,7 @@ async function route() {
 }
 
 window.addEventListener('hashchange', route);
+watchDropdowns(document.getElementById('view'));   // custom dropdowns for every <select>
 loadSettings().then(route).catch(e => {
   document.getElementById('view').innerHTML = `<div class="empty">Couldn't reach Chess Coach's engine: ${esc(e.message)}</div>`;
 });

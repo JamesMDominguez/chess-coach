@@ -177,7 +177,7 @@ function renderImport(status) {
     <p class="muted">Bring in your recent games. The coach checks every move you made and turns your mistakes into puzzles.</p>
     <div class="row" style="margin:12px 0">
       <input type="text" id="user" placeholder="Chess.com username" value="${esc(user)}" style="flex:1">
-      <select id="count"><option value="10">Last 10 games</option><option value="25" selected>Last 25</option><option value="50">Last 50</option></select>
+      <select id="count" aria-label="How many games"><option value="10">Last 10 games</option><option value="25" selected>Last 25 games</option><option value="50">Last 50 games</option></select>
     </div>
     <button class="primary" id="go">Import games</button>
     <div id="istatus" class="muted small" style="margin-top:10px">${status || ''}</div>`;
