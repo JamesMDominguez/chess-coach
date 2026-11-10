@@ -1,0 +1,5 @@
+# The engine is downloaded (Stockfish 19 from github.com/official-stockfish); not kept in git.
+app/engine/stockfish
+desktop/build/
+__pycache__/
+.DS_Store

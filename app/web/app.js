@@ -1,0 +1,120 @@
+// The app shell: pages, settings, theme and small shared helpers.
+import * as home from './home.js';
+import * as play from './play.js';
+import * as puzzles from './puzzles.js';
+import * as openings from './openings.js';
+import * as settingsPage from './settings.js';
+
+const VIEWS = { home, play, puzzles, openings, settings: settingsPage };
+
+export async function api(path, body) {
+  const r = await fetch('/api/' + path, body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const data = await r.json();
+  if (!r.ok || data.error) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+export const state = { settings: null };
+
+export async function loadSettings() {
+  state.settings = await api('settings');
+  applyLook();
+  return state.settings;
+}
+
+export async function saveSettings(patch) {
+  state.settings = await api('settings', patch);
+  applyLook();
+  return state.settings;
+}
+
+// Appearance: Light → Dark → Match Mac, the same button as Photo Studio's.
+const THEMES = {
+  light: ['Light', '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'],
+  dark: ['Dark', '<svg class="i" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>'],
+  auto: ['Match Mac', '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>'],
+};
+
+function applyLook() {
+  const s = state.settings, root = document.documentElement;
+  const theme = THEMES[s.theme] ? s.theme : 'light';
+  root.dataset.theme = theme;          // the stylesheet handles 'auto' with the Mac's setting
+  root.dataset.board = s.board || 'wood';
+  try { localStorage.setItem('theme', theme); } catch (e) { /* ignore */ }
+  const order = Object.keys(THEMES), next = order[(order.indexOf(theme) + 1) % order.length];
+  const btn = document.getElementById('theme-btn');
+  btn.innerHTML = THEMES[theme][1];
+  btn.title = `Appearance: ${THEMES[theme][0]} (click for ${THEMES[next][0]})`;
+  btn.onclick = () => saveSettings({ theme: next });
+  // The Mac app keeps its title bar and start screen in step.
+  try { window.webkit.messageHandlers.theme.postMessage(theme); } catch (e) { /* in a browser */ }
+}
+document.getElementById('refresh').onclick = () => location.reload();
+
+// The rail's tab slides to the open page and joins the sheet.
+function placeRailTab() {
+  const tab = document.getElementById('rail-tab'), a = document.querySelector('.rail a[aria-current="page"]');
+  if (!a) return;
+  tab.style.transform = `translateY(${a.offsetTop}px)`;
+  tab.style.height = `${a.offsetHeight}px`;
+  if (tab.classList.contains('still')) requestAnimationFrame(() => requestAnimationFrame(() => tab.classList.remove('still')));
+}
+addEventListener('resize', () => { document.getElementById('rail-tab').classList.add('still'); placeRailTab(); });
+
+let toastTimer;
+export function toast(msg, ms = 2600) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function when(t) {
+  if (!t) return '';
+  const d = new Date(t * 1000), now = new Date();
+  const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return d.toLocaleDateString(undefined, { weekday: 'long' });
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+export function inTime(t) {
+  const s = t - Date.now() / 1000;
+  if (s <= 0) return 'now';
+  if (s < 3600) return `in ${Math.ceil(s / 60)} min`;
+  if (s < 86400) return `in ${Math.round(s / 3600)} h`;
+  return `in ${Math.round(s / 86400)} days`;
+}
+
+export async function refreshBadge() {
+  try {
+    const h = await api('home');
+    document.getElementById('nav-due').textContent = h.puzzles_due || '';
+  } catch (e) { /* ignore */ }
+}
+
+let current = null;
+async function route() {
+  const name = (location.hash.slice(1).split('/')[0]) || 'home';
+  const view = VIEWS[name] || home;
+  document.querySelectorAll('.rail a').forEach(a => a.dataset.view === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  placeRailTab();
+  if (current && current.leave) current.leave();
+  current = view;
+  const el = document.getElementById('view');
+  el.innerHTML = '';
+  el.scrollTop = 0;
+  await view.show(el, location.hash.slice(1).split('/').slice(1));
+  refreshBadge();
+}
+
+window.addEventListener('hashchange', route);
+loadSettings().then(route).catch(e => {
+  document.getElementById('view').innerHTML = `<div class="empty">Couldn't reach Chess Coach's engine: ${esc(e.message)}</div>`;
+});

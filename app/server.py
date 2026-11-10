@@ -1,0 +1,728 @@
+"""Chess Coach: a local server for the coach pages, backed by Stockfish.
+
+    /usr/bin/python3 server.py          # serves http://127.0.0.1:8772/
+
+The chess rules live in web/chess.js (the pages work out FENs and legal moves);
+this server runs the engine, judges moves, keeps your puzzles and progress in
+SQLite and fetches your Chess.com games. Python 3.9 standard library only.
+"""
+import json
+import math
+import os
+import queue
+import re
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import OrderedDict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+WEB = HERE / "web"
+STOCKFISH = Path(os.environ.get("CHESS_COACH_ENGINE", HERE / "engine" / "stockfish"))
+PORT = int(os.environ.get("CHESS_COACH_PORT", "8772"))
+DATA = Path(os.environ.get("CHESS_COACH_DATA", Path.home() / "Library" / "Application Support" / "Chess Coach"))
+DB_PATH = DATA / "coach.db"
+VERSION = "1.0"
+
+# ---------------------------------------------------------------- the engine
+
+
+class Engine:
+    """One Stockfish process, used by one caller at a time."""
+
+    def __init__(self, name):
+        self.name = name
+        self.lock = threading.Lock()
+        self.proc = None
+        self.options = {}
+
+    def _start(self):
+        self.proc = subprocess.Popen(
+            [str(STOCKFISH)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        self.options = {}
+        self._send("uci")
+        self._wait("uciok")
+        self._set("Threads", 1)
+        self._set("Hash", 32)
+        self._ready()
+
+    def _send(self, line):
+        self.proc.stdin.write(line + "\n")
+        self.proc.stdin.flush()
+
+    def _wait(self, prefix):
+        while True:
+            line = self.proc.stdout.readline()
+            if not line:
+                raise RuntimeError("Stockfish stopped")
+            if line.startswith(prefix):
+                return line.strip()
+
+    def _ready(self):
+        self._send("isready")
+        self._wait("readyok")
+
+    def _set(self, name, value):
+        value = str(value).lower() if isinstance(value, bool) else str(value)
+        if self.options.get(name) != value:
+            self._send("setoption name %s value %s" % (name, value))
+            self.options[name] = value
+
+    def _run(self, fn):
+        with self.lock:
+            for attempt in (1, 2):
+                try:
+                    if self.proc is None or self.proc.poll() is not None:
+                        self._start()
+                    return fn()
+                except (RuntimeError, BrokenPipeError, OSError):
+                    self.proc = None
+                    if attempt == 2:
+                        raise
+
+    @staticmethod
+    def _position(fen, moves):
+        cmd = "position fen " + fen
+        if moves:
+            cmd += " moves " + " ".join(moves)
+        return cmd
+
+    def analyse(self, fen, depth=14, movetime=800, multipv=1, moves=None):
+        """[{score: {cp|mate}, pv: [uci...], depth}] best first, from the side to move."""
+        def go():
+            self._set("UCI_LimitStrength", False)
+            self._set("Skill Level", 20)
+            self._set("MultiPV", multipv)
+            self._ready()
+            self._send(self._position(fen, moves))
+            self._send("go depth %d movetime %d" % (depth, movetime))
+            lines = {}
+            while True:
+                line = self.proc.stdout.readline()
+                if not line:
+                    raise RuntimeError("Stockfish stopped")
+                if line.startswith("bestmove"):
+                    break
+                if not line.startswith("info") or " pv " not in line or "bound" in line:
+                    continue
+                t = line.split()
+                k = int(t[t.index("multipv") + 1]) if "multipv" in t else 1
+                i = t.index("score")
+                score = {t[i + 1]: int(t[i + 2])}
+                pv = t[t.index("pv") + 1:]
+                lines[k] = {"score": score, "pv": pv, "depth": int(t[t.index("depth") + 1])}
+            if not lines:   # no legal moves: mated or stalemated
+                return []
+            return [lines[k] for k in sorted(lines)]
+        return self._run(go)
+
+    def play(self, fen, level, moves=None):
+        cfg = LEVELS[max(1, min(len(LEVELS), int(level))) - 1]
+
+        def go():
+            self._set("MultiPV", 1)
+            if cfg.get("elo"):
+                self._set("UCI_LimitStrength", True)
+                self._set("UCI_Elo", cfg["elo"])
+                self._set("Skill Level", 20)
+            else:
+                self._set("UCI_LimitStrength", False)
+                self._set("Skill Level", cfg["skill"])
+            self._ready()
+            self._send(self._position(fen, moves))
+            self._send("go depth %d movetime %d" % (cfg["depth"], cfg["time"]))
+            best = self._wait("bestmove").split()
+            return best[1] if len(best) > 1 and best[1] != "(none)" else None
+        return self._run(go)
+
+
+# Opponent strengths. The ratings are rough guides, not exact.
+LEVELS = [
+    {"name": "Level 1", "rating": "~400", "skill": 0, "depth": 1, "time": 50},
+    {"name": "Level 2", "rating": "~600", "skill": 1, "depth": 2, "time": 80},
+    {"name": "Level 3", "rating": "~800", "skill": 3, "depth": 3, "time": 120},
+    {"name": "Level 4", "rating": "~1000", "skill": 5, "depth": 5, "time": 200},
+    {"name": "Level 5", "rating": "~1200", "skill": 7, "depth": 7, "time": 300},
+    {"name": "Level 6", "rating": "~1400", "elo": 1400, "depth": 12, "time": 400},
+    {"name": "Level 7", "rating": "~1600", "elo": 1600, "depth": 14, "time": 500},
+    {"name": "Level 8", "rating": "~1800", "elo": 1800, "depth": 16, "time": 600},
+    {"name": "Level 9", "rating": "~2100", "elo": 2100, "depth": 18, "time": 800},
+]
+
+coach = Engine("coach")          # judging your moves, hints, puzzle answers
+player = Engine("player")        # the opponent
+background = Engine("import")    # analysing imported games
+
+_cache = OrderedDict()
+_cache_lock = threading.Lock()
+
+
+def analyse_cached(fen, depth=14, movetime=800, engine=coach):
+    key = (fen, depth)
+    with _cache_lock:
+        if key in _cache:
+            _cache.move_to_end(key)
+            return _cache[key]
+    lines = engine.analyse(fen, depth=depth, movetime=movetime)
+    with _cache_lock:
+        _cache[key] = lines
+        while len(_cache) > 2000:
+            _cache.popitem(last=False)
+    return lines
+
+
+def win_chance(score):
+    """Winning chances 0..100 for the side the score belongs to."""
+    if score is None:
+        return 50.0
+    if "mate" in score:
+        return 100.0 if score["mate"] > 0 else 0.0
+    return 50 + 50 * (2 / (1 + math.exp(-0.00368208 * score["cp"])) - 1)
+
+
+def flip(score):
+    if score is None:
+        return None
+    return {k: -v for k, v in score.items()}
+
+
+def top_score(lines):
+    """Score of the side to move; [] means it has no moves (mated / stalemate)."""
+    return lines[0]["score"] if lines else None
+
+
+def judge(fen_before, uci, fen_after, depth=14, movetime=800, engine=coach, mated_after=False):
+    """How good was `uci` in `fen_before`? Scores are from the mover's side."""
+    before = analyse_cached(fen_before, depth, movetime, engine)
+    if not before:
+        return None
+    best = before[0]
+    if mated_after:
+        after_score = {"mate": 1}
+        reply_pv = []
+    else:
+        after = analyse_cached(fen_after, depth, movetime, engine)
+        after_score = flip(top_score(after)) if after else {"cp": 0}   # stalemate = draw
+        reply_pv = after[0]["pv"] if after else []
+    wb, wa = win_chance(best["score"]), win_chance(after_score)
+    if uci == best["pv"][0]:
+        wa = max(wa, wb)
+    drop = max(0.0, wb - wa)
+    kind = "good"
+    if uci == best["pv"][0]:
+        kind = "best"
+    elif drop >= 15:
+        kind = "blunder"
+    elif drop >= 10:
+        kind = "mistake"
+    elif drop >= 5:
+        kind = "inaccuracy"
+    # A missed short mate is always worth knowing about.
+    bm = best["score"].get("mate")
+    if bm is not None and 0 < bm <= 3 and not (after_score.get("mate", 0) > 0) and kind in ("good", "inaccuracy"):
+        kind = "mistake"
+    # Still completely winning, or already lost: don't make a fuss.
+    if kind in ("blunder", "mistake") and wa >= 92:
+        kind = "inaccuracy"
+    if wb <= 8 and kind in ("blunder", "mistake"):
+        kind = "inaccuracy"
+    return {
+        "kind": kind, "drop": round(drop, 1),
+        "before": best["score"], "after": after_score,
+        "win_before": round(wb, 1), "win_after": round(wa, 1),
+        "best_uci": best["pv"][0], "best_pv": best["pv"][:8], "reply_pv": reply_pv[:8],
+    }
+
+
+# ---------------------------------------------------------------- storage
+
+SCHEMA = """
+create table if not exists settings (key text primary key, value text);
+create table if not exists games (
+  id integer primary key, source text, url text unique, played_at real,
+  white text, black text, user_color text, result text, pgn text,
+  start_fen text, moves text, fens text, level integer, time_class text,
+  analysed integer default 0, mistakes integer, blunders integer, inaccuracies integer,
+  accuracy real, created real);
+create table if not exists puzzles (
+  id integer primary key, game_id integer, source text, fen text, move_number integer,
+  played_uci text, played_san text, best_uci text, best_pv text, reply_pv text,
+  kind text, win_drop real, score_before text, score_after text, win_before real,
+  box integer default 0, due real, attempts integer default 0, solved integer default 0,
+  last_result text, last_tried real, created real, unique (fen, played_uci));
+create table if not exists openings (
+  line_id text primary key, box integer default 0, due real, attempts integer default 0,
+  correct integer default 0, last_tried real);
+create table if not exists activity (
+  id integer primary key, at real, kind text, ok integer);
+"""
+
+# Leitner boxes: how many days until a puzzle (or opening line) comes back.
+INTERVALS = [0, 1, 3, 7, 14, 30, 60]
+DAY = 86400
+
+
+def db():
+    DATA.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(str(DB_PATH), timeout=10)
+    con.row_factory = sqlite3.Row
+    con.execute("pragma journal_mode=wal")
+    return con
+
+
+def init_db():
+    with db() as con:
+        con.executescript(SCHEMA)
+
+
+def get_settings(con):
+    s = {"chesscom_user": "", "level": 5, "theme": "light", "color": "white", "coach": True, "board": "wood"}
+    for row in con.execute("select key, value from settings"):
+        s[row["key"]] = json.loads(row["value"])
+    return s
+
+
+def schedule(box, ok, now):
+    box = min(box + 1, len(INTERVALS) - 1) if ok else 0
+    # Missed: back tomorrow (and again later in today's session, which the page handles).
+    due = now + (INTERVALS[box] * DAY if ok else DAY)
+    return box, due
+
+
+def add_puzzle(con, game_id, source, fen, move_number, played_uci, played_san, j):
+    now = time.time()
+    con.execute(
+        """insert or ignore into puzzles (game_id, source, fen, move_number, played_uci, played_san,
+           best_uci, best_pv, reply_pv, kind, win_drop, score_before, score_after, win_before, box, due, created)
+           values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)""",
+        (game_id, source, fen, move_number, played_uci, played_san, j["best_uci"], json.dumps(j["best_pv"]),
+         json.dumps(j["reply_pv"]), j["kind"], j["drop"], json.dumps(j["before"]), json.dumps(j["after"]),
+         j["win_before"], now, now))
+
+
+def puzzle_json(row):
+    d = dict(row)
+    for k in ("best_pv", "reply_pv", "score_before", "score_after"):
+        d[k] = json.loads(d[k]) if d[k] else None
+    return d
+
+
+def is_worth_a_puzzle(j):
+    return j and j["kind"] in ("mistake", "blunder") and j["win_before"] >= 30
+
+
+# ---------------------------------------------------------------- Chess.com
+
+UA = "ChessCoach/1.0 (personal desktop app)"
+
+
+def fetch_json(url):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def chesscom_games(username, count):
+    """The newest `count` finished games of a Chess.com player (newest first)."""
+    user = urllib.parse.quote(username.strip().lower())
+    archives = fetch_json("https://api.chess.com/pub/player/%s/games/archives" % user).get("archives", [])
+    games = []
+    for url in reversed(archives):
+        month = fetch_json(url).get("games", [])
+        month = [g for g in month if g.get("rules") == "chess" and g.get("pgn")]
+        games.extend(sorted(month, key=lambda g: g.get("end_time", 0), reverse=True))
+        if len(games) >= count:
+            break
+    return games[:count]
+
+
+# ---------------------------------------------------------------- background analysis
+
+jobs = {"queued": 0, "done": 0, "current": None, "puzzles": 0, "error": None}
+work = queue.Queue()
+
+
+def analyse_game(game_id):
+    con = db()
+    try:
+        g = con.execute("select * from games where id = ?", (game_id,)).fetchone()
+        if not g or g["analysed"]:
+            return
+        fens = json.loads(g["fens"])
+        moves = json.loads(g["moves"])
+        info = json.loads(g["pgn"]) if g["pgn"] and g["pgn"].startswith("{") else {}
+        sans = info.get("sans") or [None] * len(moves)
+        mated_last = info.get("mated", False)
+        jobs["current"] = "%s vs %s" % (g["white"], g["black"])
+        user_turn = "w" if g["user_color"] == "white" else "b"
+        counts = {"blunder": 0, "mistake": 0, "inaccuracy": 0}
+        losses = []
+        for i, uci in enumerate(moves):
+            fen = fens[i]
+            if fen.split()[1] != user_turn:
+                continue
+            last = i == len(moves) - 1
+            j = judge(fen, uci, fens[i + 1], depth=12, movetime=400, engine=background,
+                      mated_after=last and mated_last)
+            if not j:
+                continue
+            losses.append(j["drop"])
+            if j["kind"] in counts:
+                counts[j["kind"]] += 1
+            if is_worth_a_puzzle(j):
+                add_puzzle(con, game_id, "chesscom", fen, int(fen.split()[5]), uci, sans[i], j)
+                jobs["puzzles"] += 1
+        acc = accuracy(losses)
+        con.execute("update games set analysed = 1, blunders = ?, mistakes = ?, inaccuracies = ?, accuracy = ? where id = ?",
+                    (counts["blunder"], counts["mistake"], counts["inaccuracy"], acc, game_id))
+        con.commit()
+    finally:
+        con.close()
+
+
+def accuracy(losses):
+    """A rough 0..100 accuracy from win-chance losses (like Lichess's formula)."""
+    if not losses:
+        return None
+    per = [max(0.0, min(100.0, 103.1668 * math.exp(-0.04354 * d) - 3.1669)) for d in losses]
+    return round(sum(per) / len(per), 1)
+
+
+def worker():
+    while True:
+        game_id = work.get()
+        try:
+            analyse_game(game_id)
+        except Exception as e:  # keep going with the next game
+            jobs["error"] = str(e)
+        jobs["done"] += 1
+        jobs["current"] = None
+        work.task_done()
+
+
+def queue_unanalysed():
+    with db() as con:
+        ids = [r["id"] for r in con.execute("select id from games where analysed = 0 and source = 'chesscom' order by played_at desc")]
+    for i in ids:
+        jobs["queued"] += 1
+        work.put(i)
+
+
+# ---------------------------------------------------------------- HTTP
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "ChessCoach/" + VERSION
+
+    def log_message(self, fmt, *args):
+        if os.environ.get("CHESS_COACH_VERBOSE"):
+            sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+
+    def send(self, code, body, ctype="application/json"):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(n) or b"{}") if n else {}
+
+    def do_GET(self):
+        self.route("GET")
+
+    def do_POST(self):
+        self.route("POST")
+
+    def route(self, method):
+        path = urllib.parse.urlparse(self.path).path
+        try:
+            if path.startswith("/api/"):
+                fn = ROUTES.get((method, path))
+                m = None
+                if not fn:
+                    for (meth, pattern), f in PATTERNS:
+                        m = re.fullmatch(pattern, path) if meth == method else None
+                        if m:
+                            fn = f
+                            break
+                if not fn:
+                    return self.send(404, {"error": "not found"})
+                args = [self.body()] if method == "POST" else [urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)]
+                if m:
+                    args += list(m.groups())
+                return self.send(200, fn(*args))
+            return self.static(path)
+        except urllib.error.HTTPError as e:
+            self.send(502, {"error": "Chess.com answered %s" % e.code})
+        except urllib.error.URLError as e:
+            self.send(502, {"error": "Couldn't reach Chess.com (%s)" % e.reason})
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            self.send(500, {"error": str(e)})
+
+    def static(self, path):
+        if path in ("", "/"):
+            path = "/index.html"
+        f = (WEB / path.lstrip("/")).resolve()
+        if WEB not in f.parents or not f.is_file():
+            return self.send(404, b"Not found", "text/plain")
+        types = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+                 ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json"}
+        self.send(200, f.read_bytes(), types.get(f.suffix, "application/octet-stream"))
+
+
+def api_version(q):
+    return {"version": VERSION, "engine": STOCKFISH.exists()}
+
+
+def api_settings(q):
+    with db() as con:
+        s = get_settings(con)
+    s["levels"] = [{"name": l["name"], "rating": l["rating"]} for l in LEVELS]
+    return s
+
+
+def api_settings_save(b):
+    with db() as con:
+        for k, v in b.items():
+            if k in ("chesscom_user", "level", "theme", "color", "coach", "board"):
+                con.execute("insert or replace into settings (key, value) values (?, ?)", (k, json.dumps(v)))
+    return api_settings(None)
+
+
+def api_analyse(b):
+    lines = coach.analyse(b["fen"], depth=int(b.get("depth", 14)), movetime=int(b.get("movetime", 800)),
+                          multipv=int(b.get("multipv", 1)), moves=b.get("moves"))
+    return {"lines": lines}
+
+
+def api_play(b):
+    return {"uci": player.play(b["fen"], b.get("level", 5), b.get("moves"))}
+
+
+def api_judge(b):
+    """Judge one of your moves in a coach game; mistakes become puzzles."""
+    j = judge(b["fen"], b["uci"], b["fen_after"], mated_after=b.get("mated", False))
+    if j and is_worth_a_puzzle(j) and b.get("save", True):
+        with db() as con:
+            add_puzzle(con, None, "coach", b["fen"], int(b["fen"].split()[5]), b["uci"], b.get("san"), j)
+        j["saved"] = True
+    return j or {"kind": "none"}
+
+
+def api_prefetch(b):
+    """Warm the cache for the position you're thinking about (makes judging instant)."""
+    threading.Thread(target=analyse_cached, args=(b["fen"],), daemon=True).start()
+    return {"ok": True}
+
+
+def api_games(q):
+    with db() as con:
+        rows = con.execute("""select id, source, url, played_at, white, black, user_color, result, level, time_class,
+                              analysed, blunders, mistakes, inaccuracies, accuracy from games
+                              order by played_at desc limit 200""").fetchall()
+    return {"games": [dict(r) for r in rows]}
+
+
+def api_game_save(b):
+    """A finished game against the coach."""
+    now = time.time()
+    with db() as con:
+        cur = con.execute(
+            """insert into games (source, url, played_at, white, black, user_color, result, pgn, start_fen, moves, fens,
+               level, analysed, blunders, mistakes, inaccuracies, accuracy, created)
+               values ('coach', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)""",
+            ("coach:%f" % now, now, b["white"], b["black"], b["user_color"], b["result"], b["pgn"], b.get("start_fen"),
+             json.dumps(b.get("moves", [])), json.dumps(b.get("fens", [])), b.get("level"),
+             b.get("blunders", 0), b.get("mistakes", 0), b.get("inaccuracies", 0), accuracy(b.get("losses", [])), now))
+        con.execute("insert into activity (at, kind, ok) values (?, 'game', ?)", (now, 1))
+    return {"id": cur.lastrowid}
+
+
+def api_chesscom_fetch(b):
+    """Your newest Chess.com games that aren't imported yet (the page turns them into moves)."""
+    user = (b.get("username") or "").strip()
+    if not user:
+        return {"error": "Add your Chess.com username first."}
+    games = chesscom_games(user, int(b.get("count", 20)))
+    with db() as con:
+        have = {r["url"] for r in con.execute("select url from games where source = 'chesscom'")}
+    out = []
+    for g in games:
+        if g.get("url") in have:
+            continue
+        out.append({"url": g.get("url"), "pgn": g["pgn"], "end_time": g.get("end_time"),
+                    "time_class": g.get("time_class"), "white": g["white"]["username"], "black": g["black"]["username"]})
+    return {"games": out, "total": len(games)}
+
+
+def api_chesscom_import(b):
+    """Store parsed games and queue them for analysis."""
+    ids = []
+    with db() as con:
+        for g in b.get("games", []):
+            info = {"sans": g.get("sans"), "mated": g.get("mated", False)}
+            try:
+                cur = con.execute(
+                    """insert into games (source, url, played_at, white, black, user_color, result, pgn, start_fen,
+                       moves, fens, time_class, analysed, created) values ('chesscom', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)""",
+                    (g["url"], g.get("end_time") or time.time(), g["white"], g["black"], g["user_color"], g.get("result"),
+                     json.dumps(info), g.get("start_fen"), json.dumps(g["moves"]), json.dumps(g["fens"]),
+                     g.get("time_class"), time.time()))
+            except sqlite3.IntegrityError:
+                continue
+            ids.append(cur.lastrowid)
+    # Queue only once the games are committed, so the worker can read them.
+    for i in ids:
+        jobs["queued"] += 1
+        work.put(i)
+    return {"added": len(ids), "jobs": jobs}
+
+
+def api_jobs(q):
+    return dict(jobs, waiting=work.unfinished_tasks)
+
+
+def due_puzzles(con, now):
+    return con.execute("select * from puzzles where due <= ? order by due, id limit 200", (now,)).fetchall()
+
+
+def api_puzzles(q):
+    now = time.time()
+    with db() as con:
+        due = [puzzle_json(r) for r in due_puzzles(con, now)]
+        total = con.execute("select count(*) n from puzzles").fetchone()["n"]
+        boxes = {r["box"]: r["n"] for r in con.execute("select box, count(*) n from puzzles group by box")}
+        mastered = con.execute("select count(*) n from puzzles where box >= 4").fetchone()["n"]
+        next_due = con.execute("select min(due) d from puzzles where due > ?", (now,)).fetchone()["d"]
+    return {"due": due, "total": total, "boxes": boxes, "mastered": mastered, "next_due": next_due}
+
+
+def api_puzzle_answer(b, pid):
+    """Check an answer: the engine's move, or one that's just as good."""
+    now = time.time()
+    with db() as con:
+        p = con.execute("select * from puzzles where id = ?", (int(pid),)).fetchone()
+        if not p:
+            return {"error": "no such puzzle"}
+        ok = b["uci"] == p["best_uci"]
+        also = False
+        if not ok and b.get("fen_after"):
+            mated = b.get("mated", False)
+            if mated:
+                ok = also = True
+            else:
+                after = analyse_cached(b["fen_after"])
+                mine = win_chance(flip(top_score(after))) if after else 50.0
+                if mine >= p["win_before"] - 4 and mine > 40:
+                    ok = also = True
+        first_try = not b.get("retry")
+        if first_try:
+            box, due = schedule(p["box"], ok, now)
+            con.execute("""update puzzles set box = ?, due = ?, attempts = attempts + 1, solved = solved + ?,
+                           last_result = ?, last_tried = ? where id = ?""",
+                        (box, due, 1 if ok else 0, "ok" if ok else "miss", now, p["id"]))
+            con.execute("insert into activity (at, kind, ok) values (?, 'puzzle', ?)", (now, 1 if ok else 0))
+        p = con.execute("select * from puzzles where id = ?", (int(pid),)).fetchone()
+    return {"correct": ok, "also_good": also, "puzzle": puzzle_json(p)}
+
+
+def api_openings(q):
+    with db() as con:
+        rows = con.execute("select * from openings").fetchall()
+    return {"progress": {r["line_id"]: dict(r) for r in rows}, "now": time.time()}
+
+
+def api_opening_result(b):
+    now = time.time()
+    with db() as con:
+        row = con.execute("select * from openings where line_id = ?", (b["line_id"],)).fetchone()
+        box = row["box"] if row else 0
+        box, due = schedule(box, bool(b["correct"]), now)
+        con.execute("""insert into openings (line_id, box, due, attempts, correct, last_tried) values (?, ?, ?, 1, ?, ?)
+                       on conflict(line_id) do update set box = excluded.box, due = excluded.due,
+                       attempts = attempts + 1, correct = correct + excluded.correct, last_tried = excluded.last_tried""",
+                    (b["line_id"], box, due, 1 if b["correct"] else 0, now))
+        con.execute("insert into activity (at, kind, ok) values (?, 'opening', ?)", (now, 1 if b["correct"] else 0))
+    return api_openings(None)
+
+
+def api_home(q):
+    now = time.time()
+    with db() as con:
+        due = con.execute("select count(*) n from puzzles where due <= ?", (now,)).fetchone()["n"]
+        total = con.execute("select count(*) n from puzzles").fetchone()["n"]
+        games = con.execute("""select id, source, played_at, white, black, user_color, result, blunders, mistakes,
+                               inaccuracies, accuracy, analysed from games order by played_at desc limit 30""").fetchall()
+        week = con.execute("select kind, count(*) n, sum(ok) ok from activity where at > ? group by kind", (now - 7 * DAY,)).fetchall()
+        days = [r["d"] for r in con.execute("select distinct date(at, 'unixepoch', 'localtime') d from activity order by d desc limit 60")]
+        kinds = {r["kind"]: r["n"] for r in con.execute("select kind, count(*) n from puzzles group by kind")}
+    # Streak: consecutive days with any practice, ending today or yesterday.
+    streak = 0
+    import datetime
+    day = datetime.date.today()
+    if days and days[0] != day.isoformat():
+        day -= datetime.timedelta(days=1)
+    for d in days:
+        if d == day.isoformat():
+            streak += 1
+            day -= datetime.timedelta(days=1)
+        elif d < day.isoformat():
+            break
+    return {"puzzles_due": due, "puzzles_total": total, "games": [dict(g) for g in games],
+            "week": {r["kind"]: {"n": r["n"], "ok": r["ok"] or 0} for r in week}, "streak": streak,
+            "puzzle_kinds": kinds, "jobs": api_jobs(None)}
+
+
+ROUTES = {
+    ("GET", "/api/version"): api_version,
+    ("GET", "/api/settings"): api_settings,
+    ("POST", "/api/settings"): api_settings_save,
+    ("POST", "/api/analyse"): api_analyse,
+    ("POST", "/api/play"): api_play,
+    ("POST", "/api/judge"): api_judge,
+    ("POST", "/api/prefetch"): api_prefetch,
+    ("GET", "/api/games"): api_games,
+    ("POST", "/api/games"): api_game_save,
+    ("POST", "/api/chesscom/fetch"): api_chesscom_fetch,
+    ("POST", "/api/chesscom/import"): api_chesscom_import,
+    ("GET", "/api/jobs"): api_jobs,
+    ("GET", "/api/puzzles"): api_puzzles,
+    ("GET", "/api/openings"): api_openings,
+    ("POST", "/api/openings"): api_opening_result,
+    ("GET", "/api/home"): api_home,
+}
+PATTERNS = [
+    (("POST", r"/api/puzzles/(\d+)/answer"), api_puzzle_answer),
+]
+
+
+def main():
+    if not STOCKFISH.exists():
+        print("Stockfish is missing: expected it at %s" % STOCKFISH, file=sys.stderr)
+    init_db()
+    threading.Thread(target=worker, daemon=True).start()
+    queue_unanalysed()
+    srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    srv.daemon_threads = True
+    print("Chess Coach on http://127.0.0.1:%d/" % PORT, flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

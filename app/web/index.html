@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess Coach</title>
+<script>
+  // Appearance before anything draws (no flash), like Photo Studio.
+  try { document.documentElement.dataset.theme = localStorage.getItem("theme") || "light"; }
+  catch (e) { document.documentElement.dataset.theme = "light"; }
+</script>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><img class="logo" src="logo.svg" alt="">Chess Coach</div>
+  <span class="spacer"></span>
+  <span class="status" id="engine-status"></span>
+  <button class="icon-btn" id="theme-btn"></button>
+  <button class="icon-btn" id="refresh" title="Refresh" aria-label="Refresh"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-8-8c2.24 0 4.38.89 6 2.44L20 8.5"/><path d="M20 4v4.5h-4.5"/></svg></button>
+</header>
+<nav class="rail" aria-label="Sections">
+  <div class="rail-tab still" id="rail-tab"></div>
+  <a href="#home" data-view="home"><svg class="i" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Today</a>
+  <a href="#play" data-view="play"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="6.5" r="2.8"/><path d="M9.5 10.5h5l-1 3c1.5 1.5 2.3 3.5 2.5 5.5H8c.2-2 1-4 2.5-5.5z"/><path d="M6 20h12"/></svg>Play</a>
+  <a href="#puzzles" data-view="puzzles"><svg class="i" viewBox="0 0 24 24"><path d="M10 4h4v2.5a2 2 0 1 0 3 0V4h3v6h-2.5a2 2 0 1 0 0 3H20v7h-6v-2.5a2 2 0 1 0-3 0V20H4v-6h2.5a2 2 0 1 0 0-3H4V4z"/></svg>Puzzles<span class="count" id="nav-due"></span></a>
+  <a href="#openings" data-view="openings"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg>Openings</a>
+  <a href="#settings" data-view="settings" class="bottom"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
+</nav>
+<main class="sheet" id="view"></main>
+<div id="toast" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

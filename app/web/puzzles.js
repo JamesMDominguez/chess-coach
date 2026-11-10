@@ -1,0 +1,251 @@
+// Puzzles made from your own mistakes, brought back on a spaced schedule.
+import { Chess, parsePGN, sqIndex } from './chess.js';
+import { Board } from './board.js';
+import { api, state, saveSettings, esc, toast, inTime, refreshBadge } from './app.js';
+import { explain, lineText, playLine, hintText } from './coach.js';
+
+let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
+
+export async function show(root) {
+  el = root;
+  epoch++;
+  el.innerHTML = `<div class="page">
+    <div class="head"><div class="grow"><h1>Puzzles</h1>
+      <p class="muted">Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.</p></div>
+      <button id="imp">Import Chess.com games</button></div>
+    <div id="body"></div></div>`;
+  el.querySelector('#imp').onclick = () => { epoch++; summary(); };
+  await load();
+}
+
+export function leave() { epoch++; clearInterval(pollTimer); }
+
+async function load() {
+  data = await api('puzzles');
+  queue = data.due.slice();
+  next();
+}
+
+function next() {
+  cur = queue.shift() || null;
+  tries = 0;
+  phase = 'solve';
+  if (!cur) return summary();
+  layout();
+  const c = new Chess(cur.fen);
+  board.setOrientation(c.turn);
+  board.arrows([]);
+  board.setMarks({});
+  board.set(c, { lastMove: null, movable: c.turn });
+  renderSide();
+}
+
+function layout() {
+  const body = el.querySelector('#body');
+  if (body.querySelector('#board')) return;
+  body.innerHTML = `<div class="arena"><div><div id="board"></div></div><div class="panel" id="side"></div></div>`;
+  board = new Board(body.querySelector('#board'), { onMove });
+}
+
+const SOURCE = { coach: 'a game against the coach', chesscom: 'one of your Chess.com games' };
+
+function renderSide(result) {
+  const c = new Chess(cur.fen), side = c.turn === 'w' ? 'White' : 'Black';
+  const left = queue.length;
+  const s = el.querySelector('#side');
+  let body;
+  if (phase === 'solve') {
+    body = `<div class="card coachcard">
+        <div class="title"><span class="tag ${cur.kind}">${esc(cur.kind)}</span> Find the best move for ${side}</div>
+        <p>In ${SOURCE[cur.source] || 'a game'} you played <b>${esc(cur.played_san || cur.played_uci)}</b> here${cur.move_number ? ' (move ' + cur.move_number + ')' : ''}. What’s better?</p>
+        ${result === 'wrong' ? `<p style="color:var(--blunder)"><b>Not quite.</b> ${tries > 1 ? esc(hintText(cur.fen, cur.best_uci)) : 'Try again.'}</p>` : ''}
+      </div>
+      <div class="row"><button id="hint">Hint</button><button id="give">Show answer</button><span style="flex:1"></span><button class="ghost" id="skip">Skip</button></div>`;
+  } else {
+    const ex = explain(cur.fen, cur.played_uci, { kind: cur.kind, before: cur.score_before, after: cur.score_after, best_uci: cur.best_uci, best_pv: cur.best_pv, reply_pv: cur.reply_pv });
+    const good = phase === 'solved';
+    body = `<div class="card coachcard ${good ? 'best' : 'blunder'}">
+        <div class="title">${good ? (result === 'also' ? 'Correct — that works too!' : 'Correct!') : 'The answer'}</div>
+        <p>Best: <b>${esc(ex.best)}</b></p>
+        <p class="line">${esc(ex.bestLine)}</p>
+        <p style="margin-top:10px"><b>Why ${esc(cur.played_san || '')} was a ${esc(cur.kind)}:</b> ${esc(ex.text)}</p>
+        <p class="muted small">${good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.'}</p>
+      </div>
+      <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' : 'Finish'}</button><button id="replay">Play through the line</button></div>`;
+  }
+  s.innerHTML = body + `<div class="muted small">${left} more due today · ${data.total} puzzles in all</div>`;
+  if (phase === 'solve') {
+    s.querySelector('#hint').onclick = () => { board.setMarks({ [sqIndex(cur.best_uci.slice(0, 2))]: 'hint' }); };
+    s.querySelector('#give').onclick = () => answer({ giveUp: true });
+    s.querySelector('#skip').onclick = () => { queue.push(cur); next(); };
+  } else {
+    s.querySelector('#next').onclick = () => { refreshBadge(); next(); };
+    s.querySelector('#replay').onclick = replay;
+  }
+}
+
+function onMove(mv) {
+  if (phase !== 'solve') return false;
+  const c = new Chess(cur.fen), m = c.move(mv);
+  if (!m) return false;
+  board.set(c, { lastMove: m, movable: null });
+  answer({ uci: m.uci, fenAfter: c.fen(), mated: c.isCheckmate() });
+  return true;
+}
+
+async function answer({ uci, fenAfter, mated, giveUp }) {
+  const id = epoch;
+  tries++;
+  let r;
+  if (giveUp) {
+    r = await api(`puzzles/${cur.id}/answer`, { uci: '-', retry: tries > 1 });
+  } else {
+    r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 });
+  }
+  if (id !== epoch) return;
+  if (tries === 1) cur.due = r.puzzle.due;
+  const c = new Chess(cur.fen);
+  if (r.correct) {
+    phase = 'solved';
+    board.setMarks({ [sqIndex(uci.slice(2, 4))]: 'good' });
+    if (!r.also_good) showLine(); else board.set(new Chess(fenAfter), { lastMove: c.find(uci), movable: null });
+    renderSide(r.also_good ? 'also' : 'ok');
+  } else if (giveUp) {
+    phase = 'shown';
+    if (tries === 1 || !queue.includes(cur)) queue.push(cur);   // once more before the session ends
+    board.set(c, { lastMove: null, movable: null });
+    board.arrows([{ from: cur.best_uci.slice(0, 2), to: cur.best_uci.slice(2, 4), kind: 'best' }]);
+    renderSide();
+  } else {
+    if (tries === 1) queue.push(cur);
+    board.flash([uci.slice(0, 2), uci.slice(2, 4)], 'bad');
+    setTimeout(() => { if (id === epoch && phase === 'solve') board.set(new Chess(cur.fen), { lastMove: null, movable: c.turn }); }, 500);
+    renderSide('wrong');
+  }
+}
+
+function showLine() {
+  const { chess, moves } = playLine(cur.fen, cur.best_pv.slice(0, 1));
+  board.set(chess, { lastMove: moves[0], movable: null });
+}
+
+async function replay() {
+  const id = epoch;
+  const start = new Chess(cur.fen);
+  board.arrows([]);
+  board.setMarks({});
+  board.set(start, { lastMove: null, movable: null });
+  for (const u of cur.best_pv.slice(0, 8)) {
+    await new Promise(r => setTimeout(r, 750));
+    if (id !== epoch) return;
+    const m = start.move(u);
+    if (!m) break;
+    board.set(start, { lastMove: m, movable: null });
+  }
+}
+
+// ---------------------------------------------------------------- nothing due: progress + import
+
+function summary() {
+  if (queue.length || cur) data.due = [cur, ...queue].filter(Boolean);
+  const body = el.querySelector('#body');
+  const b = data.boxes || {};
+  const learning = (b[0] || 0) + (b[1] || 0) + (b[2] || 0) + (b[3] || 0);
+  body.innerHTML = `<div class="grid two">
+      <div class="card">
+        <h2>${data.due.length ? data.due.length + ' puzzles waiting' : data.total ? 'All caught up' : 'No puzzles yet'}</h2>
+        ${data.due.length ? '<p><button class="primary" id="solve">Solve them</button></p>' : ''}
+        ${data.total ? `<p>${!data.due.length && data.next_due ? 'The next puzzle comes back ' + inTime(data.next_due) + '.' : ''}</p>
+          <div class="grid two" style="margin-top:12px">
+            <div><div class="stat">${learning}</div><div class="muted">still learning</div></div>
+            <div><div class="stat">${data.mastered}</div><div class="muted">mastered (2+ weeks)</div></div>
+          </div>` : `<p class="muted">Play a game against the coach or bring in your Chess.com games — every mistake you make becomes a puzzle here.</p>
+          <a class="btn primary" href="#play">Play a game</a>`}
+      </div>
+      <div class="card" id="import"></div>
+    </div>`;
+  const solve = body.querySelector('#solve');
+  if (solve) solve.onclick = () => { body.innerHTML = ''; load(); };
+  renderImport();
+}
+
+function renderImport(status) {
+  const box = el.querySelector('#import');
+  if (!box) return;
+  const user = state.settings.chesscom_user || '';
+  box.innerHTML = `<h2>Your Chess.com games</h2>
+    <p class="muted">Bring in your recent games. The coach checks every move you made and turns your mistakes into puzzles.</p>
+    <div class="row" style="margin:12px 0">
+      <input type="text" id="user" placeholder="Chess.com username" value="${esc(user)}" style="flex:1">
+      <select id="count"><option value="10">Last 10 games</option><option value="25" selected>Last 25</option><option value="50">Last 50</option></select>
+    </div>
+    <button class="primary" id="go">Import games</button>
+    <div id="istatus" class="muted small" style="margin-top:10px">${status || ''}</div>`;
+  box.querySelector('#go').onclick = () => importGames(box.querySelector('#user').value.trim(), +box.querySelector('#count').value);
+  pollJobs(false);
+}
+
+async function importGames(user, count) {
+  if (!user) { toast('Type your Chess.com username first.'); return; }
+  const st = el.querySelector('#istatus'), go = el.querySelector('#go');
+  go.disabled = true;
+  st.textContent = 'Asking Chess.com for your games…';
+  try {
+    if (user !== state.settings.chesscom_user) await saveSettings({ chesscom_user: user });
+    const r = await api('chesscom/fetch', { username: user, count });
+    if (!r.games.length) { st.textContent = r.total ? 'Those games are already in. Nothing new.' : 'No games found for that username.'; go.disabled = false; return; }
+    const games = [];
+    for (const raw of r.games) {
+      const g = toMoves(raw, user);
+      if (g) games.push(g);
+    }
+    const res = await api('chesscom/import', { games });
+    st.textContent = `Added ${res.added} games. Checking them now…`;
+    pollJobs(true);
+  } catch (e) {
+    st.textContent = e.message;
+  }
+  go.disabled = false;
+}
+
+/** Chess.com game JSON → moves, positions and which side you were. */
+function toMoves(raw, user) {
+  const [p] = parsePGN(raw.pgn);
+  if (!p) return null;
+  const startFen = p.headers.FEN || undefined;
+  const c = new Chess(startFen), fens = [c.fen()], moves = [], sans = [];
+  for (const s of p.moves) {
+    const m = c.move(s);
+    if (!m) break;
+    moves.push(m.uci); sans.push(m.san); fens.push(c.fen());
+  }
+  if (moves.length < 6) return null;
+  const color = raw.white.toLowerCase() === user.toLowerCase() ? 'white' : raw.black.toLowerCase() === user.toLowerCase() ? 'black' : null;
+  if (!color) return null;
+  return { url: raw.url, end_time: raw.end_time, time_class: raw.time_class, white: raw.white, black: raw.black,
+    user_color: color, result: p.headers.Result, start_fen: c.startFen, moves, sans, fens, mated: c.isCheckmate() };
+}
+
+function pollJobs(force) {
+  clearInterval(pollTimer);
+  const id = epoch;
+  const tick = async () => {
+    if (id !== epoch) { clearInterval(pollTimer); return; }
+    let j;
+    try { j = await api('jobs'); } catch (e) { return; }
+    const st = el.querySelector('#istatus');
+    if (!st) return;
+    if (j.waiting) {
+      st.innerHTML = `Checking your games: ${j.done} of ${j.queued} done${j.current ? ' (' + esc(j.current) + ')' : ''} · ${j.puzzles} new puzzles so far
+        <div class="bar" style="margin-top:6px"><i style="width:${Math.round(100 * j.done / Math.max(1, j.queued))}%"></i></div>`;
+    } else {
+      clearInterval(pollTimer);
+      if (j.queued) {
+        st.textContent = `Done: ${j.puzzles} new puzzles from your games.`;
+        if (j.puzzles && force) { data = await api('puzzles'); queue = data.due.slice(); refreshBadge(); if (queue.length) { el.querySelector('#body').innerHTML = ''; next(); } }
+      }
+    }
+  };
+  tick();
+  pollTimer = setInterval(tick, 1500);
+}
