@@ -319,7 +319,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .icon-btn { width: 42px; height: 42px; border-radius: 50%; border: 0; background: transparent; display: grid; place-items: center; color: var(--ink); }
 
 /* Left rail */
-.rail { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 24px 0 0 var(--md-sys-shape-corner-medium); }
+.rail { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 64px 0 0 var(--md-sys-shape-corner-medium); }   /* below the sheet's rounded corner (28px) plus the tab's 18px join */
 .rail a {
   position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none;
   padding: 12px 6px; border-radius: var(--md-sys-shape-corner-large) 0 0 var(--md-sys-shape-corner-large);
@@ -329,6 +329,9 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .rail a .count { position: absolute; top: 6px; right: 14px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
   background: var(--md-sys-color-error); color: var(--md-sys-color-on-error); font-size: var(--md-sys-typescale-label-small); font-weight: 700; display: grid; place-items: center; }
 .rail a .count:empty { display: none; }
+/* The main tabs sit in the middle of the rail; Settings stays at the bottom.
+   (The auto margins share the free space above and below the group.) */
+.rail a[data-view="home"] { margin-top: auto; }
 .rail .bottom { margin-top: auto; margin-bottom: 18px; }
 .rail svg.i { box-sizing: content-box; padding: 5px 17px; margin: -1px 0; border-radius: var(--md-sys-shape-corner-full); transition: background-color var(--md-sys-motion-duration-short) linear; }
 .rail a:not([aria-current="page"]):hover svg.i { background: color-mix(in srgb, currentColor var(--md-sys-state-hover-state-layer-opacity), transparent); }
