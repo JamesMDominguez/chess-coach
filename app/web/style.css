@@ -915,9 +915,8 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
    A dashed road zig-zagging edge to edge (SVG), medallions sitting on it, stars
    for levels above each, and a reward at the end. Each step is a 0×0 anchor at
    its spot on the road; its parts are placed around that point. */
-.path-layout { display: grid; grid-template-columns: minmax(440px, 1fr) minmax(300px, 380px); gap: 24px; align-items: start; }
-.path-col { width: 440px; margin: 0 auto; }
-.path { position: relative; width: 440px; }
+#path-area { width: 100%; }
+.path { position: relative; margin: 0 auto; }
 .path-road { position: absolute; inset: 0 auto auto 0; overflow: visible; }
 .path-road path.todo, .path-road path.done { fill: none; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 15 13; }
 .path-road .todo { stroke: color-mix(in srgb, var(--ink) 13%, transparent); }
@@ -970,18 +969,6 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .path-progress .bar { height: 10px; margin-top: 8px; }
 .level-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px; }
 .level-pill svg { width: 14px; height: 14px; fill: currentColor; }
-/* the card beside it */
-.path-side { position: sticky; top: 16px; }
-.path-card h2 { margin: 0; }
-.path-card > p { margin: 12px 0; }
-.path-card-head { display: flex; align-items: center; gap: 14px; }
-.path-card-level { padding: 12px 14px; border-radius: var(--md-sys-shape-corner-large); background: var(--sheet); margin-bottom: 12px; }
-.path-card-level .bar { margin: 10px 0 8px; }
-.path-card-level p { margin: 0; }
-.path-card .up { color: var(--q-good); font-weight: 600; }
-.path-card .down { color: var(--q-blunder); font-weight: 600; }
-@media (max-width: 900px) { .path-layout { grid-template-columns: 1fr; } .path-side { position: static; order: -1; } }
-
 /* A step's page */
 .step-page { display: flex; flex-direction: column; gap: 16px; max-width: 980px; margin: 0 auto; }
 .step-head { display: flex; align-items: center; gap: 16px; }
@@ -1055,11 +1042,19 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .coachcard .title:has(.diff-chip) { flex-wrap: wrap; row-gap: 6px; }
 .diff-chip, .concept-chip { white-space: nowrap; }
 
-/* ------------------------------------------------------------------ a step's popover on the path */
-.step-pop { position: absolute; z-index: 5; width: 380px; transform: translateX(-50%); padding: 16px 18px 14px;
-  box-shadow: 0 12px 36px rgba(0,0,0,.28), 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent); animation: pop-in 180ms var(--md-sys-motion-easing-standard); }
-.step-pop::before { content: ""; position: absolute; top: -8px; left: calc(50% + var(--arrow, 0px)); width: 16px; height: 16px; background: var(--card); transform: translateX(-50%) rotate(45deg); border-radius: 3px 0 0 0; }
-@keyframes pop-in { from { opacity: 0; translate: 0 -6px; } }
+/* ------------------------------------------------------------------ a step's panel, opened on the path */
+.step-panel { position: absolute; z-index: 5; padding: 18px 20px; box-shadow: 0 12px 36px rgba(0,0,0,.24), 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+  animation: panel-in 220ms var(--md-sys-motion-easing-standard); }
+.step-panel::before { content: ""; position: absolute; top: -8px; left: var(--arrow, 50%); width: 16px; height: 16px; background: var(--card); transform: translateX(-50%) rotate(45deg); border-radius: 3px 0 0 0; }
+@keyframes panel-in { from { opacity: 0; translate: 0 -8px; } }
+.panel-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; height: 100%; }
+.panel-cols.stack { grid-template-columns: 1fr; gap: 14px; }
+.panel-main { display: flex; flex-direction: column; }
+.panel-idea { margin: 8px 0 10px; }
+.step-panel .pop-level { margin: 0 0 8px; padding: 0; background: none; }
+.panel-picks .pop-h { margin-top: 2px; }
+.panel-cols:not(.stack) .pop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+.panel-cols:not(.stack) .pop-pz { flex-direction: row; justify-content: flex-start; gap: 10px; }
 .pop-head { display: flex; align-items: center; gap: 12px; }
 .pop-head h3 { margin: 0; font: italic 600 var(--md-sys-typescale-title-large)/1.2 var(--serif); }
 .pop-close svg.i { transform: rotate(45deg); }
@@ -1081,4 +1076,5 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .pop-example { display: flex; gap: 12px; margin-top: 10px; padding: 10px; border-radius: var(--md-sys-shape-corner-medium); background: var(--sheet); }
 .pop-example .mini { width: 104px; height: 104px; }
 .pop-example p { margin: 4px 0 0; }
-.path-step.open-pop .medal { transform: translateX(-50%) translateY(-4px); }
+.path-step.is-open .medal { transform: translateX(-50%) translateY(-4px); }
+.path-step.is-open .medal::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; box-shadow: 0 0 0 3px var(--accent); opacity: .5; }
