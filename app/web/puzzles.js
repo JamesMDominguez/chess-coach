@@ -66,9 +66,10 @@ function renderSide(result) {
     const good = phase === 'solved';
     body = `<div class="card coachcard ${good ? 'best' : 'blunder'}">
         <div class="title">${good ? (result === 'also' ? 'Correct — that works too!' : 'Correct!') : 'The answer'}</div>
-        <p>Best: <b>${esc(ex.best)}</b></p>
-        <p class="line">${esc(ex.bestLine)}</p>
-        <p style="margin-top:10px"><b>Why ${esc(cur.played_san || '')} was a ${esc(cur.kind)}:</b> ${esc(ex.text)}</p>
+        <p class="better"><span class="tag best">Best</span> <b>${esc(ex.best)}</b>${ex.bestWhy ? ' — ' + esc(ex.bestWhy) : ''}</p>
+        <p class="line" style="margin:8px 0 14px">${esc(ex.bestLine)}</p>
+        <p class="headline">Why ${esc(cur.played_san || 'your move')} was a ${esc(cur.kind)}</p>
+        <ul class="reasons">${(ex.reasons.length ? ex.reasons : [ex.text]).map(r => `<li>${esc(r)}</li>`).join('')}</ul>
         <p class="muted small">${good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.'}</p>
       </div>
       <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' : 'Finish'}</button><button id="replay">Play through the line</button></div>`;

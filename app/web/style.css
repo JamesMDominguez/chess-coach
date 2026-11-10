@@ -538,3 +538,16 @@ label.field .muted { font-weight: 400; }
 .menu button[aria-checked="true"]::after { content: "✓"; }
 @keyframes md-menu { from { opacity: 0; transform: scaleY(.8); } }
 @media (prefers-reduced-motion: reduce) { .menu { animation: none; } .dd-chev { transition: none; } }
+
+/* The coach's explanation: where you stand, the reasons, the better move. */
+.coachcard .headline { font-weight: 600; margin: 0 0 8px; }
+.coachcard .reasons { margin: 0 0 10px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.coachcard .reasons li::marker { color: var(--muted); }
+.coachcard .better { margin: 0 0 6px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.coachcard .better .tag { text-transform: none; }
+/* Walk me through it: a row of moves you can jump between. */
+.walk-note { min-height: 0; font-size: var(--md-sys-typescale-body-large); }
+.steps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.sheet .steps button.step { padding: 5px 10px; border-radius: var(--md-sys-shape-corner-small); font-variant-numeric: tabular-nums; background: var(--row); border-color: transparent; color: var(--muted); }
+.sheet .steps button.step.mine { color: var(--ink); }
+.sheet .steps button.step.cur { background: var(--accent-soft); color: var(--accent-text); font-weight: 650; }

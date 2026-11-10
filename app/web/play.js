@@ -2,11 +2,12 @@
 import { Chess, START, sqIndex } from './chess.js';
 import { Board } from './board.js';
 import { api, state, saveSettings, esc, toast } from './app.js';
-import { explain, hintText, fmtScore, lineText } from './coach.js';
+import { explain, hintText, walk } from './coach.js';
 
 const KEY = 'cc-game';
 let g = null;          // the game: {id, startFen, moves, userColor, level, coach, judgments, over, saved}
-let epoch = 0;   // bumped whenever earlier async replies should be ignored
+let epoch = 0;
+let walking = null;   // the "Walk me through it" view: {ply, tab: 'bad'|'best', i, steps: {bad, best}}   // bumped whenever earlier async replies should be ignored
 let chess, board, el, busy = false, waiting = false, viewPly = null, hintStep = 0, hintMove = null;
 
 const save = () => localStorage.setItem(KEY, JSON.stringify(g));
@@ -28,11 +29,20 @@ export async function show(root) {
   busy = waiting = false;
   viewPly = null;
   epoch++;
+  walking = null;
+  window.addEventListener('keydown', walkKeys);
   if (!g) setup();
   else { rebuild(); board.setOrientation(g.userColor); render(); resume(); }
 }
 
-export function leave() { if (g) save(); epoch++; }
+export function leave() { if (g) save(); epoch++; walking = null; window.removeEventListener('keydown', walkKeys); }
+
+function walkKeys(e) {
+  if (!walking || (e.target.closest && e.target.closest('input, select, textarea, .menu'))) return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); walkTo(walking.i + 1); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); walkTo(walking.i - 1); }
+  if (e.key === 'Escape') { e.preventDefault(); endWalk(); }
+}
 
 function rebuild() {
   chess = new Chess(g.startFen);
@@ -160,6 +170,7 @@ function takeBack() {
   g.over = null;
   hintStep = 0; hintMove = null;
   board.arrows([]);
+  board.setMarks({});
   save();
   render();
   resume();
@@ -170,6 +181,7 @@ function continueAfterMistake() {
   if (last) last.continued = true;
   waiting = false;
   board.arrows([]);
+  board.setMarks({});
   save();
   engineMove();
 }
@@ -198,6 +210,7 @@ function resign() {
 // ---------------------------------------------------------------- showing it
 
 function render(status) {
+  walking = null;
   const before = viewPly !== null && g.judgments[viewPly] && g.judgments[viewPly].kind !== 'best' && g.judgments[viewPly].kind !== 'good';
   const upto = viewPly === null ? g.moves.length : before ? viewPly : viewPly + 1;
   const c = viewPly === null ? chess : (() => { const x = new Chess(g.startFen); g.moves.slice(0, upto).forEach(u => x.move(u)); return x; })();
@@ -294,21 +307,94 @@ function showJudgment(ply, c = el.querySelector('#coach'), deciding = false) {
   c.className = 'card coachcard ' + j.kind;
   const bad = isBad(j) || j.kind === 'inaccuracy';
   c.innerHTML = `<div class="title"><span class="tag ${j.kind}">${esc(ex.title)}</span> ${esc(ex.played)}</div>
-    <p>${esc(ex.text)}</p>
-    ${bad ? `<p class="line">Best: ${esc(ex.bestLine)}</p>` : ''}
+    ${bad ? `<p class="headline">${esc(ex.headline)}</p>
+      <ul class="reasons">${ex.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+      <p class="better"><span class="tag best">Better</span> <b>${esc(ex.best)}</b>${ex.bestWhy ? ' — ' + esc(ex.bestWhy) : ''}</p>`
+    : `<p>${esc(ex.text)}</p>`}
     ${j.saved ? '<p class="muted small">Saved to your puzzles, so you can practise it later.</p>' : ''}
-    ${deciding ? `<div class="row" style="margin-top:10px">
-        <button class="primary" id="retry">Take back and try again</button>
-        <button id="showbest">Show best move</button>
-        <button class="ghost" id="cont">Keep playing</button></div>` : ''}`;
+    <div class="row" style="margin-top:12px">
+      ${bad ? '<button class="tonal" id="walk"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Walk me through it</button>' : ''}
+      ${deciding ? `<button class="primary" id="retry">Take back and try again</button>
+        <button class="ghost" id="cont">Keep playing</button>` : ''}
+    </div>`;
+  if (bad) c.querySelector('#walk').onclick = () => startWalk(ply);
   if (deciding) {
     c.querySelector('#retry').onclick = takeBack;
     c.querySelector('#cont').onclick = continueAfterMistake;
-    c.querySelector('#showbest').onclick = () => board.arrows([
-      { from: j.best_uci.slice(0, 2), to: j.best_uci.slice(2, 4), kind: 'best' },
-      ...(j.reply_pv[0] ? [{ from: j.reply_pv[0].slice(0, 2), to: j.reply_pv[0].slice(2, 4), kind: 'bad' }] : []),
-    ]);
+    // On the board: the answer you allowed (red) and the piece it goes after.
+    if (ex.threat) {
+      board.arrows([{ from: ex.threat.from, to: ex.threat.to, kind: 'bad' }]);
+      board.setMarks(ex.target !== null ? { [ex.target]: 'bad' } : {});
+    }
   }
+}
+
+// ---------------------------------------------------------------- walk me through it
+
+function startWalk(ply) {
+  const j = g.judgments[ply], me = g.userColor;
+  walking = {
+    ply, tab: 'bad', i: 0,
+    steps: {
+      bad: walk(j.fen, [g.moves[ply], ...(j.reply_pv || []).slice(0, 5)], me),
+      best: walk(j.fen, (j.best_pv || []).slice(0, 6), me),
+    },
+  };
+  // Your move's own note: why it was a problem before the answer even comes.
+  const ex = explain(j.fen, g.moves[ply], j), first = walking.steps.bad[0];
+  const why = ex.reasons.find(r => /attacked|castling|second time|queen out|edge|nothing defends/.test(r));
+  if (first) first.note = `You play ${ex.played}.${why ? ' ' + why : ''}`;
+  walkTo(0);
+}
+
+function walkTo(i) {
+  if (!walking) return;
+  const steps = walking.steps[walking.tab];
+  walking.i = Math.max(-1, Math.min(steps.length - 1, i));
+  const j = g.judgments[walking.ply], ex = explain(j.fen, g.moves[walking.ply], j);
+  const step = walking.i >= 0 ? steps[walking.i] : null;
+  // The board: the position after this step, the move just played highlighted,
+  // and an arrow showing what comes next.
+  const c = new Chess(step ? step.fen : j.fen);
+  board.set(c, { lastMove: step ? step.move : null, movable: null });
+  const next = steps[walking.i + 1];
+  board.arrows(next ? [{ from: next.move.from, to: next.move.to, kind: walking.tab === 'best' ? 'best' : next.mine ? 'line' : 'bad' }] : []);
+  board.setMarks(walking.tab === 'bad' && ex.target !== null && walking.i <= 0 ? { [ex.target]: 'bad' } : {});
+
+  const card = el.querySelector('#coach');
+  card.className = 'card coachcard ' + (walking.tab === 'best' ? 'best' : j.kind);
+  const note = step ? step.note : walking.tab === 'bad'
+    ? `The position before your move. You played ${ex.played}; next you’ll see what it allows.`
+    : `The position before your move. ${ex.best} was better${ex.bestWhy ? ' — ' + ex.bestWhy : ''}.`;
+  card.innerHTML = `<div class="title">Walk through · ${esc(ex.played)}</div>
+    <div class="seg" style="margin-bottom:12px">
+      <button data-tab="bad" class="${walking.tab === 'bad' ? 'on' : ''}">What goes wrong</button>
+      <button data-tab="best" class="${walking.tab === 'best' ? 'on' : ''}">The better move</button>
+    </div>
+    <div class="note walk-note">${esc(note)}</div>
+    <div class="steps">
+      <button class="step ${walking.i === -1 ? 'cur' : ''}" data-i="-1">Start</button>
+      ${steps.map((st, k) => `<button class="step ${k === walking.i ? 'cur' : ''} ${st.mine ? 'mine' : ''}" data-i="${k}">${esc(st.label)}</button>`).join('')}
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="wprev" ${walking.i <= -1 ? 'disabled' : ''}>◀ Back</button>
+      <button class="primary" id="wnext" ${walking.i >= steps.length - 1 ? 'disabled' : ''}>Next ▶</button>
+      <span class="spacer"></span>
+      <span class="muted small">← → keys</span>
+      <button class="ghost" id="wdone">Done</button>
+    </div>`;
+  card.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { walking.tab = b.dataset.tab; walkTo(walking.tab === 'bad' ? 0 : -1); });
+  card.querySelectorAll('.step').forEach(b => b.onclick = () => walkTo(+b.dataset.i));
+  card.querySelector('#wprev').onclick = () => walkTo(walking.i - 1);
+  card.querySelector('#wnext').onclick = () => walkTo(walking.i + 1);
+  card.querySelector('#wdone').onclick = endWalk;
+}
+
+function endWalk() {
+  if (!walking) return;
+  board.arrows([]);
+  board.setMarks({});
+  render();
 }
 
 // ---------------------------------------------------------------- the end
