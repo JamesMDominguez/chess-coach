@@ -400,6 +400,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     @objc func resign() { page("resign") }
     @objc func goToday() { page("today") }
     @objc func goPlay() { page("play") }
+    @objc func goLearn() { page("learn") }   // Puzzles or Openings, whichever was open last
     @objc func goPuzzles() { page("puzzles") }
     @objc func goOpenings() { page("openings") }
     @objc func goSettings() { page("settings") }
@@ -452,11 +453,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             .separator(),
             item("Resign…", #selector(resign)),
         ])
+        // Like the rail: Today, Play, Learn (Puzzles and Openings under it).
+        func sub(_ i: NSMenuItem) -> NSMenuItem { i.indentationLevel = 1; return i }
         menu("Go", [
             item("Today", #selector(goToday), "1"),
             item("Play", #selector(goPlay), "2"),
-            item("Puzzles", #selector(goPuzzles), "3"),
-            item("Openings", #selector(goOpenings), "4"),
+            item("Learn", #selector(goLearn), "3"),
+            sub(item("Puzzles", #selector(goPuzzles), "4")),
+            sub(item("Openings", #selector(goOpenings), "5")),
         ])
         menu("View", [
             item("Reload", #selector(reloadPage), "r"),
