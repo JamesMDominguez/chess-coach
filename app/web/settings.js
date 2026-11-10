@@ -1,6 +1,7 @@
 // Settings: Chess.com username, opponent level, appearance and board colours.
 import { state, saveSettings, esc, toast } from './app.js';
 import { ic } from './icons.js';
+import { STYLES, preview } from './sounds.js';
 
 export async function show(el) {
   const s = state.settings;
@@ -17,13 +18,26 @@ export async function show(el) {
       <label class="field">Board
         <div class="seg" id="board">${[['wood', 'Wood'], ['green', 'Green'], ['blue', 'Blue'], ['gray', 'Grey']].map(([k, n]) =>
           `<button data-k="${k}" class="${(s.board || 'wood') === k ? 'on' : ''}">${n}</button>`).join('')}</div></label>
-      <label class="switch-row"><input type="checkbox" id="sound" ${s.sound !== false ? 'checked' : ''}> Move sounds</label>
-      <label class="switch-row"><input type="checkbox" id="show_eval" ${s.show_eval ? 'checked' : ''}> Show the evaluation bar while playing <span class="muted small" style="font-weight:400">(it always shows when you look back at a game)</span></label>
+      <div class="field"><b>Move sounds</b>
+        <div class="row">
+          <div class="seg" id="sound">${[['off', 'Off'], ...Object.entries(STYLES).map(([k, v]) => [k, v.name])].map(([k, n]) =>
+            `<button data-k="${k}" class="${soundSetting(s) === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+          <button class="tonal" id="listen">${ic('play')}Listen</button>
+        </div>
+        <span class="muted small">Listen plays a move, a capture, castling and a check.</span>
+      </div>
+      <label class="switch-row"><input type="checkbox" id="show_eval" ${s.show_eval ? 'checked' : ''}> <span>Show the evaluation bar while playing<br><span class="muted small" style="font-weight:400">It always shows when you look back at a game.</span></span></label>
       <div><button class="primary" id="save">${ic('check')}Save</button></div>
     </div>
     <p class="muted small" style="margin-top:14px">Analysis by Stockfish 19 (GPL v3), running on this Mac.</p>
   </div>`;
-  for (const id of ['sound', 'show_eval']) {
+  el.querySelectorAll('#sound button').forEach(b => b.onclick = async () => {
+    el.querySelectorAll('#sound button').forEach(x => x.classList.toggle('on', x === b));
+    await saveSettings({ sound: b.dataset.k });
+    if (b.dataset.k !== 'off') preview(b.dataset.k);
+  });
+  el.querySelector('#listen').onclick = () => { const k = soundSetting(state.settings); preview(k === 'off' ? 'wood' : k); };
+  for (const id of ['show_eval']) {
     el.querySelector('#' + id).onchange = e => saveSettings({ [id]: e.target.checked });
   }
   for (const id of ['theme', 'board']) {
@@ -36,4 +50,10 @@ export async function show(el) {
     await saveSettings({ chesscom_user: el.querySelector('#user').value.trim(), level: +el.querySelector('#level').value });
     toast('Saved');
   };
+}
+
+/** 'off' or a style name (older settings saved true/false). */
+function soundSetting(s) {
+  if (s.sound === false || s.sound === 'off') return 'off';
+  return STYLES[s.sound] ? s.sound : 'wood';
 }

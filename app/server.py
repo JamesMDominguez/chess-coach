@@ -284,7 +284,7 @@ def init_db():
 
 
 def get_settings(con):
-    s = {"chesscom_user": "", "level": 5, "theme": "light", "color": "white", "coach": True, "board": "wood", "sound": True, "show_eval": False}
+    s = {"chesscom_user": "", "level": 5, "theme": "light", "color": "white", "coach": True, "board": "wood", "sound": "wood", "show_eval": False}
     for row in con.execute("select key, value from settings"):
         s[row["key"]] = json.loads(row["value"])
     return s
