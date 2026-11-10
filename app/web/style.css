@@ -484,10 +484,12 @@ label.field .muted { font-weight: 400; }
    width the side panel doesn't need (--side). */
 .arena {
   --room: 232px; --side: 380px;
-  display: grid; gap: 24px; align-items: start;
-  grid-template-columns: minmax(320px, min(calc(100vh - var(--room)), calc(100vw - 104px - 90px - 24px - var(--side)))) minmax(var(--side), 1fr);
+  /* The board's size, worked out once: all the height there is, but leave room for the panel. */
+  --board: max(320px, min(calc(100vh - var(--room)), calc(100vw - 104px - 90px - 24px - var(--side))));
+  display: grid; gap: 24px; align-items: start; justify-content: center;
+  /* The panel takes the rest of the width (up to 760px); past that, both are centred. */
+  grid-template-columns: var(--board) minmax(var(--side), 760px);
 }
-.arena > .panel { max-width: 560px; }
 .page:has(.arena) { max-width: none; }
 /* Pages with a big heading above the board (Puzzles, Openings) have less height. */
 .page:has(> .head:not([hidden])) .arena { --room: 290px; }
@@ -690,3 +692,6 @@ label.field .muted { font-weight: 400; }
 .sheet .game-actions button svg.i { width: 24px; height: 24px; margin: 0; }
 .sheet .game-actions button.primary { background: var(--accent); color: var(--accent-ink); }
 .sheet .game-actions button:disabled { background: color-mix(in srgb, var(--card) 60%, transparent); }
+/* Narrow windows: board above the panel. */
+@media (max-width: 1000px) { .arena { grid-template-columns: minmax(0, 1fr); --board: auto; } }
+.head[hidden] { display: none; }
