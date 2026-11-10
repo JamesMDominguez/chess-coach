@@ -104,7 +104,7 @@ export function pathHTML(mk, lib) {
       ${st.current ? `<span class="path-bubble">${st.level ? 'Continue' : 'Start here'}</span>` : ''}
       <span class="path-node">
         <svg viewBox="0 0 36 36"><circle class="track" cx="18" cy="18" r="16"/><circle class="fill" cx="18" cy="18" r="16" pathLength="100" stroke-dasharray="${pct} 100"/></svg>
-        <span class="path-icon">${st.locked ? '🔒' : c.icon}</span>
+        <span class="path-icon">${st.locked ? ic('lock') : c.icon}</span>
       </span>
       <span class="path-name">${esc(c.name)}</span>
       <span class="path-level">${st.locked ? 'Locked' : st.total ? `${'★'.repeat(st.level)}${'☆'.repeat(5 - st.level)}` : 'No puzzles yet'}</span>

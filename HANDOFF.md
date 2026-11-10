@@ -11,7 +11,7 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
 
 - **Play the coach:** Stockfish at a chosen level. Includes try-it-yourself on mistakes, Resign / Take back / Hint under the move list, and a game review (summary, eval graph, key moments).
 - **Puzzles:** made from your own mistakes (coach games and imported Chess.com games), plus 1,800 Lichess puzzles.
-  - Every puzzle teaches a concept: free material, save your piece, stop the threat, fork, pin, mate, win material, plan.
+  - Every puzzle teaches a concept: free piece, save your piece, stop the threat, fork, pin, mate, win material, plan.
   - A wrong try is explained ("why not"); Space tries again, H gives a hint, S shows what happens.
   - Has a catalog (`#puzzles/all`) and a skill path: 8 steps with 5 levels each, levels at 1/3/6/10/15 right-first-time solves.
 - **Openings trainer:** lines with spaced repetition (Leitner boxes 0,1,3,7,14,30,60 days).
@@ -52,8 +52,8 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
   **Never** `pkill -f server.py`, because that would also kill Photo Studio.
 - Explanations should be plain words, not move notation. Keep secondary text readable and explanations visual (arrows and marks on the board).
 - Keep the UI in step with Photo Studio (`style.css` begins with its token block).
+- Use line icons from `icons.js` (`ic('name')`), not emoji. Concept icons are `c-<concept>`.
 
 ## Ideas suggested but not started
 - Gamification: reminder notifications. (Badges and the ladder are done.)
-- Renaming the "🎁 Free material" label and using line icons in place of emoji for concepts.
 - Showing "rated N" difficulty more prominently, or a per-step Lichess rating so the user can see progress.

@@ -917,7 +917,7 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .path-step { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--ink); transform: translateX(var(--x)); width: 180px; }
 .path-node { position: relative; width: 86px; height: 86px; border-radius: 50%; background: var(--card); display: grid; place-items: center; box-shadow: 0 4px 0 color-mix(in srgb, var(--accent) 35%, var(--card)), 0 8px 20px rgba(0,0,0,.18); transition: transform var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard); }
 .path-step:hover .path-node { transform: translateY(-3px); }
-.path-node svg { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); transform: rotate(-90deg); }
+.path-node > svg { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); transform: rotate(-90deg); }
 .path-node circle { fill: none; stroke-width: 2.6; }
 .path-node .track { stroke: color-mix(in srgb, var(--accent) 18%, transparent); }
 .path-node .fill { stroke: var(--accent); stroke-linecap: round; }
@@ -987,3 +987,9 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .rung button { padding-inline: 14px; }
 .rv-ladder { display: flex; gap: 10px; align-items: flex-start; min-height: 0; margin-top: 12px; }
 .rv-ladder svg.i { flex: none; color: var(--accent-text); }
+
+/* Concept icons: line icons sized by the text around them. */
+:is(.path-icon, .lesson-icon, .concept-chip, button.chip) svg.i { width: 1.1em; height: 1.1em; flex: none; }
+.path-icon svg.i, .lesson-icon svg.i { width: 1em; height: 1em; }
+.path-icon { display: grid; place-items: center; color: var(--accent-text); }
+.path-step.locked .path-icon { color: var(--muted); }

@@ -198,7 +198,7 @@ async function pathDone() {
   const nextStep = steps[PATH.indexOf(key) + 1];
   const done = session ? session.finished.size : 0, right = session ? session.right : 0;
   el.querySelector('#body').innerHTML = `<div class="card daily-done">
-      <span class="tb-tile lesson-icon" style="width:64px;height:64px;font-size:30px">${CONCEPTS[key].icon}</span>
+      <span class="tb-tile lesson-icon" style="width:64px;height:64px;font-size:32px">${CONCEPTS[key].icon}</span>
       <h2>${up ? `Level ${st.level} reached!` : st.level >= 5 ? 'Mastered!' : 'Session done'}</h2>
       <div class="step-stars big">${[1, 2, 3, 4, 5].map(n => `<span class="${n <= st.level ? 'on' : ''} ${up && n === st.level ? 'pop' : ''}">★</span>`).join('')}</div>
       <p>${right}/${done} right first time${(session && session.xp) ? ` · +${session.xp} XP` : ''}</p>
@@ -320,7 +320,7 @@ function renderSide(result) {
         <p class="muted small">${cur.lib ? (cur.added ? 'Added to your puzzles — it comes back tomorrow.' : `Lichess puzzle · rated ${cur.rating}.`) : ((practice && !practice.daily) || cur.extra ? '' : good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.')}</p>
       </div>
       <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' + ic('next', true) : ic('check') + 'Finish'}<kbd>Space</kbd></button>
-        <button class="tonal" id="like">${ic('repeat')}Another ${esc(concept.name.toLowerCase())} puzzle</button>
+        <button class="tonal" id="like">${ic('repeat')}Another puzzle like this</button>
         <button id="replay">${ic('play')}Play through the line</button>
         ${cur.lib ? '' : `<button class="ghost" id="hide" title="Never show this puzzle again">${ic('flag')}Not useful</button>`}</div>`;
   }
@@ -599,7 +599,7 @@ async function anotherLikeThis() {
       if (id !== epoch) return;
       more = lib.puzzles.map(libPuzzle).find(p => !seen.has(p.id) && conceptKey(p) === key);
     }
-    if (!more) { toast(`No more ${CONCEPTS[key].name.toLowerCase()} puzzles yet — they come from your games.`); return; }
+    if (!more) { toast(`No more “${CONCEPTS[key].name}” puzzles yet — they come from your games.`); return; }
     more.extra = true;   // not due: practising it doesn't change its schedule
     queue.unshift(more);
   }
