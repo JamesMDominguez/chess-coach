@@ -1036,23 +1036,27 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .learn-next { margin-top: 10px; font-size: var(--md-sys-typescale-label-large); font-weight: 600; }
 .k-bad { background: #c8402f; } .k-best { background: #3a9a5b; } .k-hint { background: #2f7fc0; } .k-line { background: var(--md-ref-palette-primary49); }
 
-/* An opening's banner (top of a line in Learn and Drill): its colours, emblem and name */
-.op-banner { position: relative; overflow: hidden; min-height: 132px; border-radius: var(--md-sys-shape-corner-large-increased);
-  background: linear-gradient(135deg, var(--oa), var(--ob)); color: #fff; box-shadow: inset 0 -5px 0 rgba(0,0,0,.14); }
+/* An opening's card (the Openings page, top of a line): the app's own card, with
+   the emblem as soft amber line art over a faint chessboard corner */
+.op-banner { position: relative; overflow: hidden; min-height: 120px; border-radius: var(--md-sys-shape-corner-large-increased); background: var(--card); color: var(--ink); }
 .op-art { position: absolute; inset: 0; width: 100%; height: 100%; }
-.op-text { position: relative; padding: 20px 22px; max-width: 62%; display: flex; flex-direction: column; gap: 4px; text-shadow: 0 1px 6px rgba(0,0,0,.18); }
-.op-text h2 { margin: 0; font: italic 600 var(--md-sys-typescale-headline-small)/1.15 var(--serif); color: #fff; }
-.op-side { font: 800 11px/1 var(--sans); letter-spacing: .09em; text-transform: uppercase; opacity: .85; }
-.op-sub { font-size: var(--md-sys-typescale-body-medium); opacity: .92; }
+.op-squares rect { fill: color-mix(in srgb, var(--ink) 7%, transparent); }
+.op-emblem { stroke: var(--accent); opacity: .75; }
+.op-spark { fill: var(--accent); opacity: .45; }
+.op-text { position: relative; padding: 18px 22px; max-width: 64%; display: flex; flex-direction: column; gap: 4px; }
+.op-text h2 { margin: 0; font: italic 600 var(--md-sys-typescale-headline-small)/1.15 var(--serif); }
+.op-side { font: 800 11px/1 var(--sans); letter-spacing: .09em; text-transform: uppercase; color: var(--accent-text); }
+.op-sub { font-size: var(--md-sys-typescale-body-medium); color: var(--muted); }
 .panel > .op-banner + .card { margin-top: 0; }
 
-/* Your openings: a compact banner per opening on the Openings page */
+/* Your openings: a card per opening on the Openings page */
 .op-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px; }
 .op-card { text-decoration: none; display: block; border-radius: var(--md-sys-shape-corner-large-increased);
   transition: transform var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard), box-shadow var(--md-sys-motion-duration-short); }
-.op-card:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(0,0,0,.22); }
-.op-card .op-banner { min-height: 104px; }
-.op-card .op-text { padding: 16px 18px; }
+.op-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,.18); }
+.op-card:hover .op-emblem { opacity: 1; }
+.op-card .op-banner { min-height: 112px; }
 .op-card .op-text h2 { font-size: var(--md-sys-typescale-title-large); }
-.op-due { align-self: flex-start; margin-top: 4px; padding: 3px 9px; border-radius: 99px; background: rgba(255,255,255,.92); color: var(--ob); font: 700 11px/1.3 var(--sans); text-shadow: none; }
+.op-bar { width: 120px; margin-top: 8px; }
+.op-due { align-self: flex-start; margin-top: 6px; padding: 3px 9px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font: 700 11px/1.3 var(--sans); }
 @media (max-width: 900px) { .op-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

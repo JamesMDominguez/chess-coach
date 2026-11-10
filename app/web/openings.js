@@ -76,7 +76,7 @@ function list() {
     <div class="op-grid">${OPENINGS.map(o => {
       const k = o.lines.filter(known).length, d = o.lines.filter(isDue).length, first = o.lines.find(l => !started(l)) || o.lines[0];
       return `<a class="op-card" href="#openings/${first.id}/${started(first) ? 'drill' : 'learn'}" title="${esc(o.about)}">
-        ${openingBanner(o, `${o.lines.length} lines · ${k ? `${k} known` : 'new'}`, d ? `<span class="op-due">${d} due</span>` : '')}</a>`;
+        ${openingBanner(o, `${k} of ${o.lines.length} lines known`, `<span class="bar op-bar"><i style="width:${Math.round(100 * k / o.lines.length)}%"></i></span>${d ? `<span class="op-due">${d} due</span>` : ''}`)}</a>`;
     }).join('')}</div>
     <h2 class="hub-h">Your repertoire</h2>
     <p class="muted" style="margin:-4px 0 14px">One row per opening, one coin per line. New lines open in Learn; after that, a coin drills the line.</p>
