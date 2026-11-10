@@ -599,8 +599,7 @@ def api_game_save(b):
     now = time.time()
     with db() as con:
         won = (b["result"] == "1-0" and b["user_color"] == "white") or (b["result"] == "0-1" and b["user_color"] == "black")
-        best_won = con.execute("""select max(level) m from games where source = 'coach' and
-            ((result = '1-0' and user_color = 'white') or (result = '0-1' and user_color = 'black'))""").fetchone()["m"] or 0
+        best_won = ladder_state(con)["best"]
         cur = con.execute(
             """insert into games (source, url, played_at, white, black, user_color, result, pgn, start_fen, moves, fens,
                level, analysed, blunders, mistakes, inaccuracies, accuracy, created)
@@ -615,8 +614,38 @@ def api_game_save(b):
             y = award(con, "level", 50, "first win at level %s" % b.get("level"))
             x = {"xp": x["xp"] + y["xp"], "goal_reached": x["goal_reached"] or y["goal_reached"]}
         x["new_level"] = bool(new_level)
+        x["ladder"] = ladder_state(con)
         x["state"] = xp_state(con)
     return {"id": cur.lastrowid, **x}
+
+
+# ---------------------------------------------------------------- the ladder
+#
+# Climb the coach's levels: a rung is cleared by beating that level or any
+# level above it. Your record at each level is shown alongside.
+
+WON = "((result = '1-0' and user_color = 'white') or (result = '0-1' and user_color = 'black'))"
+
+
+def ladder_state(con):
+    rows = {r["level"]: r for r in con.execute(
+        """select level, count(*) played, sum(%s) won, sum(result = '1/2-1/2') drawn,
+                  min(case when %s then played_at end) first_win
+           from games where source = 'coach' and level is not null group by level""" % (WON, WON))}
+    best = max([lv for lv, r in rows.items() if r["won"]] or [0])
+    rungs = []
+    for i, l in enumerate(LEVELS, start=1):
+        r = rows.get(i)
+        played, won, drawn = (r["played"], r["won"] or 0, r["drawn"] or 0) if r else (0, 0, 0)
+        rungs.append({"level": i, "name": l["name"], "rating": l["rating"], "played": played, "won": won, "drawn": drawn,
+                      "lost": played - won - drawn, "first_win": r["first_win"] if r else None,
+                      "state": "cleared" if i <= best else "next" if i == best + 1 else "ahead"})
+    return {"rungs": rungs, "best": best, "next": best + 1 if best < len(LEVELS) else None}
+
+
+def api_ladder(q):
+    with db() as con:
+        return ladder_state(con)
 
 
 def api_chesscom_fetch(b):
@@ -953,7 +982,8 @@ BADGES = [
     ("first_game", "Games", "First game", "Finish a game against the coach", "pawn", "games", 1),
     ("first_win", "Games", "First win", "Beat the coach", "trophy", "wins", 1),
     ("wins_10", "Games", "Ten wins", "Beat the coach 10 times", "trophy", "wins", 10),
-    ("climber", "Games", "Climber", "Beat the coach at level 5 or higher", "medal", "top_win", 5),
+    ("climber", "Games", "Climber", "Climb the ladder to level 5", "medal", "top_win", 5),
+    ("ladder_top", "Games", "Top of the ladder", "Beat the coach at level 9", "crown", "top_win", 9),
     ("clean", "Games", "Clean game", "Finish a game of 20+ moves with no mistakes or blunders", "shield", "clean", 1),
     ("imported", "Games", "Bring your games", "Import your Chess.com games", "download", "imported", 1),
     ("levelup", "Path", "Level up", "Reach level 1 on a skill path step", "coach", "levelups", 1),
@@ -1079,6 +1109,7 @@ ROUTES = {
     ("GET", "/api/library/progress"): api_library_progress,
     ("POST", "/api/xp"): api_xp_award,
     ("GET", "/api/badges"): api_badges,
+    ("GET", "/api/ladder"): api_ladder,
     ("POST", "/api/badges/seen"): api_badges_seen,
 }
 PATTERNS = [

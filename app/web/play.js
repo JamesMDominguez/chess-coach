@@ -82,7 +82,9 @@ function setup() {
         <span class="muted small">Ratings are rough. If you win easily, go up a level.</span></label>
       <label class="row" style="margin-bottom:18px"><input type="checkbox" id="coach" ${s.coach !== false ? 'checked' : ''}> Coach me during the game (pause on mistakes)</label>
       <button class="primary" id="start">${ic('play')}Start game</button>
-    </div>`;
+    </div>
+    <div class="card ladder-card" id="ladder" hidden></div>`;
+  showLadder();
   el.querySelectorAll('#color button').forEach(b => b.onclick = () => {
     el.querySelectorAll('#color button').forEach(x => x.classList.toggle('on', x === b));
   });
@@ -98,6 +100,37 @@ function setup() {
     board.setOrientation(side);
     render();
     resume();
+  };
+}
+
+/** The ladder: beat each level in turn (a win at a level clears it and every rung below). */
+async function showLadder() {
+  const id = epoch;
+  let L;
+  try { L = await api('ladder'); } catch (e) { return; }
+  const box = el.querySelector('#ladder');
+  if (id !== epoch || !box) return;
+  const record = r => r.played ? [r.won && `${r.won} won`, r.drawn && `${r.drawn} drawn`, r.lost && `${r.lost} lost`].filter(Boolean).join(' · ') : '';
+  const top = L.rungs.length;
+  box.innerHTML = `<div class="ladder-head"><div class="grow"><h2>The ladder</h2>
+      <p class="muted small">${L.best === top ? 'You’ve beaten every level. Well climbed!'
+        : L.best ? `Level ${L.best} of ${top} cleared. Beat level ${L.next} to climb.` : 'Beat level 1 to start climbing.'}</p></div>
+      <span class="ladder-count"><b>${L.best}</b>/${top}</span></div>
+    <ol class="ladder">${L.rungs.slice().reverse().map(r => `
+      <li class="rung ${r.state}">
+        <span class="rung-dot">${r.state === 'cleared' ? ic('check') : r.level}</span>
+        <div class="grow"><b>${esc(r.name)}</b> <span class="muted small">${esc(r.rating)}</span>
+          ${record(r) ? `<div class="small muted">${record(r)}</div>` : r.state === 'cleared' ? '<div class="small muted">passed on the way up</div>' : ''}</div>
+        ${r.state === 'next' ? `<button class="tonal" data-level="${r.level}">${ic('pawn')}Challenge</button>`
+          : r.state === 'cleared' && r.level === L.best ? '<span class="tag good">your rung</span>' : ''}
+      </li>`).join('')}</ol>`;
+  box.hidden = false;
+  const ch = box.querySelector('[data-level]');
+  if (ch) ch.onclick = () => {
+    const sel = el.querySelector('#level');
+    sel.value = ch.dataset.level;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    el.querySelector('#start').click();
   };
 }
 
@@ -752,7 +785,12 @@ async function finish() {
       start_fen: g.startFen, moves: g.moves, blunders: counts.blunder, mistakes: counts.mistake, inaccuracies: counts.inaccuracy, losses,
     });
     showXp(res);
-    if (res.new_level) setTimeout(() => toast(`First win at ${levelName(g.level)}! +50 XP`, 4000), 1200);
+    if (res.new_level) {
+      setTimeout(() => toast(`New rung on the ladder: ${levelName(g.level)} beaten! +50 XP`, 4000), 1200);
+      const card = el.querySelector('.review .rv-stats'), L = res.ladder;
+      if (card && L) card.insertAdjacentHTML('afterend', `<div class="note rv-ladder">${ic('medal')}<div><b>You climbed the ladder to level ${L.best}.</b>
+        ${L.next ? `Next up: level ${L.next} (${esc(L.rungs[L.next - 1].rating)}).` : 'That’s the top. Every level beaten!'}</div></div>`);
+    }
     g.saved = true;
     save();
   } catch (e) { toast('Couldn’t save the game: ' + e.message); }

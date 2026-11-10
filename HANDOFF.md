@@ -17,6 +17,7 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
 - **Openings trainer:** lines with spaced repetition (Leitner boxes 0,1,3,7,14,30,60 days).
 - **Gamification:** XP, a daily goal (20/50/100), a streak with freezes (1 per 7 goal days, max 2), and Daily practice.
 - **Badges:** 24 milestones (`BADGES` in `server.py`), worked out from existing data, stored in the `badges` table. Every XP `state` carries `new_badges`; `announceBadges` in `app.js` shows a snackbar and posts `/api/badges/seen`. There's a card on Today and a full shelf at `#home/badges`.
+- **The ladder:** on the Play page under New game. A rung is cleared by beating that level or any level above it (`ladder_state` in `server.py`, `GET /api/ladder`). Challenge starts a game at the next rung; a new rung gives +50 XP and a note in the game review.
 
 ## How it's built
 - `app/server.py` is Python 3.9 standard library only.
@@ -53,6 +54,6 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
 - Keep the UI in step with Photo Studio (`style.css` begins with its token block).
 
 ## Ideas suggested but not started
-- Gamification: an opponent ladder (beat each coach level) and reminder notifications. (Badges are done.)
+- Gamification: reminder notifications. (Badges and the ladder are done.)
 - Renaming the "🎁 Free material" label and using line icons in place of emoji for concepts.
 - Showing "rated N" difficulty more prominently, or a per-step Lichess rating so the user can see progress.
