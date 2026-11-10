@@ -30,7 +30,7 @@ export async function show(el) {
         <h3>Puzzles from your mistakes</h3>
         <div class="stat">${h.puzzles_due}</div>
         <p class="muted">${h.puzzles_due ? 'waiting for you today' : h.puzzles_total ? 'nothing due — nice' : 'none yet: play a game or import yours'}</p>
-        <a class="btn ${h.puzzles_due ? 'primary' : ''}" href="#puzzles">${ic('puzzle')}${h.puzzles_due ? 'Solve them' : 'Open puzzles'}</a>
+        <a class="btn ${h.puzzles_due ? 'primary' : ''}" href="${h.puzzles_due ? '#puzzles/solve' : '#puzzles'}">${ic('puzzle')}${h.puzzles_due ? 'Solve them' : 'Open puzzles'}</a>
       </div>
       <div class="card">
         <h3>Opening lines</h3>

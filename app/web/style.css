@@ -788,3 +788,4 @@ label.field .muted { font-weight: 400; }
 .pstatus.mastered { background: var(--md-sys-color-success-container); color: var(--md-sys-color-on-success-container); }
 .pstatus.learning { background: var(--accent-soft); color: var(--accent-text); }
 .ptile .restore { align-self: flex-start; margin-top: 6px; }
+.hub-h { margin: 28px 0 6px; }

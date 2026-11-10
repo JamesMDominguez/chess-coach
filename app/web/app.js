@@ -3,12 +3,11 @@ import * as home from './home.js';
 import * as play from './play.js';
 import * as puzzles from './puzzles.js';
 import * as openings from './openings.js';
-import * as lessons from './lessons.js';
 import * as settingsPage from './settings.js';
 import { watch as watchDropdowns } from './dropdown.js';
 import { sound, STYLES as SOUND_STYLES } from './sounds.js';
 
-const VIEWS = { home, play, puzzles, lessons, openings, settings: settingsPage };
+const VIEWS = { home, play, puzzles, openings, settings: settingsPage };
 
 export async function api(path, body) {
   const r = await fetch('/api/' + path, body === undefined ? {} : {
@@ -140,6 +139,7 @@ export function titlePill({ back = null, icon = '', title = '', sub = '' }) {
 
 let current = null;
 async function route() {
+  if (location.hash === '#lessons') { location.replace('#puzzles/lessons'); return; }   // Lessons lives in Puzzles now
   const name = (location.hash.slice(1).split('/')[0]) || 'home';
   const view = VIEWS[name] || home;
   document.querySelectorAll('.rail a').forEach(a => a.dataset.view === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -158,7 +158,7 @@ async function route() {
 const TITLES = { home: 'Today', play: 'Play', puzzles: 'Puzzles', lessons: 'Lessons', openings: 'Openings', settings: 'Settings' };
 
 // Commands from the Mac app's menus (Game and Go), via window.cc.command(name).
-const GO = { today: '#home', play: '#play', puzzles: '#puzzles', lessons: '#lessons', openings: '#openings', settings: '#settings' };
+const GO = { today: '#home', play: '#play', puzzles: '#puzzles', lessons: '#puzzles/lessons', openings: '#openings', settings: '#settings' };
 window.cc = {
   command(name) {
     if (GO[name]) { location.hash = GO[name]; return; }

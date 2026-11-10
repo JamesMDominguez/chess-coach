@@ -5,6 +5,7 @@ import { api, state, saveSettings, esc, toast, inTime, refreshBadge, topbar, tit
 import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS } from './coach.js';
 import { ic } from './icons.js';
 import * as catalog from './catalog.js';
+import { lessonCards } from './lessons.js';
 
 let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
 let hintLevel = 0;      // 0 none, 1 the concept's hint, 2 which piece
@@ -16,16 +17,17 @@ export async function show(root, args = []) {
   el = root;
   epoch++;
   if (args[0] === 'all') { practice = null; cur = null; return catalog.show(root, args[1]); }   // the catalog (#puzzles/all[/concept])
+  if (!args[0] || args[0] === 'lessons') { practice = null; cur = null; return hub(); }              // the Puzzles home page (#puzzles)
   practice = args[0] === 'theme' && THEMES[args[1]]
     ? { ...THEMES[args[1]], back: '#puzzles', icon: ic('target'), match: p => themeOf(p.fen, p.played_uci, puzzleJudgment(p)) === args[1] }
     : args[0] === 'one' && args[1]   // one puzzle from the catalog
     ? { name: 'Puzzle', short: 'Puzzle', tip: '', single: true, back: '#puzzles/all', icon: ic('puzzle'), match: p => p.id === +args[1] }
     : args[0] === 'concept' && CONCEPTS[args[1]]
-    ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, back: '#lessons', icon: ic('coach'), match: p => conceptOf(p).key === args[1] }
+    ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, back: '#puzzles', icon: ic('coach'), match: p => conceptOf(p).key === args[1] }
     : null;
   const T = practice;
   el.innerHTML = `<div class="page">
-    <div class="head"><div class="grow">${T ? `<a class="back-link" href="${T.back}">← Back</a>` : ''}<h1>${T ? esc(T.name) : 'Puzzles'}</h1>
+    <div class="head" hidden><div class="grow"><h1>${T ? esc(T.name) : 'Puzzles'}</h1>
       <p class="muted">${T ? esc(T.tip) + ' These puzzles are all mistakes of this kind; practising them doesn’t change when they’re due.'
         : 'Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.'}</p></div></div>
     <div id="body"></div></div>`;
@@ -76,7 +78,13 @@ function next() {
     pageTopbar();
     return;
   }
-  if (!cur) return summary();
+  if (!cur) {
+    el.querySelector('#body').innerHTML = `<div class="card" style="max-width:560px"><h2>All caught up</h2>
+      ${sittingScore()}<p>${data.next_due ? 'The next puzzle comes back ' + inTime(data.next_due) + '.' : 'Nothing else is due.'}</p>
+      <div class="row"><a class="btn primary" href="#puzzles">${ic('prev')}Back to Puzzles</a><a class="btn" href="#play">${ic('pawn')}Play a game</a></div></div>`;
+    pageTopbar();
+    return;
+  }
   layout();
   hintLevel = 0;
   line = null;
@@ -181,16 +189,14 @@ function pageTopbar() {
     ? `<span class="sep"></span><span class="status-pill" data-tone="${session.streak >= 2 ? 'good' : 'go'}" title="Puzzles finished this sitting${session.streak >= 2 ? ', and right first time in a row' : ''}">${session.finished.size} of ${session.total}${session.streak >= 2 ? ` · 🔥 ${session.streak}` : ''}</span>` : '';
   topbar({
     left: titlePill(T ? { back: T.back, icon: T.icon, title: esc(T.short), sub: 'practice' }
-      : { icon: ic('puzzle'), title: 'Puzzles', sub: data ? `${due} due` : '' }),
+      : { back: '#puzzles', icon: ic('puzzle'), title: 'Puzzles', sub: data ? `${due} due` : '' }),
     mid: cur ? `<div class="pillgroup">
         <button class="icon-btn" id="tb-hint" title="Hint: which piece to move" aria-label="Hint" ${solving ? '' : 'disabled'}>${ic('hint')}</button>
         <button class="icon-btn" id="tb-give" title="Show the answer" aria-label="Show the answer" ${solving ? '' : 'disabled'}>${ic('eye')}</button>
         <button class="icon-btn" id="tb-skip" title="Skip for now" aria-label="Skip" ${solving ? '' : 'disabled'}>${ic('skip')}</button>
         ${pill}
       </div>` : '',
-    right: T ? '' : `<div class="pillgroup">
-        <a class="tb-btn" href="#puzzles/all" title="Browse every puzzle">${ic('puzzle')}<span class="label">All puzzles</span></a>
-        <button class="tb-btn" id="tb-import" title="Import your Chess.com games">${ic('download')}<span class="label">Import games</span></button></div>`,
+    right: '',
   });
   const $ = id => document.getElementById(id);
   if ($('tb-hint')) {
@@ -205,7 +211,6 @@ function pageTopbar() {
     };
     $('tb-skip').onclick = () => { queue.push(cur); next(); };
   }
-  if ($('tb-import')) $('tb-import').onclick = () => { epoch++; cur = null; summary(); };
 }
 
 function onMove(mv) {
@@ -373,45 +378,41 @@ async function replay() {
 
 // ---------------------------------------------------------------- nothing due: progress + import
 
-function summary() {
-  if (queue.length || cur) data.due = [cur, ...queue].filter(Boolean);
-  el.querySelector('.head').hidden = false;
-  const was = cur; cur = null; pageTopbar(); cur = was;
-  const body = el.querySelector('#body');
-  const b = data.boxes || {};
+/**
+ * The Puzzles home page: what's due (Solve them), your collection, the
+ * Chess.com import, and the lessons. Solving opens with a Back arrow to here.
+ */
+async function hub() {
+  const id = epoch;
+  const [p, mk] = await Promise.all([api('puzzles'), api('mistakes')]);
+  if (id !== epoch) return;
+  data = p;
+  topbar({ left: titlePill({ icon: ic('puzzle'), title: 'Puzzles', sub: `${p.due.length} due` }) });
+  const b = p.boxes || {};
   const learning = (b[0] || 0) + (b[1] || 0) + (b[2] || 0) + (b[3] || 0);
-  body.innerHTML = `<div class="grid two">
+  el.innerHTML = `<div class="page" id="hub">
+    <div class="head"><div class="grow"><h1>Puzzles</h1>
+      <p>Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.</p></div></div>
+    <div class="grid three hub-top">
       <div class="card">
-        <h2>${data.due.length ? data.due.length + ' puzzles waiting' : data.total ? 'All caught up' : 'No puzzles yet'}</h2>
-        ${sittingScore()}
-        ${data.due.length ? '<p><button class="primary" id="solve">' + ic('puzzle') + 'Solve them</button></p>' : ''}
-        ${data.total ? `<p>${!data.due.length && data.next_due ? 'The next puzzle comes back ' + inTime(data.next_due) + '.' : ''}</p>
-          <div class="grid two" style="margin-top:12px">
-            <div><div class="stat">${learning}</div><div class="muted">still learning</div></div>
-            <div><div class="stat">${data.mastered}</div><div class="muted">mastered (2+ weeks)</div></div>
-          </div>` : `<p class="muted">Play a game against the coach or bring in your Chess.com games — every mistake you make becomes a puzzle here.</p>
-          <a class="btn primary" href="#play">${ic('pawn')}Play a game</a>`}
+        <h3>Due today</h3>
+        <div class="stat">${p.due.length}</div>
+        <p class="muted">${p.due.length ? 'puzzles waiting for you' : p.total ? (p.next_due ? 'all caught up — next ' + inTime(p.next_due) : 'all caught up') : 'none yet: play a game or import yours'}</p>
+        ${p.due.length ? `<a class="btn primary" href="#puzzles/solve">${ic('puzzle')}Solve them</a>` : `<a class="btn" href="#play">${ic('pawn')}Play a game</a>`}
+      </div>
+      <div class="card">
+        <h3>Your puzzles</h3>
+        <div class="stat">${p.total}</div>
+        <p class="muted">${learning} still learning · ${p.mastered} mastered</p>
+        <a class="btn" href="#puzzles/all">${ic('puzzle')}Browse all</a>
       </div>
       <div class="card" id="import"></div>
-    </div>`;
-  const solve = body.querySelector('#solve');
-  if (solve) solve.onclick = () => { body.innerHTML = ''; load(); };
+    </div>
+    <h2 class="hub-h">Lessons</h2>
+    <p class="muted" style="margin:-4px 0 14px">The ideas behind your puzzles. The ones you run into most come first — learn the idea, then practise it on positions from your own games.</p>
+    ${lessonCards(mk.mistakes)}
+  </div>`;
   renderImport();
-  themesCard();
-}
-
-/** On the summary: practise one kind of mistake, whether or not it's due. */
-async function themesCard() {
-  const id = epoch, body = el.querySelector('#body');
-  const mk = (await api('mistakes')).mistakes;
-  if (id !== epoch || !mk.length || !body) return;
-  const box = document.createElement('div');
-  box.className = 'card';
-  box.style.marginTop = '16px';
-  box.innerHTML = `<h2>Practise one kind of mistake</h2>
-    <p class="muted">Drill the mistakes you make most, even when they aren’t due.</p>
-    <div class="chips">${themeCounts(mk).map(t => `<a class="btn" href="#puzzles/theme/${t.key}">${esc(t.short)} <b>${t.count}</b></a>`).join('')}</div>`;
-  body.appendChild(box);
 }
 
 function renderImport(status) {
@@ -487,7 +488,7 @@ function pollJobs(force) {
       clearInterval(pollTimer);
       if (j.queued) {
         st.textContent = `Done: ${j.puzzles} new puzzles from your games.`;
-        if (j.puzzles && force) { data = await api('puzzles'); queue = data.due.slice(); refreshBadge(); if (queue.length) { el.querySelector('#body').innerHTML = ''; next(); } }
+        if (j.puzzles && force) { refreshBadge(); if (el.querySelector('#hub')) hub(); }
       }
     }
   };

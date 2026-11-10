@@ -1,15 +1,14 @@
-// Lessons: the ideas behind your puzzles. Each concept has a short explanation,
+// Lessons (on the Puzzles home page): the ideas behind your puzzles. Each concept has a short explanation,
 // an example on a small board, your own puzzles of that kind and how well you
 // know them, and a button to practise just those.
 import { Chess, sqIndex } from './chess.js';
 import { miniBoard } from './board.js';
-import { api, esc, topbar, titlePill } from './app.js';
+import { esc } from './app.js';
 import { CONCEPTS, puzzleConcept, puzzleJudgment } from './coach.js';
 import { ic } from './icons.js';
 
-export async function show(el) {
-  topbar({ left: titlePill({ icon: ic('coach'), title: 'Lessons' }) });
-  const mk = (await api('mistakes')).mistakes;
+/** The lesson cards for the Puzzles home page, from your saved mistakes. */
+export function lessonCards(mk) {
   const now = Date.now() / 1000;
   const by = {};
   for (const p of mk) {
@@ -19,11 +18,7 @@ export async function show(el) {
   // Concepts with the most of your puzzles first: that's where your games go wrong.
   // ("Find a good plan" is the catch-all for no-tactic positions, so it always goes last.)
   const keys = Object.keys(CONCEPTS).sort((a, b) => (a === 'plan') - (b === 'plan') || (by[b] || []).length - (by[a] || []).length);
-  el.innerHTML = `<div class="page">
-    <div class="head"><div class="grow"><h1>Lessons</h1>
-      <p>The ideas behind your puzzles. The ones you run into most are at the top — learn the idea, then practise it on positions from your own games.</p></div></div>
-    <div class="lessons">${keys.map(k => card(k, by[k] || [], now)).join('')}</div>
-  </div>`;
+  return `<div class="lessons">${keys.map(k => card(k, by[k] || [], now)).join('')}</div>`;
 }
 
 function card(key, mine, now) {
