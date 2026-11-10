@@ -138,6 +138,33 @@ export function updateGoal(x) {
   g.classList.toggle('done', x.done_today);
   document.getElementById('goal-streak').textContent = x.streak;
   g.title = `${x.today} / ${x.goal} XP today · ${x.streak}-day streak${x.freezes ? ` · ${x.freezes} streak freeze${x.freezes > 1 ? 's' : ''}` : ''}`;
+  if (x.new_badges && x.new_badges.length) announceBadges(x.new_badges);
+}
+
+/**
+ * Badges just earned (from any answer's XP state): one snackbar each, after
+ * whatever the page is already saying, then they're marked as announced.
+ */
+const badgeQueue = [], announced = new Set();
+let badgeTimer = null;
+export function announceBadges(list) {
+  const fresh = list.filter(b => !announced.has(b.id));
+  if (!fresh.length) return;
+  fresh.forEach(b => { announced.add(b.id); badgeQueue.push(b); });
+  api('badges/seen', { ids: fresh.map(b => b.id) }).catch(() => {});
+  if (!badgeTimer) badgeTimer = setTimeout(nextBadge, 1500);   // after a level-up or goal message
+}
+function nextBadge(waited = 0) {
+  const b = badgeQueue.shift();
+  if (!b) { badgeTimer = null; return; }
+  if (!document.getElementById('toast').hidden && waited < 8) {   // something else is showing: wait for it
+    badgeQueue.unshift(b);
+    badgeTimer = setTimeout(() => nextBadge(waited + 1), 700);
+    return;
+  }
+  toast(`Badge earned: ${b.name}. ${b.desc}.`, 4200, { label: 'See badges', run: () => { location.hash = '#home/badges'; } });
+  try { playSound('check'); } catch (e) { /* no sound */ }
+  badgeTimer = setTimeout(nextBadge, 4400);
 }
 
 /**

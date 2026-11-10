@@ -1,11 +1,12 @@
 // Today: what to practise now, and how you've been doing.
-import { api, esc, when } from './app.js';
+import { api, esc, when, topbar, titlePill, announceBadges } from './app.js';
 import { ALL_LINES } from './openings-data.js';
 import { themeCounts } from './coach.js';
 import { ic } from './icons.js';
 
-export async function show(el) {
-  const [h, o, mk] = await Promise.all([api('home'), api('openings'), api('mistakes')]);
+export async function show(el, args = []) {
+  if (args[0] === 'badges') return showBadges(el);
+  const [h, o, mk, bd] = await Promise.all([api('home'), api('openings'), api('mistakes'), api('badges').catch(() => null)]);
   const themes = themeCounts(mk.mistakes);
   const most = themes[0] ? themes[0].count : 0;
   const now = Date.now() / 1000;
@@ -47,6 +48,8 @@ export async function show(el) {
         <a class="btn ${!h.puzzles_due && !openDue ? 'primary' : ''}" href="#play">${ic('pawn')}Play a game</a>
       </div>
     </div>
+
+    ${bd ? badgeCard(bd.badges) : ''}
 
     <div class="grid two" style="margin-top:14px">
       <div class="card">
@@ -123,5 +126,53 @@ function goalCard(x) {
         <div class="cal">${'<i class="pad"></i>'.repeat(pad)}${x.calendar.map((d, i) => `<i class="${d.state || (d.xp ? 'some' : '')} ${i === x.calendar.length - 1 ? 'today' : ''}" title="${d.date}: ${d.xp} XP${d.state === 'frozen' ? ' (streak freeze)' : ''}"></i>`).join('')}</div>
       </div>
     </div>
+  </div>`;
+}
+
+/** A badge: its icon in a circle, the name, and what it's for (or how far along you are). */
+function badgeTile(b, withDesc = true) {
+  const got = !!b.earned;
+  const pct = b.have != null ? Math.round(100 * b.have / b.target) : 0;
+  const sub = got ? `Earned ${esc(when(b.earned).toLowerCase() === 'today' ? 'today' : when(b.earned))}`
+    : b.target > 1 && b.have ? `${b.have} of ${b.target}` : '';
+  return `<div class="badge ${got ? 'got' : 'locked'}" title="${esc(b.desc)}">
+    <span class="badge-icon">${ic(b.icon)}</span>
+    <b>${esc(b.name)}</b>
+    ${withDesc ? `<span class="small muted">${esc(b.desc)}</span>` : ''}
+    ${!got && b.target > 1 && b.have ? `<span class="bar"><i style="width:${pct}%"></i></span>` : ''}
+    ${sub ? `<span class="small muted">${sub}</span>` : ''}
+  </div>`;
+}
+
+/** Today's badges card: the latest you've earned and the ones you're closest to. */
+function badgeCard(list) {
+  const got = list.filter(b => b.earned).sort((a, b) => b.earned - a.earned);
+  const next = list.filter(b => !b.earned).sort((a, b) => (b.have || 0) / b.target - (a.have || 0) / a.target).slice(0, 3);
+  return `<div class="card badges-card" style="margin-top:14px">
+    <div class="head" style="margin-bottom:10px"><div class="grow"><h2>Badges</h2>
+      <p class="muted small">${got.length} of ${list.length} earned</p></div>
+      <a class="btn tonal" href="#home/badges">${ic('star')}See all</a></div>
+    <div class="badges-row">
+      ${got.length ? `<div><h3>Latest</h3><div class="badge-grid">${got.slice(0, 4).map(b => badgeTile(b, false)).join('')}</div></div>` : ''}
+      <div><h3>Up next</h3><div class="badge-grid">${next.map(b => badgeTile(b)).join('')}</div></div>
+    </div>
+  </div>`;
+}
+
+/** Every badge, grouped (#home/badges). */
+async function showBadges(el) {
+  const { badges, new_badges } = await api('badges');
+  if (new_badges && new_badges.length) announceBadges(new_badges);
+  const got = badges.filter(b => b.earned).length;
+  topbar({ left: titlePill({ back: '#home', icon: ic('star'), title: 'Badges', sub: `${got} of ${badges.length} earned` }) });
+  const groups = [...new Set(badges.map(b => b.group))];
+  el.innerHTML = `<div class="page">
+    <div class="head"><div class="grow"><h1>Badges</h1>
+      <p class="muted">Milestones for practising: solving puzzles, keeping your streak, beating the coach and working through the skill path.</p></div></div>
+    ${groups.map(g => {
+      const bs = badges.filter(b => b.group === g);
+      return `<div class="card" style="margin-top:14px"><h2>${esc(g)} <span class="muted small">${bs.filter(b => b.earned).length} of ${bs.length}</span></h2>
+        <div class="badge-grid wide">${bs.map(b => badgeTile(b)).join('')}</div></div>`;
+    }).join('')}
   </div>`;
 }

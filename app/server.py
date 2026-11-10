@@ -268,6 +268,7 @@ create table if not exists xp (
 create table if not exists library (
   id text primary key, fen text, moves text, rating integer, popularity integer, themes text,
   concept text, step text, attempts integer default 0, solved integer default 0, last_tried real);
+create table if not exists badges (id text primary key, at real, seen integer default 0);
 """
 
 # Leitner boxes: how many days until a puzzle (or opening line) comes back.
@@ -285,6 +286,7 @@ def db():
 
 def init_db():
     with db() as con:
+        had_badges = con.execute("select 1 from sqlite_master where name = 'badges'").fetchone()
         con.executescript(SCHEMA)
         # Added later: the opponent's move just before each puzzle (shown on the board).
         cols = {r["name"] for r in con.execute("pragma table_info(puzzles)")}
@@ -301,6 +303,9 @@ def init_db():
                 amount = XP_FOR.get((r["kind"], bool(r["ok"])), 0)
                 if amount:
                     con.execute("insert into xp (at, kind, amount, note) values (?, ?, ?, 'earlier')", (r["at"], r["kind"], amount))
+        # Badges started later: what you'd already earned is on your shelf, without a pile of toasts.
+        if not had_badges:
+            check_badges(con, xp_state(con, badges=False), silent=True)
 
 
 LIBRARY_FILE = HERE / "data" / "lichess_library.jsonl"
@@ -859,7 +864,7 @@ def today_xp(con):
     return con.execute("select coalesce(sum(amount), 0) n from xp where at >= ?", (start,)).fetchone()["n"]
 
 
-def xp_state(con):
+def xp_state(con, badges=True):
     import datetime
     goal = int(get_settings(con).get("daily_goal", 50))
     per_day = {}
@@ -897,8 +902,12 @@ def xp_state(con):
     for i in range(34, -1, -1):
         k = (today - datetime.timedelta(days=i)).isoformat()
         cal.append({"date": k, "xp": per_day.get(k, 0), "state": days.get(k, "")})
-    return {"today": per_day.get(t, 0), "goal": goal, "done_today": done_today, "streak": streak, "best_streak": best,
-            "freezes": freezes, "calendar": cal, "week": cal[-7:], "total": sum(per_day.values())}
+    out = {"today": per_day.get(t, 0), "goal": goal, "done_today": done_today, "streak": streak, "best_streak": best,
+           "freezes": freezes, "calendar": cal, "week": cal[-7:], "total": sum(per_day.values()),
+           "goal_days": sum(1 for v in per_day.values() if v >= goal)}
+    if badges:   # every answer that earns XP carries the badges it just earned
+        out["new_badges"] = check_badges(con, out)
+    return out
 
 
 def api_xp(q):
@@ -918,6 +927,102 @@ def api_xp_award(b):
         r = award(con, kind, XP_CLIENT[kind], b.get("note"))
         r["state"] = xp_state(con)
     return r
+
+
+# ---------------------------------------------------------------- badges
+#
+# Milestones worked out from what's already recorded (puzzles, games, XP, the
+# path), so nothing extra needs tracking. A badge is stored when first earned;
+# "seen" turns on once the page has announced it.
+
+BADGES = [
+    # id, group, name, what it's for, icon, measure, target
+    ("first_puzzle", "Puzzles", "First solve", "Solve a puzzle", "puzzle", "solved", 1),
+    ("puzzles_10", "Puzzles", "Sharp eye", "Solve 10 puzzles", "target", "solved", 10),
+    ("puzzles_50", "Puzzles", "Tactician", "Solve 50 puzzles", "bolt", "solved", 50),
+    ("puzzles_100", "Puzzles", "Puzzle hunter", "Solve 100 puzzles", "star", "solved", 100),
+    ("puzzles_250", "Puzzles", "Puzzle master", "Solve 250 puzzles", "crown", "solved", 250),
+    ("perfect", "Puzzles", "Flawless", "Get every puzzle right in a Daily practice", "check", "perfect", 1),
+    ("fix_1", "Puzzles", "Second chance", "Fix one of your own mistakes during a game", "repeat", "fixes", 1),
+    ("fix_25", "Puzzles", "Quick learner", "Fix 25 of your own mistakes during games", "repeat", "fixes", 25),
+    ("goal_1", "Streak", "Goal getter", "Reach your daily goal", "target", "goal_days", 1),
+    ("streak_3", "Streak", "On a roll", "Reach your goal 3 days in a row", "flame", "best_streak", 3),
+    ("streak_7", "Streak", "Week strong", "Reach your goal 7 days in a row", "flame", "best_streak", 7),
+    ("streak_30", "Streak", "Habit formed", "Reach your goal 30 days in a row", "flame", "best_streak", 30),
+    ("xp_1000", "Streak", "1,000 XP", "Earn 1,000 XP in all", "star", "xp", 1000),
+    ("first_game", "Games", "First game", "Finish a game against the coach", "pawn", "games", 1),
+    ("first_win", "Games", "First win", "Beat the coach", "trophy", "wins", 1),
+    ("wins_10", "Games", "Ten wins", "Beat the coach 10 times", "trophy", "wins", 10),
+    ("climber", "Games", "Climber", "Beat the coach at level 5 or higher", "medal", "top_win", 5),
+    ("clean", "Games", "Clean game", "Finish a game of 20+ moves with no mistakes or blunders", "shield", "clean", 1),
+    ("imported", "Games", "Bring your games", "Import your Chess.com games", "download", "imported", 1),
+    ("levelup", "Path", "Level up", "Reach level 1 on a skill path step", "coach", "levelups", 1),
+    ("mastered", "Path", "Mastered", "Reach level 5 on a skill path step", "medal", "mastered", 1),
+    ("path_done", "Path", "Whole path", "Master all 8 skill path steps", "crown", "mastered", 8),
+    ("openings_1", "Openings", "First line", "Learn an opening line (remember it after a week)", "book", "openings", 1),
+    ("openings_5", "Openings", "Repertoire", "Learn 5 opening lines", "book", "openings", 5),
+]
+
+
+def badge_measures(con, xs):
+    one = lambda sql: con.execute(sql).fetchone()[0] or 0
+    won = "((result = '1-0' and user_color = 'white') or (result = '0-1' and user_color = 'black'))"
+    clean = 0
+    for r in con.execute("select moves from games where source = 'coach' and coalesce(blunders, 0) = 0 and coalesce(mistakes, 0) = 0"):
+        try:
+            clean += len(json.loads(r["moves"] or "[]")) >= 40
+        except ValueError:
+            pass
+    return {
+        "solved": one("select count(*) from activity where kind = 'puzzle' and ok = 1"),
+        "perfect": one("select count(*) from xp where kind = 'perfect'"),
+        "fixes": one("select count(*) from xp where kind = 'fix'"),
+        "goal_days": xs["goal_days"], "best_streak": xs["best_streak"], "xp": xs["total"],
+        "games": one("select count(*) from games where source = 'coach'"),
+        "wins": one("select count(*) from games where source = 'coach' and " + won),
+        "top_win": one("select max(level) from games where source = 'coach' and " + won),
+        "clean": clean,
+        "imported": one("select count(*) from games where source = 'chesscom'"),
+        "levelups": one("select count(*) from xp where kind = 'levelup'"),
+        "mastered": one("select count(distinct note) from xp where kind = 'levelup' and note like '% level 5'"),
+        "openings": one("select count(*) from openings where box >= 3"),
+    }
+
+
+def badge_json(b, at=None, have=None):
+    bid, group, name, desc, icon, measure, target = b
+    d = {"id": bid, "group": group, "name": name, "desc": desc, "icon": icon, "target": target, "earned": at}
+    if have is not None:
+        d["have"] = min(have, target)
+    return d
+
+
+def check_badges(con, xs, silent=False):
+    """Store badges just earned; return the ones the page hasn't announced yet."""
+    earned = {r["id"] for r in con.execute("select id from badges")}
+    if len(earned) < len(BADGES):
+        m = badge_measures(con, xs)
+        now = time.time()
+        for b in BADGES:
+            if b[0] not in earned and m[b[5]] >= b[6]:
+                con.execute("insert or ignore into badges (id, at, seen) values (?, ?, ?)", (b[0], now, 1 if silent else 0))
+    unseen = {r["id"]: r["at"] for r in con.execute("select id, at from badges where seen = 0")}
+    return [badge_json(b, unseen[b[0]]) for b in BADGES if b[0] in unseen]
+
+
+def api_badges(q):
+    """Every badge: earned ones with the date, the rest with how far along you are."""
+    with db() as con:
+        xs = xp_state(con)
+        m = badge_measures(con, xs)
+        at = {r["id"]: r["at"] for r in con.execute("select id, at from badges")}
+    return {"badges": [badge_json(b, at.get(b[0]), m[b[5]]) for b in BADGES], "new_badges": xs["new_badges"]}
+
+
+def api_badges_seen(b):
+    with db() as con:
+        con.executemany("update badges set seen = 1 where id = ?", [(i,) for i in b.get("ids", [])])
+    return {"ok": True}
 
 
 def api_home(q):
@@ -973,6 +1078,8 @@ ROUTES = {
     ("GET", "/api/library/pick"): api_library_pick,
     ("GET", "/api/library/progress"): api_library_progress,
     ("POST", "/api/xp"): api_xp_award,
+    ("GET", "/api/badges"): api_badges,
+    ("POST", "/api/badges/seen"): api_badges_seen,
 }
 PATTERNS = [
     (("POST", r"/api/puzzles/(\d+)/answer"), api_puzzle_answer),
