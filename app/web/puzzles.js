@@ -398,6 +398,7 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   const id = epoch;
   tries++;
   let r;
+  try {
   if (cur.lib) {
     // Library puzzles have "only move" solutions (any mate counts), so they're checked here.
     const correct = !giveUp && (uci === cur.best_uci || !!mated);
@@ -415,6 +416,15 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
       practice: (!!practice && !practice.daily && !practice.path) || !!cur.extra, second_try: tries > 1, hinted: hintLevel > 0 });
     showXp(r);
     if (session && r.correct && tries === 1) session.xp = (session.xp || 0) + (r.xp || 0);
+  }
+  } catch (e) {
+    // The coach couldn't be reached (or said no): put the position back so you can try again.
+    tries--;
+    if (id !== epoch) return;
+    const c = new Chess(cur.fen);
+    board.set(c, { lastMove: prevMove(cur), movable: c.turn });
+    toast('Couldn’t check that move — the coach isn’t responding. Try again in a moment.');
+    return;
   }
   if (id !== epoch) return;
   if (tries === 1 && r.puzzle) cur.due = r.puzzle.due;
