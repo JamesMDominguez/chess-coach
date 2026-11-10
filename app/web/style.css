@@ -911,31 +911,61 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .sq-link:hover { color: var(--accent-text); border-bottom-style: solid; }
 .sq.peek::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 5px var(--accent); background: color-mix(in srgb, var(--accent) 25%, transparent); z-index: 3; pointer-events: none; }
 
-/* ------------------------------------------------------------------ the skill path */
-.path { position: relative; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 30px 0 30px; }
-.path::before { content: ""; position: absolute; top: 40px; bottom: 60px; left: 50%; border-left: 3px dashed var(--line); transform: translateX(-50%); }
-.path-step { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--ink); transform: translateX(var(--x)); width: 180px; }
-.path-node { position: relative; width: 86px; height: 86px; border-radius: 50%; background: var(--card); display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0,0,0,.22); transition: transform var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard); }
+/* ------------------------------------------------------------------ the skill path
+   A winding trail (an SVG behind the steps: done part solid, the rest dotted),
+   and beside it a card for the step you're on. */
+.path-layout { display: grid; grid-template-columns: minmax(400px, 1fr) minmax(300px, 380px); gap: 24px; align-items: start; }
+.path { position: relative; width: 400px; margin: 0 auto; }
+.path-trail { position: absolute; inset: 0 auto auto 0; overflow: visible; }
+.path-trail path { fill: none; stroke-linecap: round; }
+.path-trail .todo { stroke: var(--line); stroke-width: 4; stroke-dasharray: 0.1 11; }
+.path-trail .done { stroke: var(--accent); stroke-width: 5; opacity: .75; }
+.path-step { position: absolute; z-index: 1; width: 180px; margin-left: -90px; display: flex; flex-direction: column; align-items: center; gap: 5px; text-decoration: none; color: var(--ink); }
+.path-node { position: relative; width: 86px; height: 86px; border-radius: 50%; background: var(--card); display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0,0,0,.22);
+  transition: transform var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard); }
 .path-step:hover .path-node { transform: translateY(-3px); }
 .path-node > svg { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); transform: rotate(-90deg); }
 .path-node circle { fill: none; stroke-width: 2.6; }
 .path-node .track { stroke: color-mix(in srgb, var(--accent) 18%, transparent); }
 .path-node .fill { stroke: var(--accent); stroke-linecap: round; }
 .path-icon { font-size: 34px; line-height: 1; }
-.path-name { font-weight: 700; font-size: var(--md-sys-typescale-body-medium); text-align: center; }
-.path-level { color: var(--accent); letter-spacing: 2px; font-size: 13px; }
-.path-step.current .path-node { background: var(--accent-soft); animation: path-pulse 2.2s ease-in-out infinite; }
-.path-step.done .path-node { background: color-mix(in srgb, var(--accent) 30%, var(--card)); }
-.path-step.done .fill { stroke: var(--q-good); }
-.path-step.locked { opacity: .5; }
-.path-step.locked .path-node { box-shadow: none; }
+.node-badge { position: absolute; right: -6px; bottom: -4px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--card); color: var(--muted); box-shadow: 0 0 0 3px var(--sheet); }
+.node-badge svg.i { width: 15px; height: 15px; stroke-width: 2.4; }
+.path-name { font-weight: 700; font-size: var(--md-sys-typescale-body-medium); text-align: center; margin-top: 4px; }
+.path-level { color: var(--muted); font-size: var(--md-sys-typescale-label-medium); }
+.pips { display: flex; gap: 4px; }
+.pips i { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.pips i.on { background: var(--accent); }
+.pips.big i { width: 11px; height: 11px; }
+/* states */
+.path-step.current .path-node { width: 104px; height: 104px; margin-top: -9px; background: var(--accent-soft); animation: path-pulse 2.2s ease-in-out infinite; }
+.path-step.current .path-icon { font-size: 40px; }
+.path-step.current .path-name { font-size: var(--md-sys-typescale-body-large); }
+.path-step.done .path-node { background: var(--accent); color: var(--accent-ink); }
+.path-step.done .path-icon { color: var(--accent-ink); }
+.path-step.done .node-badge { background: var(--q-good); color: #fff; }
+.path-step.locked .path-node { box-shadow: none; background: color-mix(in srgb, var(--card) 70%, transparent); }
+.path-step.locked .path-icon { color: var(--muted); opacity: .55; }
+.path-step.locked .path-name { color: var(--muted); }
 .path-step.empty .path-node { opacity: .65; }
-.path-step.empty .path-level, .path-step.locked .path-level { color: var(--muted); letter-spacing: 0; font-size: var(--md-sys-typescale-label-medium); }
 .path-bubble { position: absolute; top: -44px; z-index: 2; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 12px; padding: 4px 12px; border-radius: 99px; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.2); animation: bob 1.8s ease-in-out infinite; }
+.path-step.current .path-bubble { top: -52px; }
 .path-bubble::after { content: ""; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%) rotate(45deg); width: 10px; height: 10px; background: var(--accent); }
 @keyframes path-pulse { 50% { box-shadow: 0 6px 18px rgba(0,0,0,.22), 0 0 0 12px color-mix(in srgb, var(--accent) 16%, transparent); } }
 @keyframes bob { 50% { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .path-step.current .path-node, .path-bubble { animation: none; } }
+/* the card beside it */
+.path-side { position: sticky; top: 16px; }
+.path-card h2 { margin: 0; }
+.path-card > p { margin: 12px 0; }
+.path-card-head { display: flex; align-items: center; gap: 14px; }
+.path-card-level { padding: 12px 14px; border-radius: var(--md-sys-shape-corner-large); background: var(--sheet); margin-bottom: 12px; }
+.path-card-level .bar { margin: 10px 0 8px; }
+.path-card-level p { margin: 0; }
+.path-card .up { color: var(--q-good); font-weight: 600; }
+.path-card .down { color: var(--q-blunder); font-weight: 600; }
+@media (max-width: 900px) { .path-layout { grid-template-columns: 1fr; } .path-side { position: static; order: -1; } }
 
 /* A step's page */
 .step-page { display: flex; flex-direction: column; gap: 16px; max-width: 980px; margin: 0 auto; }
@@ -947,8 +977,6 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .step-stars span.pop { animation: star-pop 700ms var(--md-sys-motion-spring-fast-spatial); display: inline-block; }
 @keyframes star-pop { 0% { transform: scale(.2) rotate(-40deg); } 60% { transform: scale(1.35) rotate(8deg); } 100% { transform: scale(1); } }
 .step-progress p { margin: 10px 0; }
-.path::before { display: none; }   /* the steps zig-zag; a straight line didn't join them */
-.path { gap: 26px; }
 
 /* ------------------------------------------------------------------ badges */
 .badges-row { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: start; }
@@ -992,7 +1020,6 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 :is(.path-icon, .lesson-icon, .concept-chip, button.chip) svg.i { width: 1.1em; height: 1.1em; flex: none; }
 .path-icon svg.i, .lesson-icon svg.i { width: 1em; height: 1em; }
 .path-icon { display: grid; place-items: center; color: var(--accent-text); }
-.path-step.locked .path-icon { color: var(--muted); }
 
 /* ------------------------------------------------------------------ puzzle difficulty and step ratings */
 .diff-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--md-sys-shape-corner-full);
@@ -1012,3 +1039,7 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .path-rating { font: 600 var(--md-sys-typescale-label-small)/1 var(--sans); color: var(--muted); background: var(--sheet); padding: 3px 8px; border-radius: var(--md-sys-shape-corner-full); }
 .coachcard .title:has(.diff-chip) { flex-wrap: wrap; row-gap: 6px; }
 .diff-chip, .concept-chip { white-space: nowrap; }
+/* The trail passes behind a step's name and level dots. */
+.path-name, .path-step .pips, .path-level { background: var(--sheet); border-radius: var(--md-sys-shape-corner-full); padding: 2px 8px; }
+.path-step .pips { padding: 4px 8px; }
+.path-name { margin-top: 2px; }

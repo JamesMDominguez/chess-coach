@@ -5,7 +5,7 @@ import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, top
 import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
 import { ic } from './icons.js';
 import * as catalog from './catalog.js';
-import { lessonCards, pathHTML, pathState, stepHTML, PATH, LEVELS } from './lessons.js';
+import { lessonCards, pathHTML, pathCardHTML, pathState, stepHTML, PATH, LEVELS } from './lessons.js';
 import { ALL_LINES } from './openings-data.js';
 
 let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
@@ -711,7 +711,7 @@ async function hub() {
     </div>
     <h2 class="hub-h">Your path</h2>
     <p class="muted" style="margin:-4px 0 14px">Learn one idea at a time. Each step has 5 levels — earn them by solving its puzzles right first time. The next step opens at level 1.</p>
-    ${pathHTML(mk.mistakes, lib)}
+    <div class="path-layout">${pathHTML(mk.mistakes, lib)}<div class="path-side">${pathCardHTML(mk.mistakes, lib)}</div></div>
   </div>`;
   renderImport();
 }
