@@ -479,7 +479,18 @@ label.field .muted { font-weight: 400; }
 .promo button { flex: 1; border: 0; border-radius: 0; padding: 0; background: transparent; display: grid; place-items: center; }
 
 /* ------------------------------------------------------------------ board pages */
-.arena { display: grid; grid-template-columns: minmax(320px, min(calc(100vh - 230px), 660px)) minmax(300px, 1fr); gap: 24px; align-items: start; }
+/* Board pages: the board takes all the height there is (less the top bar, the
+   sheet's padding and the name rows above and below it, --room), and all the
+   width the side panel doesn't need (--side). */
+.arena {
+  --room: 232px; --side: 380px;
+  display: grid; gap: 24px; align-items: start;
+  grid-template-columns: minmax(320px, min(calc(100vh - var(--room)), calc(100vw - 104px - 90px - 24px - var(--side)))) minmax(var(--side), 1fr);
+}
+.arena > .panel { max-width: 560px; }
+.page:has(.arena) { max-width: none; }
+/* Pages with a big heading above the board (Puzzles, Openings) have less height. */
+.page:has(> .head) .arena { --room: 290px; }
 .panel { display: flex; flex-direction: column; gap: 12px; }
 .who { display: flex; align-items: center; gap: 10px; font-weight: 600; min-height: 28px; }
 .who .muted { font-weight: 400; }
