@@ -555,9 +555,10 @@ function showJudgment(ply, c = el.querySelector('#coach'), deciding = false) {
   c.innerHTML = `<div class="title"><span class="tag ${j.kind}">${esc(ex.title)}</span> ${esc(ex.played)}</div>
     ${bad ? `<p class="headline">${esc(ex.headline)}</p>
       ${reasonsHTML(ex.reasons)}
-      <p class="better"><span class="tag best">Better</span> <b>${esc(ex.best)}</b>${ex.bestWhy ? ' — ' + esc(ex.bestWhy) : ''}</p>`
+      <p class="better"><span class="tag best">Instead</span> <b>${esc(ex.best)}</b>${ex.bestWhy ? ': ' + esc(ex.bestWhy) : ''}</p>
+      ${ex.rule ? `<p class="rule">${ic('hint')}<span><b>Remember:</b> ${esc(ex.rule)}</span></p>` : ''}`
     : `<p>${esc(ex.text)}</p>`}
-    ${j.saved ? '<p class="muted small">Saved to your puzzles, so you can practise it later.</p>' : ''}
+    ${j.saved ? '<p class="muted small no-say">Saved to your puzzles, so you can practise it later.</p>' : ''}
     <div class="row" style="margin-top:12px">
       ${bad ? '<button class="tonal" id="walk">' + ic('play') + 'Walk me through it</button>' : ''}
       ${deciding ? `<button class="primary" id="retry">${ic('undo')}Take back and try again</button>

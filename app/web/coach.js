@@ -15,6 +15,13 @@ const fileOf = s => s % 8, rankOf = s => 7 - Math.floor(s / 8);
 const HOME_MINORS = { w: { 57: 'n', 62: 'n', 58: 'b', 61: 'b' }, b: { 1: 'n', 6: 'n', 2: 'b', 5: 'b' } };
 
 /** "+1.4", "−0.3", "Mate in 3" from the mover's point of view. */
+/** One of several phrasings, chosen by `seed` (a FEN, a move) so the same position always reads the same. */
+export function pick(options, seed = '') {
+  let h = 0;
+  for (const ch of String(seed)) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return options[Math.abs(h) % options.length];
+}
+
 export function fmtScore(score) {
   if (!score) return '—';
   if ('mate' in score) return score.mate > 0 ? `Mate in ${score.mate}` : score.mate < 0 ? `Mated in ${-score.mate}` : 'Mate';
@@ -50,10 +57,10 @@ export function standing(score) {
 
 function headline(before, after) {
   const b = standing(before), a = standing(after);
-  const was = b === 'equal' ? 'The game was about equal' : `You ${b.replace(/^are/, 'were').replace(/^can/, 'could')}`;
-  const now = a === 'equal' ? 'now it’s about equal' : `now ${a.startsWith('are') ? 'you’re' + a.slice(3) : 'you ' + a}`;
-  if (a === b) return `${was}, and still ${a === 'equal' ? 'is' : 'are'} — but you’ve given something away.`;
-  return `${was}; ${now}.`;
+  const was = b === 'equal' ? 'It was about equal' : `You ${b.replace(/^are/, 'were').replace(/^can/, 'could')}`;
+  const now = a === 'equal' ? 'now it’s level' : `now ${a.startsWith('are') ? 'you’re' + a.slice(3) : 'you ' + a}`;
+  if (a === b) return a === 'equal' ? 'Still about equal, but that gave something away.' : `You’re still ${a.replace(/^are /, '')}, but that let some of it slip.`;
+  return `${was}, and ${now}.`;
 }
 
 /** Play UCI moves from a FEN; returns {sans, chess, moves}. Stops at an illegal move. */
@@ -277,7 +284,7 @@ export function explain(fen, playedUci, j) {
   const flags = {};
 
   if (j.kind === 'best') { out.text = praise(fen, playedUci); return out; }
-  if (j.kind === 'good') { out.text = `Solid. ${bestSan} was a touch more precise.`; return out; }
+  if (j.kind === 'good') { out.text = pick([`Good move. ${bestSan} was a touch sharper, but this works.`, `Solid. ${bestSan} was slightly more precise.`, `That’s fine. The engine liked ${bestSan} a little more.`], fen + playedUci); return out; }
 
   out.headline = headline(j.before, j.after);
   const R = out.reasons;
@@ -287,11 +294,11 @@ export function explain(fen, playedUci, j) {
   // 1. Walking into mate, or missing one.
   if (j.after && j.after.mate < 0) {
     flags.mate = true;
-    R.push(-j.after.mate === 1 ? `It allows checkmate: ${replySan}.` : `It lets ${SIDE[them]} force checkmate in ${-j.after.mate}, starting with ${replySan}.`);
+    R.push(-j.after.mate === 1 ? `Careful: this walks into checkmate. ${SIDE[them]} plays ${replySan} and it’s over.` : `This lets ${SIDE[them]} force checkmate in ${-j.after.mate} moves, starting with ${replySan}.`);
   }
   if (j.before && j.before.mate > 0 && !(j.after && j.after.mate > 0)) {
     flags.mate = true;
-    R.push(j.before.mate === 1 ? `You had checkmate in one: ${bestSan}!` : `You had a forced checkmate in ${j.before.mate}, starting with ${bestSan}.`);
+    R.push(j.before.mate === 1 ? `You had checkmate in one! ${bestSan} ends the game.` : `You had a forced checkmate in ${j.before.mate}, starting with ${bestSan}. Always check every check.`);
   }
 
   // 2. Material: what the answer wins, and why that square was weak.
@@ -304,18 +311,18 @@ export function explain(fen, playedUci, j) {
       const what = `your ${NAME[lost.type]} on ${sqName(lost.square)}`;
       const lead = lost.index ? ` after ${reply.sans.slice(0, lost.index).join(' ')}` : '';
       R.push(sqName(played.to) === sqName(lost.square)
-        ? `${playedSan} puts your ${NAME[lost.type]} where it can be taken: ${lost.by}${lead}.`
-        : `After ${playedSan}, ${SIDE[them]} wins ${what} with ${lost.by}${lead}.`);
+        ? pick([`Your ${NAME[lost.type]} can just be taken: ${SIDE[them]} takes it with ${lost.by}${lead}.`, `That leaves your ${NAME[lost.type]} where ${SIDE[them]} can take it, with ${lost.by}${lead}.`], fen)
+        : pick([`After this, ${SIDE[them]} wins ${what} with ${lost.by}${lead}.`, `This lets ${SIDE[them]} grab ${what}: ${lost.by}${lead}.`], fen));
       // Count attackers and defenders of that square right after your move.
       const hereNow = afterC.board[lost.square];
       if (hereNow && colorOfPiece(hereNow) === me && lost.index === 0) {
         const att = afterC.attackers(lost.square, them), def = defenders(afterC, lost.square, me);
         if (att.length > def.length) {
-          R.push(`${sqName(lost.square)} is attacked ${times(att.length)} (by ${list(att.map(s => `the ${NAME[typeOf(afterC.board[s])]} on ${sqName(s)}`))}) `
-            + `but defended ${def.length ? `only ${times(def.length)} (by ${list(def.map(s => `your ${NAME[typeOf(afterC.board[s])]} on ${sqName(s)}`))})` : 'by nothing'}`
-            + `${played.to !== lost.square ? `, and ${playedSan} doesn’t help` : ''}.`);
+          R.push(`Count them: ${sqName(lost.square)} is attacked ${times(att.length)} but defended ${def.length ? `only ${times(def.length)}` : 'by nothing'}`
+            + ` (attackers: ${list(att.map(s => `the ${NAME[typeOf(afterC.board[s])]} on ${sqName(s)}`))})`
+            + `${played.to !== lost.square ? `, and your move didn’t help` : ''}.`);
         } else if (att.length && VALUE[typeOf(afterC.board[att[0]])] < VALUE[lost.type]) {
-          R.push(`It’s attacked by a cheaper piece, so defending it isn’t enough.`);
+          R.push(`It’s attacked by a cheaper piece, so guarding it isn’t enough: it needed to move.`);
         }
       }
       // What else the capture does (e.g. dxe4 also hits your bishop).
@@ -328,14 +335,14 @@ export function explain(fen, playedUci, j) {
   // 3. A tactic in the answer even when the material comes later: fork, pin, check.
   if (!R.length && reply.moves[0] && /fork|pinning|attacking|check/.test(replyNote)) {
     flags.tactic = true;
-    R.push(`${SIDE[them]}’s best answer is ${replySan}. ${replyNote}`);
+    R.push(`See the problem? ${replyNote}`);
   }
 
   // 4. Leaving the moved piece hanging, even if the engine prefers another reply.
   if (!R.length && played) {
     const to = played.to, att = afterC.attackers(to, them), def = defenders(afterC, to, me);
     if (att.length && !def.length && VALUE[typeOf(played.piece)] >= 1 && typeOf(played.piece) !== 'k') {
-      R.push(`Your ${NAME[typeOf(played.piece)]} on ${sqName(to)} is attacked and nothing defends it.`);
+      R.push(`Your ${NAME[typeOf(played.piece)]} on ${sqName(to)} is attacked, and nothing guards it.`);
       out.target = to;
       flags.lost = true;
     }
@@ -348,26 +355,38 @@ export function explain(fen, playedUci, j) {
   // 6. Nothing concrete: say what the answer does.
   if (!R.length) {
     R.push(reply.moves[0]
-      ? `It gives ${SIDE[them]} a strong answer: ${replyNote.replace(/\.$/, '')}. The real damage comes a few moves later — step through it to see.`
+      ? `That gives ${SIDE[them]} a good answer. ${replyNote} The real damage shows a few moves later, so step through it to see.`
       : `It weakens your position.`);
   }
 
   out.bestWhy = whyBest(fen, best, out.target, me);
   out.theme = flags.mate ? 'mate' : flags.lost ? 'hanging' : flags.tactic ? 'tactic'
     : /^it wins/.test(out.bestWhy) ? 'missed' : habits.kind || 'position';
-  out.text = `${out.headline} ${R.join(' ')} Better was ${bestSan}${out.bestWhy ? ' — ' + out.bestWhy : ''}.`;
+  out.rule = RULES[out.theme] || '';
+  out.text = `${out.headline} ${R.join(' ')} Instead, ${bestSan}${out.bestWhy ? ': ' + out.bestWhy : ''}.`;
   return out;
 }
 
 function praise(fen, uci) {
   const c = new Chess(fen), m = c.move(uci);
   if (!m) return 'The engine agrees.';
-  if (c.isCheckmate()) return 'Checkmate!';
-  if (m.san.includes('+')) return 'Strong check — the engine’s top choice.';
-  if (m.captured) return 'Good capture — the engine’s top choice.';
-  if (m.castle) return 'Castling to safety — exactly right.';
-  return ['The engine’s top choice.', 'Exactly what the engine would play.', 'Spot on.'][Math.floor(Math.random() * 3)];
+  if (c.isCheckmate()) return 'Checkmate! Beautiful.';
+  if (m.san.includes('+')) return pick(['Strong check, and exactly what the engine wanted.', 'Great check. Top move.'], fen);
+  if (m.captured) return pick(['Good capture: the best move here.', 'Nice, you took the right thing.'], fen);
+  if (m.castle) return pick(['Castling to safety. Exactly right.', 'King tucked away. Perfect timing.'], fen);
+  return pick(['That’s the best move. Nice.', 'Spot on: the engine’s top choice.', 'Exactly right.', 'Great move. That’s what a strong player plays.'], fen);
 }
+
+/** One rule to remember for each kind of mistake (the coach ends on it). */
+const RULES = {
+  hanging: 'Before every move, ask: is the piece I’m moving safe where it lands, and did I leave anything unguarded?',
+  tactic: 'Before you move, ask what your opponent wants: their checks, captures and attacks.',
+  missed: 'On your turn, look for your own checks, captures and attacks first.',
+  mate: 'Watch your king’s escape squares, and look at every check, for both sides.',
+  opening: 'In the opening: bring out a new piece, fight for the centre, and castle.',
+  king: 'Keep your king safe: castle early and don’t walk it into the middle.',
+  position: 'No tactic? Improve your worst piece, or stop your opponent’s plan.',
+};
 
 /** A first hint: which piece to look at. */
 export function hintText(fen, uci) {
@@ -375,10 +394,10 @@ export function hintText(fen, uci) {
   if (!m) return '';
   const t = NAME[typeOf(m.piece)];
   const s = c.san(m);
-  if (s.includes('#')) return `There’s a checkmate. Look at your ${t}.`;
-  if (m.captured) return `Look for a capture with your ${t}.`;
-  if (s.includes('+')) return `A check with your ${t} is strong here.`;
-  return `Look at your ${t} on ${sqName(m.from)}.`;
+  if (s.includes('#')) return `There’s a checkmate, and your ${t} delivers it.`;
+  if (m.captured) return `Your ${t} has a capture. What can it take?`;
+  if (s.includes('+')) return `Try a check with your ${t}.`;
+  return `Your ${t} on ${sqName(m.from)} is the piece to move.`;
 }
 
 /** The kinds of mistake the coach keeps count of, with a tip for each. */
@@ -492,9 +511,9 @@ export function puzzleConcept(fen, playedUci, j) {
   if (j.before && j.before.mate > 0) {
     const n = j.before.mate;
     Object.assign(out, { key: 'mate', steps: Math.min(n, 3),
-      prompt: n === 1 ? 'There’s a checkmate in one move. Find it.' : `There’s a forced checkmate in ${n}. Find the first move.`,
-      hint: 'Look at every check you have — even the surprising ones.',
-      idea: 'Checkmate: the king is in check and has no safe square left. When you’re attacking, always check every check.' });
+      prompt: n === 1 ? 'There’s checkmate in one here. Can you see it?' : `You can force checkmate in ${n}. What’s the first move?`,
+      hint: 'Look at every check you have, even the surprising ones.',
+      idea: 'That’s checkmate: the king is in check with nowhere to go. When you’re attacking, check every check.' });
   } else if (m0 && (gain >= 2 || (gain >= 1 && isForcing(start, m0)))) {
     const pinRaw = pinFrom(after0, m0.to);
     const pin = pinRaw && typeOf(after0.board[pinRaw.pinned]) !== 'p' ? pinRaw : null;
@@ -505,44 +524,44 @@ export function puzzleConcept(fen, playedUci, j) {
     if (forkTargets.length >= 2 || (after0.inCheck() && forkTargets.length >= 1 && threatsFrom(after0, m0.to).length >= 2)) {
       const names = threatsFrom(after0, m0.to).filter(s => typeOf(after0.board[s]) !== 'p').map(s => NAME[typeOf(after0.board[s])]);
       Object.assign(out, { key: 'fork', steps,
-        prompt: `You can win ${what}. Look for one move that attacks two things at once.`,
-        hint: 'Knights and queens are the best forkers. Which square hits two targets?',
-        idea: `${bestSan} attacks the ${list([...new Set(names)])} at the same time — a fork. Your opponent can only save one.` });
+        prompt: `You can win ${what}. Can one of your pieces attack two things at once?`,
+        hint: 'Knights and queens make the best forks. Which square hits two targets?',
+        idea: `That’s a fork: ${bestSan} hits the ${list([...new Set(names)])} at the same time, and they can only save one.` });
     } else if (pin) {
       Object.assign(out, { key: 'pin', steps,
-        prompt: `You can win ${what}. One of their pieces is stuck in front of a more valuable one.`,
+        prompt: `You can win ${what}. One of their pieces is stuck in front of something bigger. Which one?`,
         hint: 'Find a piece that can’t move without exposing its king or queen.',
-        idea: `${bestSan} pins the ${NAME[typeOf(after0.board[pin.pinned])]} to the ${NAME[typeOf(after0.board[pin.behind])]}: it can’t move without losing something bigger.` });
+        idea: `That’s a pin: ${bestSan} pins the ${NAME[typeOf(after0.board[pin.pinned])]} to the ${NAME[typeOf(after0.board[pin.behind])]}. It can’t move without losing something bigger.` });
     } else if (undefended) {
       Object.assign(out, { key: 'hanging', steps: 1,
-        prompt: 'Something of theirs has no defender. Find it and take it.',
+        prompt: 'Is anything of theirs left unguarded? Find it and grab it.',
         hint: 'Go through their pieces one by one: is each one defended?',
-        idea: `The ${NAME[capt]} on ${sqName(m0.to)} had no defenders, so ${bestSan} simply wins it. Before every move, ask: what’s undefended — theirs and mine?` });
+        idea: `Free piece! The ${NAME[capt]} on ${sqName(m0.to)} had no defenders, so ${bestSan} just wins it. Make it a habit: before every move, ask what’s unguarded, theirs and yours.` });
     } else {
       Object.assign(out, { key: 'win', steps,
-        prompt: `There’s a way to win ${what}. Look at checks, captures and attacks.`,
+        prompt: `There’s ${what} to win here. What are your checks, captures and attacks?`,
         hint: 'Start with forcing moves: checks first, then captures, then attacks.',
-        idea: `${bestSan} starts it — ${materialStory(best.moves.slice(0, 6), me) || 'you win ' + what}. Forcing moves — checks, captures, attacks — are where tactics hide.` });
+        idea: `${bestSan} starts it, and ${materialStory(best.moves.slice(0, 6), me) || 'you win ' + what}. Tactics hide in forcing moves: checks, captures and attacks.` });
     }
   } else if (ex.target !== null && start.board[ex.target] && colorOfPiece(start.board[ex.target]) === me) {
     const sq = ex.target, t = typeOf(start.board[sq]);
     const att = start.attackers(sq, them).length, def = defenders(start, sq, me).length;
     Object.assign(out, { key: 'save', steps: 1, target: sq,
-      prompt: att > def ? `Your ${NAME[t]} on ${sqName(sq)} is attacked ${times(att)} and defended ${def ? times(def) : 'by nothing'}. Deal with it.`
-        : `Your ${NAME[t]} on ${sqName(sq)} is in danger. Keep it safe.`,
-      hint: 'You can move it, defend it, or trade it off — or block the attack.',
-      idea: `Your ${NAME[t]} was attacked more times than it was defended. ${bestSan}${ex.bestWhy ? ' — ' + ex.bestWhy : ''}. Count attackers and defenders before every move.` });
+      prompt: att > def ? `Your ${NAME[t]} on ${sqName(sq)} is in trouble: attacked ${times(att)}, defended ${def ? times(def) : 'by nothing'}. How do you save it?`
+        : `Your ${NAME[t]} on ${sqName(sq)} is in danger. How do you keep it safe?`,
+      hint: 'You can move it, defend it, block the attack, or trade it off.',
+      idea: `Your ${NAME[t]} was attacked more times than it was defended. ${bestSan}${ex.bestWhy ? ' saves it: ' + ex.bestWhy : ' keeps it safe'}. Count attackers and defenders before every move.` });
   } else if ((j.after && j.after.mate < 0) || ex.theme === 'tactic' || ex.theme === 'mate') {
     const reply = ex.threat ? playLine(new Chess(fen).fen(), [playedUci, ...(j.reply_pv || []).slice(0, 1)]).sans[1] : '';
     Object.assign(out, { key: 'threat', steps: 1,
-      prompt: j.after && j.after.mate < 0 ? 'Your opponent is threatening checkmate. Stop it.' : 'Your opponent has a strong threat. What do they want to do? Stop it.',
+      prompt: j.after && j.after.mate < 0 ? 'Your opponent is threatening checkmate! What’s the threat, and how do you stop it?' : 'Your opponent has something nasty planned. What do they want? Stop it.',
       hint: 'Imagine it’s their move: what checks, captures and attacks would they have?',
-      idea: `In the game you allowed ${reply || 'a strong reply'}. ${bestSan} stops it${ex.bestWhy ? ' — ' + ex.bestWhy : ''}. Before you move, always ask what your opponent wants.` });
+      idea: `In the game you allowed ${reply || 'a strong reply'}. ${bestSan} stops it${ex.bestWhy ? ': ' + ex.bestWhy : ''}. Before you move, always ask what your opponent wants.` });
   } else {
     Object.assign(out, { key: 'plan', steps: 1,
-      prompt: 'No tactic here — find a move that improves your position. Several good moves count.',
+      prompt: 'No tactic this time. Find a move that makes your position better; more than one move counts.',
       hint: ex.theme === 'opening' || ex.theme === 'king' ? 'Develop a piece, take the centre, or get your king safe.' : 'Improve your worst piece, or stop what your opponent wants to do.',
-      idea: `${bestSan}${ex.bestWhy ? ' — ' + ex.bestWhy : ' was the strongest plan'}. When there’s no tactic, make every move do something useful.` });
+      idea: `${bestSan}${ex.bestWhy ? ': ' + ex.bestWhy : ' was the strongest plan'}. When there’s no tactic, make every move do something useful.` });
   }
   return Object.assign(out, CONCEPTS[out.key]);
 }
@@ -616,14 +635,14 @@ export function warmLabels(puzzles) {
 // mistakes, plus, when nothing is lost, how it misses the puzzle's idea.
 
 const MISSES = {
-  mate: 'It isn’t checkmate — and after it the mating chance may be gone.',
-  fork: 'It doesn’t attack two things at once, so nothing is won.',
-  pin: 'It doesn’t use the pinned piece, so nothing is won.',
-  hanging: 'It doesn’t take the undefended piece — it’s still there for the taking.',
-  win: 'It doesn’t win anything. Look again at checks, captures and attacks.',
-  save: 'Your piece is still in trouble after it.',
-  threat: 'It doesn’t stop what your opponent wants to do.',
-  plan: 'It’s playable, but it doesn’t improve your position much.',
+  mate: 'That isn’t checkmate, and the chance might slip away. Try every check.',
+  fork: 'That doesn’t attack two things at once, so nothing’s won.',
+  pin: 'That doesn’t use the pinned piece, so nothing’s won.',
+  hanging: 'The unguarded piece is still sitting there. Look again.',
+  win: 'That doesn’t win anything. Go back to checks, captures and attacks.',
+  save: 'Your piece is still in trouble after that.',
+  threat: 'That doesn’t stop what your opponent wants to do.',
+  plan: 'It’s playable, but it doesn’t do much for your position.',
 };
 
 /**
@@ -640,15 +659,15 @@ export function whyNot({ fen, uci, best, bestPv, after, replyPv, concept = null 
   const st = standing(after);
   const losesMaterial = ex.target !== null;
   const losing = wa < 35 || (after && after.mate < 0) || losesMaterial;
-  const generic = r => /^It gives (White|Black) a strong answer|^This gives away|^It weakens/.test(r);
+  const generic = r => /^That gives (White|Black) a good answer|^This gives away|^It weakens/.test(r);
   let reasons = ex.reasons.filter(r => !generic(r) && !/^Moving your king gives up castling|^You moved your|^Bringing the queen|^Pawn moves on the edge/.test(r));
   if (!reasons.length && concept && MISSES[concept]) reasons = [MISSES[concept]];
   if (!reasons.length) reasons = ex.reasons.slice(0, 1);
   if (concept && MISSES[concept] && !reasons.includes(MISSES[concept]) && !losing) reasons.push(MISSES[concept]);
-  const headline = after && after.mate < 0 ? `${san} doesn’t work — it lets your opponent checkmate you.`
-    : losing && wa < 35 ? `${san} doesn’t work — after it you’d ${st === 'equal' ? 'only be equal' : st.replace(/^are /, 'be ')}.`
-    : losing ? `${san} doesn’t work — it loses material.`
-    : `${san} is playable, but there’s something much stronger.`;
+  const headline = after && after.mate < 0 ? `Careful! ${san} lets your opponent checkmate you.`
+    : losing && wa < 35 ? `Not quite. After ${san} you’d ${st === 'equal' ? 'only be equal' : st.replace(/^are /, 'be ')}.`
+    : losing ? `Not quite. ${san} loses material.`
+    : `${san} is playable, but there’s something much stronger. Have another look.`;
   return { san, verdict: losing ? 'loses' : 'weaker', headline, reasons: reasons.slice(0, 3), threat: ex.threat, target: ex.target, replyLine: ex.replyLine };
 }
 
@@ -723,37 +742,37 @@ export function libraryConcept(fen, solution, key) {
   const out = { key, steps, bestSan: san, prompt: '', hint: '', idea: '' };
   if (key === 'mate') {
     const n = steps;
-    Object.assign(out, { prompt: n === 1 ? 'There’s a checkmate in one move. Find it.' : `There’s a forced checkmate in ${n}. Find the first move.`,
-      hint: 'Look at every check you have — even the surprising ones.',
-      idea: `${san}${n > 1 ? ' starts it' : ''} — checkmate: the king is in check and has nowhere to go. When attacking, check every check.` });
+    Object.assign(out, { prompt: n === 1 ? 'There’s checkmate in one here. Can you see it?' : `You can force checkmate in ${n}. What’s the first move?`,
+      hint: 'Look at every check you have, even the surprising ones.',
+      idea: `That’s checkmate${n > 1 ? `, and ${san} starts it` : ''}: the king is in check with nowhere to go. When you’re attacking, check every check.` });
   } else if (key === 'fork') {
     const hits = m0 ? threatsFrom(after0, m0.to).map(s => NAME[typeOf(after0.board[s])]) : [];
-    Object.assign(out, { prompt: 'Find one move that attacks two things at once.',
-      hint: 'Knights and queens are the best forkers. Which square hits two targets?',
-      idea: `${san} attacks the ${list([...new Set(hits)]) || 'two pieces'} at the same time — a fork${story ? `; ${story}` : ''}.` });
+    Object.assign(out, { prompt: 'Can one of your pieces attack two things at once?',
+      hint: 'Knights and queens make the best forks. Which square hits two targets?',
+      idea: `That’s a fork: ${san} hits the ${list([...new Set(hits)]) || 'two pieces'} at the same time${story ? `, and ${story}` : ', and they can only save one'}.` });
   } else if (key === 'pin') {
-    Object.assign(out, { prompt: 'One of their pieces is stuck in front of a more valuable one — use it.',
+    Object.assign(out, { prompt: 'One of their pieces is stuck in front of something bigger. How do you use it?',
       hint: 'Find a piece that can’t move without exposing its king or queen, then attack it.',
-      idea: `${san} uses the pin${story ? ` — ${story}` : ''}. A pinned piece can’t run, so attack it again.` });
+      idea: `That’s a pin, and ${san} makes it count${story ? `: ${story}` : ''}. A pinned piece can’t run away, so attack it again.` });
   } else if (key === 'hanging') {
     const t = m0 && m0.captured ? NAME[typeOf(m0.captured)] : 'piece';
-    Object.assign(out, { steps: Math.min(steps, 2), prompt: 'Something of theirs has no defender. Find it and take it.',
+    Object.assign(out, { steps: Math.min(steps, 2), prompt: 'Is anything of theirs left unguarded? Find it and grab it.',
       hint: 'Go through their pieces one by one: is each one defended?',
-      idea: `The ${t}${m0 ? ' on ' + sqName(m0.to) : ''} had no proper defence, so ${san} wins it. Before every move, ask: what’s undefended?` });
+      idea: `Free piece! The ${t}${m0 ? ' on ' + sqName(m0.to) : ''} had no proper defence, so ${san} wins it. Make it a habit: before every move, ask what’s unguarded.` });
   } else if (key === 'save' || key === 'threat') {
     const d = defendKind(fen, solution[0]);
     const p = d.target !== null ? NAME[typeOf(start.board[d.target])] : '';
     Object.assign(out, key === 'save'
-      ? { target: d.target, prompt: `Your ${p} on ${sqName(d.target)} is in danger. Keep it safe — but watch for tricks.`,
-          hint: 'Move it, defend it, block the attack — and check the move doesn’t lose something else.',
+      ? { target: d.target, prompt: `Your ${p} on ${sqName(d.target)} is in danger. How do you keep it safe? Watch for tricks.`,
+          hint: 'Move it, defend it, or block the attack, and make sure the move doesn’t lose something else.',
           idea: `${san} keeps your ${p} safe. Count attackers and defenders before every move.` }
-      : { prompt: 'Your opponent has a strong threat. Find the one move that stops it.',
+      : { prompt: 'Your opponent has something nasty planned. What is it, and what’s the one move that stops it?',
           hint: 'Imagine it’s their move: what checks, captures and attacks would they have?',
           idea: `${san} is the only move that holds. Before every move, ask what your opponent wants.` });
   } else {
-    Object.assign(out, { prompt: 'There’s a way to win material. Look at checks, captures and attacks.',
+    Object.assign(out, { prompt: 'There’s material to win here. What are your checks, captures and attacks?',
       hint: 'Start with forcing moves: checks first, then captures, then attacks.',
-      idea: `${san} starts it${story ? ` — ${story}` : ''}. Forcing moves are where tactics hide.` });
+      idea: `${san} starts it${story ? `, and ${story}` : ''}. Tactics hide in forcing moves: checks, captures and attacks.` });
   }
   return Object.assign(out, CONCEPTS[key]);
 }

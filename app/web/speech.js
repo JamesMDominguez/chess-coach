@@ -28,15 +28,19 @@ export function speakable(text) {
       (m, p, from, x, to, promo, chk) => `${PIECE[p]} ${x ? 'takes' : 'to'} ${to}${chk === '#' ? ', checkmate' : chk ? ', check' : ''}`)
     .replace(/\b([a-h])x([a-h][1-8])(=[QRBN])?([+#]?)/g, (m, f, to, promo, chk) => `pawn takes ${to}${chk ? ', check' : ''}`)
     .replace(/\b([a-h][18])=([QRBN])([+#]?)/g, (m, to, p, chk) => `pawn to ${to}, becomes a ${PIECE[p]}${chk === '#' ? ', checkmate' : chk ? ', check' : ''}`)
+    .replace(/\bwith (pawn|knight|bishop|rook|queen|king) (takes|to) [a-h][1-8]/g, 'with the $1')   // "takes it with exd4"
     .replace(/→|↳/g, '').replace(/\s*·\s*/g, ', ').replace(/\s+([,.])/g, '$1').trim();
 }
 
 /** The words of a card, without its buttons and key hints. */
 export function textOf(el) {
   const c = el.cloneNode(true);
-  c.querySelectorAll('button, kbd, .say-btn, .no-say, .learn-key, svg').forEach(x => x.remove());
+  c.querySelectorAll('button, kbd, .say-btn, .no-say, .learn-key, svg, .reasons:not(.open) > .extra, .origin, .rating-change').forEach(x => x.remove());
+  // An answer card's idea already names the pattern, and its heading is just a label.
+  if (c.querySelector('.idea')) c.querySelectorAll('.title .concept-chip, .title .diff-chip, .idea-h').forEach(x => x.remove());
   // Labels and headings get a pause after them, so they don't run into the next words.
   c.querySelectorAll('.concept-chip, .diff-chip, .tag, .learn-move, .title > span').forEach(x => x.append('. '));
+  c.querySelectorAll('.title').forEach(t => t.childNodes.forEach(n => { if (n.nodeType === 3 && n.textContent.trim()) n.textContent = n.textContent.trim() + '. '; }));
   return c.innerText || c.textContent || '';
 }
 

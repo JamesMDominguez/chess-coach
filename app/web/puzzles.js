@@ -2,7 +2,7 @@
 import { Chess, parsePGN, sqIndex } from './chess.js';
 import { Board } from './board.js';
 import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, topbar, titlePill, showXp, learnSwitch } from './app.js';
-import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
+import { pick, explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
 import { ic } from './icons.js';
 import * as catalog from './catalog.js';
 import { autoSay } from './speech.js';
@@ -306,12 +306,12 @@ function renderSide(result) {
     body = `<div class="card coachcard concept">
         <div class="title">${chip}${diff}<span class="muted small" style="font-style:normal;font-family:var(--sans)">${side} to move</span></div>
         ${phase === 'line'
-          ? `<p class="prompt"><b>${result === 'lineWrong' ? 'Not that one.' : 'Good! Keep going.'}</b> ${togo} more move${togo > 1 ? 's' : ''} to finish the idea.</p>`
+          ? `<p class="prompt"><b>${result === 'lineWrong' ? 'Not that one.' : pick(['Good! Keep going.', 'Yes! Keep it up.', 'That’s it, keep going.'], cur.id + ':' + line.done)}</b> ${togo} more move${togo > 1 ? 's' : ''} to finish the idea.</p>`
           : `<p class="prompt">${sqText(concept.prompt)}</p>
              ${last ? `<p class="lastmove">↳ ${sqText(last)}</p>` : ''}
              ${cur.visuals && cur.visuals.legend ? `<p class="legend"><i class="lg-red"></i>${esc(cur.visuals.legend)}</p>` : ''}
              ${concept.steps > 1 ? `<p class="small muted">This one takes ${concept.steps} moves — play them all.</p>` : ''}
-             ${result === 'wrong' && !wrong ? `<p style="color:var(--q-blunder)"><b>Not quite.</b> Try again${tries > 1 ? ' — or take a hint' : ''}.</p>` : ''}`}
+             ${result === 'wrong' && !wrong ? `<p class="miss" style="color:var(--q-blunder)"><b>Not quite.</b> Have another look${tries > 1 ? ', or take a hint' : ''}.</p>` : ''}`}
         ${wrong ? `<div class="why-not">
             <p class="why-head">${ic('flag')}${esc(wrong.why.headline)}</p>
             <ul class="reasons open">${wrong.why.reasons.map(r => `<li>${sqText(r)}</li>`).join('')}</ul>
@@ -326,20 +326,24 @@ function renderSide(result) {
     const ex = cur.lib ? null : explain(cur.fen, cur.played_uci, puzzleJudgment(cur));
     const good = phase === 'solved';
     body = `<div class="card coachcard ${good ? 'best' : 'blunder'}">
-        <div class="title">${good ? (result === 'also' ? 'Correct — that works too!' : 'Correct!') : 'The answer'} ${chip}${diff}</div>
+        <div class="title">${good ? (result === 'also' ? 'That works too!' : pick(['Nice!', 'Got it!', 'Well spotted!', 'That’s it!'], cur.id)) : 'Here’s the answer'} ${chip}${diff}</div>
         ${cur.lib && cur.ratingChange ? ratingChangeHTML(cur.ratingChange, concept.name) : ''}
         <h3 class="idea-h">The idea</h3>
         <p class="idea">${sqText(concept.idea)}</p>
         ${stepsHTML()}
-        ${ex ? `<p class="small"><b>Why ${esc(cur.played_san || 'your move')} failed:</b> ${sqText(ex.reasons[0] || ex.text)}</p>` : ''}
-        <p class="muted small">${cur.lib ? (cur.added ? 'Added to your puzzles — it comes back tomorrow.' : `Lichess puzzle · rated ${cur.rating}.`) : ((practice && !practice.daily) || cur.extra ? '' : good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.')}</p>
+        ${ex ? `<p class="small"><b>What went wrong in your game:</b> ${sqText(ex.reasons[0] || ex.text)}</p>` : ''}
+        <p class="muted small no-say">${cur.lib ? (cur.added ? 'Added to your puzzles — it comes back tomorrow.' : `Lichess puzzle · rated ${cur.rating}.`) : ((practice && !practice.daily) || cur.extra ? '' : good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.')}</p>
       </div>
       <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' + ic('next', true) : ic('check') + 'Finish'}<kbd>Space</kbd></button>
         <button class="tonal" id="like">${ic('repeat')}Another puzzle like this</button>
         <button id="replay">${ic('play')}Play through the line</button>
         ${cur.lib ? '' : `<button class="ghost" id="hide" title="Never show this puzzle again">${ic('flag')}Not useful</button>`}</div>`;
   }
-  queueMicrotask(() => { if (['ok', 'also', 'wrong'].includes(result) || phase === 'shown') autoSay(s.querySelector('.coachcard')); });   // read the feedback
+  // Read the feedback aloud: after a wrong try just the "why not" (or "not quite"); when solved, the card.
+  queueMicrotask(() => {
+    if (result === 'wrong') autoSay(s.querySelector('.why-not') || s.querySelector('.miss'));
+    else if (['ok', 'also'].includes(result) || phase === 'shown') autoSay(s.querySelector('.coachcard'));
+  });
   s.innerHTML = body + `<div class="muted small">${practice && practice.single ? '' : practice && (practice.daily || practice.path) ? `${left} to go` : practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
   if (wrong) {
     s.querySelector('#try-again').onclick = tryAgain;
@@ -641,7 +645,7 @@ function lineSteps() {
 function stepsHTML() {
   const steps = lineSteps();
   if (!steps.length) return '';
-  return `<ol class="steps-list" title="Click a move to see it on the board">${steps.map((st, k) =>
+  return `<ol class="steps-list no-say" title="Click a move to see it on the board">${steps.map((st, k) =>
     `<li data-k="${k}" class="${st.mine ? 'mine' : 'theirs'}"><b>${esc(st.label)}</b><span>${sqText(st.note)}</span></li>`).join('')}</ol>`;
 }
 
