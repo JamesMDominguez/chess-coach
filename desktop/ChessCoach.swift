@@ -9,13 +9,14 @@
 // from the app (desktop/build/Chess Coach.app), else an "app" folder next to it.
 import AppKit
 import WebKit
+import AVFoundation
 
 // CHESS_COACH_PORT (passed on to the engine) runs a second copy beside the
 // usual one, e.g. to try things with CHESS_COACH_DATA set elsewhere.
 let port = Int(ProcessInfo.processInfo.environment["CHESS_COACH_PORT"] ?? "") ?? 8772
 let home = URL(string: "http://127.0.0.1:\(port)/")!
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, AVSpeechSynthesizerDelegate {
     var window: NSWindow!
     var web: WKWebView!
     var loading: NSView!          // the start-up screen: icon, name, spinner, status
@@ -186,6 +187,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "theme")   // the page's Appearance choice
         config.userContentController.add(self, name: "restart") // the page's Restart button (after a rebuild)
+        for name in ["speak", "stopSpeaking", "voices"] { config.userContentController.add(self, name: name) }   // read-aloud (speech.js)
+        speech.delegate = self
         config.websiteDataStore = .default()          // remembers the open client, photo and tab
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
         web = WKWebView(frame: window.contentView!.bounds, configuration: config)
@@ -276,10 +279,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     /// the next launch's start screen and title bar are right from the start.
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.name == "restart" { restart(); return }
+        if message.name == "speak" { speak(message.body as? [String: Any] ?? [:]); return }
+        if message.name == "stopSpeaking" { speech.stopSpeaking(at: .immediate); return }
+        if message.name == "voices" { sendVoices(); return }
         guard message.name == "theme", let theme = message.body as? String else { return }
         UserDefaults.standard.set(theme, forKey: "theme")
         applyTheme(theme)
     }
+
+    // MARK: read-aloud
+    //
+    // The coach's explanations, spoken with the Mac's own voices (free and
+    // offline). Premium and Enhanced voices sound best; they're downloaded in
+    // System Settings › Accessibility › Spoken Content. The page (speech.js)
+    // sends {text, voice, rate}; when speaking ends it hears window.cc.spoke().
+
+    let speech = AVSpeechSynthesizer()
+
+    func speak(_ body: [String: Any]) {
+        guard let text = body["text"] as? String, !text.isEmpty else { return }
+        speech.stopSpeaking(at: .immediate)
+        let u = AVSpeechUtterance(string: text)
+        if let id = body["voice"] as? String, !id.isEmpty, let v = AVSpeechSynthesisVoice(identifier: id) { u.voice = v }
+        else { u.voice = bestVoices().first }
+        let rate = (body["rate"] as? Double) ?? 1.0
+        u.rate = Float(min(max(Double(AVSpeechUtteranceDefaultSpeechRate) * rate, Double(AVSpeechUtteranceMinimumSpeechRate)), Double(AVSpeechUtteranceMaximumSpeechRate)))
+        speech.speak(u)
+    }
+
+    /// English voices, best first (Premium, then Enhanced, then the rest), without the novelty ones.
+    func bestVoices() -> [AVSpeechSynthesisVoice] {
+        // Among voices of the same quality, the natural-sounding ones first.
+        let liked = ["Ava", "Zoe", "Evan", "Nathan", "Samantha", "Alex", "Daniel", "Karen", "Moira", "Serena", "Tom", "Allison"]
+        let rank: (AVSpeechSynthesisVoice) -> Int = { v in (v.quality == .premium ? 0 : v.quality == .enhanced ? 100 : 200) + (liked.firstIndex { v.name.hasPrefix($0) } ?? 50) }
+        return AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.hasPrefix("en") && !$0.voiceTraits.contains(.isNoveltyVoice) }
+            .sorted { (rank($0), $0.language == "en-US" ? 0 : 1, $0.name) < (rank($1), $1.language == "en-US" ? 0 : 1, $1.name) }
+    }
+
+    func sendVoices() {
+        let list = bestVoices().map { v -> [String: String] in
+            ["id": v.identifier, "name": v.name, "lang": v.language,
+             "quality": v.quality == .premium ? "premium" : v.quality == .enhanced ? "enhanced" : "standard"]
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: list), let json = String(data: data, encoding: .utf8) else { return }
+        web.evaluateJavaScript("window.cc && window.cc.voices && window.cc.voices(\(json))")
+    }
+
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { web.evaluateJavaScript("window.cc && window.cc.spoke && window.cc.spoke()") }
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { web.evaluateJavaScript("window.cc && window.cc.spoke && window.cc.spoke()") }
 
     // MARK: updates
 

@@ -340,7 +340,7 @@ def backfill_prev_moves(con):
 
 
 def get_settings(con):
-    s = {"chesscom_user": "", "level": 5, "theme": "light", "color": "white", "coach": True, "board": "wood", "sound": "wood", "show_eval": False, "daily_goal": 50}
+    s = {"chesscom_user": "", "level": 5, "theme": "light", "color": "white", "coach": True, "board": "wood", "sound": "wood", "show_eval": False, "daily_goal": 50, "speech_auto": False, "speech_voice": "", "speech_rate": 1.0}
     for row in con.execute("select key, value from settings"):
         s[row["key"]] = json.loads(row["value"])
     return s
@@ -554,7 +554,7 @@ def api_settings(q):
 def api_settings_save(b):
     with db() as con:
         for k, v in b.items():
-            if k in ("chesscom_user", "level", "theme", "color", "coach", "board", "sound", "show_eval", "daily_goal"):
+            if k in ("chesscom_user", "level", "theme", "color", "coach", "board", "sound", "show_eval", "daily_goal", "speech_auto", "speech_voice", "speech_rate"):
                 con.execute("insert or replace into settings (key, value) values (?, ?)", (k, json.dumps(v)))
     return api_settings(None)
 

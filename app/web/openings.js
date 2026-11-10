@@ -2,6 +2,7 @@
 import { Chess, NAME, sqName, sqIndex } from './chess.js';
 import { NOTES } from './openings-notes.js';
 import { openingIcon, openingBanner } from './opening-art.js';
+import { autoSay } from './speech.js';
 import { Board } from './board.js';
 import { api, esc, sqText, inTime, topbar, titlePill, showXp, learnSwitch } from './app.js';
 import { OPENINGS, ALL_LINES } from './openings-data.js';
@@ -211,6 +212,7 @@ function renderLearn() {
     </div>
     <div class="card"><h3>The whole line</h3><p class="line">${movesText(ply)}</p></div>
     ${ply >= sans.length ? `<div class="card"><p>That’s the line. Now play it from memory.</p><a class="btn primary" href="#openings/${line.id}/drill">${ic('target')}Drill it</a></div>` : ''}`;
+  autoSay(side.querySelector('.learn-note'));
   side.querySelector('#first').onclick = () => { ply = 0; renderLearn(); };
   side.querySelector('#prev').onclick = () => step(-1);
   side.querySelector('#next').onclick = () => step(1);

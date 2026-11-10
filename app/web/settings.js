@@ -1,7 +1,8 @@
-// Settings: Chess.com username, opponent level, appearance and board colours.
+// Settings: Chess.com username, opponent level, appearance, board colours and read-aloud.
 import { state, saveSettings, esc, toast, refreshBadge } from './app.js';
 import { ic } from './icons.js';
 import { STYLES, preview } from './sounds.js';
+import { say, voices } from './speech.js';
 
 export async function show(el) {
   const s = state.settings;
@@ -29,6 +30,16 @@ export async function show(el) {
         </div>
         <span class="muted small">Listen plays a move, a capture, castling and a check.</span>
       </div>
+      <div class="field"><b>Read aloud</b>
+        <label class="switch-row"><input type="checkbox" id="speech_auto" ${s.speech_auto ? 'checked' : ''}> <span>Read explanations out loud as they appear<br><span class="muted small" style="font-weight:400">Puzzle feedback, your mistakes during a game, and opening notes. Every explanation also has a speaker button.</span></span></label>
+        <div class="row" style="flex-wrap:wrap">
+          <select id="speech_voice" style="min-width:240px"><option value="">Finding voices…</option></select>
+          <div class="seg" id="speech_rate">${[[0.85, 'Slower'], [1, 'Normal'], [1.15, 'Faster']].map(([k, n]) =>
+            `<button data-k="${k}" class="${(+s.speech_rate || 1) === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+          <button class="tonal" id="speech_test">${ic('speaker')}Test</button>
+        </div>
+        <span class="muted small" id="voice_tip"></span>
+      </div>
       <label class="switch-row"><input type="checkbox" id="show_eval" ${s.show_eval ? 'checked' : ''}> <span>Show the evaluation bar while playing<br><span class="muted small" style="font-weight:400">It always shows when you look back at a game.</span></span></label>
       <div><button class="primary" id="save">${ic('check')}Save</button></div>
     </div>
@@ -40,6 +51,28 @@ export async function show(el) {
     if (b.dataset.k !== 'off') preview(b.dataset.k);
   });
   el.querySelector('#listen').onclick = () => { const k = soundSetting(state.settings); preview(k === 'off' ? 'wood' : k); };
+  // Read aloud: the voice list comes from the Mac (Premium and Enhanced first).
+  const sel = el.querySelector('#speech_voice');
+  voices().then(list => {
+    const label = v => `${v.name}${v.quality === 'premium' ? ' (Premium)' : v.quality === 'enhanced' ? ' (Enhanced)' : ''} · ${v.lang}`;
+    sel.innerHTML = list.length ? `<option value="">Best available</option>${list.map(v => `<option value="${esc(v.id)}" ${v.id === s.speech_voice ? 'selected' : ''}>${esc(label(v))}</option>`).join('')}`
+      : '<option value="">No voices found</option>';
+    sel.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
+    const good = list.some(v => v.quality !== 'standard');
+    el.querySelector('#voice_tip').innerHTML = good ? 'Premium and Enhanced voices sound the most natural.'
+      : 'For a much more natural voice, download one (free): System Settings › Accessibility › Spoken Content › System Voice › Manage Voices. Pick a <b>Premium</b> English voice such as Ava or Zoe, then come back here.';
+  });
+  let ready = false; setTimeout(() => { ready = true; }, 1600);   // the list filling in isn't a choice
+  sel.onchange = () => { if (ready) saveSettings({ speech_voice: sel.value }); };
+  el.querySelector('#speech_auto').onchange = e => saveSettings({ speech_auto: e.target.checked });
+  el.querySelectorAll('#speech_rate button').forEach(b => b.onclick = async () => {
+    el.querySelectorAll('#speech_rate button').forEach(x => x.classList.toggle('on', x === b));
+    await saveSettings({ speech_rate: +b.dataset.k });
+  });
+  el.querySelector('#speech_test').onclick = async () => {
+    await saveSettings({ speech_voice: sel.value });
+    say('Your bishop aims at f7, the weak spot next to Black’s king. Only the king guards it.', el.querySelector('#speech_test'));
+  };
   for (const id of ['show_eval']) {
     el.querySelector('#' + id).onchange = e => saveSettings({ [id]: e.target.checked });
   }

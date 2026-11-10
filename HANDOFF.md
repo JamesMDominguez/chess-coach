@@ -35,6 +35,7 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
   - `lessons.js`: the skill path (`pathState(mk, lib)`, `pathHTML`, `pathProgressHTML`)
   - `openings-notes.js`: a plain-words note for every move of every opening line, with board marks (`a>b` red arrow, `a+b` green, `a-b` blue, `!s` / `=s` / `*s` squares). Learn and Drill show them; keep one note per move.
   - `opening-art.js`: each opening's emblem (`o-*` icons in `icons.js`); `openingBanner` draws its card (app card, emblem as amber line art) on the Openings page and at the top of a line
+  - `speech.js`: read-aloud. A speaker button on every explanation (coach cards, opening notes); Auto-read in Settings. In the Mac app the Swift wrapper speaks with AVSpeechSynthesizer (messages `speak`, `stopSpeaking`, `voices`; free, offline; Premium voices are downloaded in System Settings › Accessibility › Spoken Content); in a browser, `speechSynthesis`. Settings keys `speech_auto`, `speech_voice`, `speech_rate`.
   - `snake.js`: the snake road and hex medallions shared by Puzzles' path and Openings' repertoire
   - `catalog.js`, `play.js`, `openings.js`, `home.js`, `board.js`, `sounds.js`, `icons.js`, `dropdown.js`, `settings.js`, `style.css`
 - `desktop/` holds the Swift WKWebView wrapper.

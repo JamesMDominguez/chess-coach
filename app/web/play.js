@@ -4,6 +4,7 @@ import { Board, pieceHTML } from './board.js';
 import { api, state, saveSettings, esc, sqText, toast, topbar, titlePill, showXp } from './app.js';
 import { explain, hintText, walk, THEMES, whiteShare, themeOf, winChance, whyNot } from './coach.js';
 import { ic } from './icons.js';
+import { autoSay } from './speech.js';
 
 const KEY = 'cc-game';
 let g = null;          // the game: {id, startFen, moves, userColor, level, coach, judgments, over, saved}
@@ -550,6 +551,7 @@ function showJudgment(ply, c = el.querySelector('#coach'), deciding = false) {
   const ex = explain(j.fen, g.moves[ply], j);
   c.className = 'card coachcard ' + j.kind;
   const bad = isBad(j) || j.kind === 'inaccuracy';
+  if (deciding) queueMicrotask(() => autoSay(c));   // a fresh mistake: read the explanation
   c.innerHTML = `<div class="title"><span class="tag ${j.kind}">${esc(ex.title)}</span> ${esc(ex.played)}</div>
     ${bad ? `<p class="headline">${esc(ex.headline)}</p>
       ${reasonsHTML(ex.reasons)}

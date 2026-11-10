@@ -8,6 +8,7 @@ import { watch as watchDropdowns } from './dropdown.js';
 import { sound, STYLES as SOUND_STYLES, play as playSound } from './sounds.js';
 import { warmLabels } from './coach.js';
 import { Board } from './board.js';
+import { watch as watchSpeech } from './speech.js';
 import { ic } from './icons.js';
 
 const VIEWS = { home, play, puzzles, openings, settings: settingsPage };
@@ -300,7 +301,7 @@ const TITLES = { home: 'Today', play: 'Play', puzzles: 'Learn · Puzzles', lesso
 
 // Commands from the Mac app's menus (Game and Go), via window.cc.command(name).
 const GO = { today: '#home', play: '#play', learn: '#learn', puzzles: '#puzzles', lessons: '#puzzles/lessons', openings: '#openings', settings: '#settings' };
-window.cc = {
+window.cc = Object.assign(window.cc || {}, {   // (speech.js adds its own hooks)
   command(name) {
     if (GO[name]) { location.hash = GO[name]; return; }
     if (name === 'takeback' && document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) {
@@ -310,7 +311,7 @@ window.cc = {
     if (current === play) { play.command && play.command(name); return; }
     if (name === 'new') { location.hash = '#play'; setTimeout(() => play.command && play.command('new'), 400); }
   },
-};
+});
 
 // After desktop/build.sh rebuilds the Mac app, it asks the page to offer a restart.
 window.appRebuilt = () => toast('Chess Coach has an update.', 0, {
@@ -319,6 +320,7 @@ window.appRebuilt = () => toast('Chess Coach has an update.', 0, {
 
 window.addEventListener('hashchange', route);
 watchDropdowns(document.getElementById('view'));   // custom dropdowns for every <select>
+watchSpeech(document.getElementById('view'));      // a Read aloud button on every explanation
 loadSettings().then(route).then(() => {
   // In the background: work out puzzle labels now, so Puzzles and Today open instantly.
   api('mistakes').then(r => warmLabels(r.mistakes)).catch(() => {});
