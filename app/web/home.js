@@ -23,7 +23,9 @@ export async function show(el) {
 
   el.innerHTML = `<div class="page">
     <div class="head"><div class="grow"><h1>${hello}</h1>
-      <p class="muted">${h.streak ? `You’ve practised ${h.streak} day${h.streak > 1 ? 's' : ''} in a row. Keep it going.` : 'A little practice every day beats a lot once a week.'}</p></div></div>
+      <p class="muted">${h.streak ? `${h.streak}-day streak. Keep it going.` : 'A little practice every day beats a lot once a week.'}</p></div></div>
+
+    ${goalCard(h.xp)}
 
     <div class="grid three">
       <div class="card">
@@ -86,4 +88,40 @@ function tip(h, blunders) {
   if (h.puzzles_due > 15) return 'Tip: puzzles from your own games are the fastest way to stop repeating mistakes. Try to clear them each day.';
   if (blunders != null) return 'Tip: when you’re ahead, trade pieces. When you’re behind, keep pieces on and look for tricks.';
   return 'Tip: play a few games against the coach at a level where you win about half the time.';
+}
+
+/** Today's goal: the ring, the streak, Daily practice, the last 5 weeks and this week's XP. */
+function goalCard(x) {
+  if (!x) return '';
+  const pct = Math.min(100, Math.round(100 * x.today / x.goal));
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const maxDay = Math.max(x.goal, ...x.week.map(d => d.xp));
+  const dayName = d => days[new Date(d.date + 'T12:00').getDay()];
+  // Calendar: 5 weeks, Monday first, today last.
+  const first = new Date(x.calendar[0].date + 'T12:00').getDay();
+  const pad = (first + 6) % 7;
+  return `<div class="card goal-card">
+    <div class="goal-main">
+      <div class="daily-ring big ${x.done_today ? 'done' : ''}"><svg viewBox="0 0 36 36"><circle class="track" cx="18" cy="18" r="15"/><circle class="fill" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${pct} 100"/></svg>
+        <span>${x.done_today ? '🔥' : `${x.today}<small>/${x.goal}</small>`}</span></div>
+      <div class="goal-text">
+        <h2>${x.done_today ? 'Goal done for today' : x.today ? `${x.goal - x.today} XP to go today` : 'Today’s goal: ' + x.goal + ' XP'}</h2>
+        <p class="muted">${x.streak ? `🔥 <b>${x.streak}-day streak</b>` : 'Start a streak today'}${x.freezes ? ` · 🧊 ${x.freezes} streak freeze${x.freezes > 1 ? 's' : ''} saved` : ''}${x.best_streak > x.streak ? ` · best ${x.best_streak}` : ''}</p>
+        <p class="small muted">Earn XP by solving puzzles (10 each), drilling openings (10), playing the coach (20) and fixing your own mistakes (5). Every 7 days in a row earns a streak freeze.</p>
+        <a class="btn primary" href="#puzzles/daily">${ic('target')}${x.done_today ? 'Practise more' : 'Daily practice'}</a>
+      </div>
+    </div>
+    <div class="goal-side">
+      <div>
+        <h3>This week</h3>
+        <div class="week-bars">${x.week.map(d => `<div class="wb ${d.xp >= x.goal ? 'met' : ''}" title="${d.date}: ${d.xp} XP">
+          <i style="height:${Math.round(100 * d.xp / maxDay)}%"></i><span>${dayName(d)[0]}</span></div>`).join('')}
+          <div class="wb-goal" title="Daily goal: ${x.goal} XP" style="bottom:calc(16px + (100% - 16px) * ${(x.goal / maxDay).toFixed(3)})"></div></div>
+      </div>
+      <div>
+        <h3>Last 5 weeks</h3>
+        <div class="cal">${'<i class="pad"></i>'.repeat(pad)}${x.calendar.map((d, i) => `<i class="${d.state || (d.xp ? 'some' : '')} ${i === x.calendar.length - 1 ? 'today' : ''}" title="${d.date}: ${d.xp} XP${d.state === 'frozen' ? ' (streak freeze)' : ''}"></i>`).join('')}</div>
+      </div>
+    </div>
+  </div>`;
 }

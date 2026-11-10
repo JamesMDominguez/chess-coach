@@ -263,6 +263,8 @@ create table if not exists openings (
   correct integer default 0, last_tried real);
 create table if not exists activity (
   id integer primary key, at real, kind text, ok integer);
+create table if not exists xp (
+  id integer primary key, at real, kind text, amount integer, note text);
 """
 
 # Leitner boxes: how many days until a puzzle (or opening line) comes back.
@@ -289,6 +291,12 @@ def init_db():
         if "hidden" not in cols:
             con.execute("alter table puzzles add column hidden integer default 0")
         backfill_prev_moves(con)
+        # XP started later: give earlier practice its XP once, so your streak keeps its history.
+        if not con.execute("select 1 from xp limit 1").fetchone():
+            for r in con.execute("select at, kind, ok from activity").fetchall():
+                amount = XP_FOR.get((r["kind"], bool(r["ok"])), 0)
+                if amount:
+                    con.execute("insert into xp (at, kind, amount, note) values (?, ?, ?, 'earlier')", (r["at"], r["kind"], amount))
 
 
 def backfill_prev_moves(con):
@@ -310,7 +318,7 @@ def backfill_prev_moves(con):
 
 
 def get_settings(con):
-    s = {"chesscom_user": "", "level": 5, "theme": "light", "color": "white", "coach": True, "board": "wood", "sound": "wood", "show_eval": False}
+    s = {"chesscom_user": "", "level": 5, "theme": "light", "color": "white", "coach": True, "board": "wood", "sound": "wood", "show_eval": False, "daily_goal": 50}
     for row in con.execute("select key, value from settings"):
         s[row["key"]] = json.loads(row["value"])
     return s
@@ -524,7 +532,7 @@ def api_settings(q):
 def api_settings_save(b):
     with db() as con:
         for k, v in b.items():
-            if k in ("chesscom_user", "level", "theme", "color", "coach", "board", "sound", "show_eval"):
+            if k in ("chesscom_user", "level", "theme", "color", "coach", "board", "sound", "show_eval", "daily_goal"):
                 con.execute("insert or replace into settings (key, value) values (?, ?)", (k, json.dumps(v)))
     return api_settings(None)
 
@@ -568,6 +576,9 @@ def api_game_save(b):
     """A finished game against the coach."""
     now = time.time()
     with db() as con:
+        won = (b["result"] == "1-0" and b["user_color"] == "white") or (b["result"] == "0-1" and b["user_color"] == "black")
+        best_won = con.execute("""select max(level) m from games where source = 'coach' and
+            ((result = '1-0' and user_color = 'white') or (result = '0-1' and user_color = 'black'))""").fetchone()["m"] or 0
         cur = con.execute(
             """insert into games (source, url, played_at, white, black, user_color, result, pgn, start_fen, moves, fens,
                level, analysed, blunders, mistakes, inaccuracies, accuracy, created)
@@ -576,7 +587,14 @@ def api_game_save(b):
              json.dumps(b.get("moves", [])), json.dumps(b.get("fens", [])), b.get("level"),
              b.get("blunders", 0), b.get("mistakes", 0), b.get("inaccuracies", 0), accuracy(b.get("losses", [])), now))
         con.execute("insert into activity (at, kind, ok) values (?, 'game', ?)", (now, 1))
-    return {"id": cur.lastrowid}
+        x = award(con, "game", 20)
+        new_level = won and (b.get("level") or 0) > best_won
+        if new_level:
+            y = award(con, "level", 50, "first win at level %s" % b.get("level"))
+            x = {"xp": x["xp"] + y["xp"], "goal_reached": x["goal_reached"] or y["goal_reached"]}
+        x["new_level"] = bool(new_level)
+        x["state"] = xp_state(con)
+    return {"id": cur.lastrowid, **x}
 
 
 def api_chesscom_fetch(b):
@@ -701,8 +719,12 @@ def api_puzzle_answer(b, pid):
                            last_result = ?, last_tried = ? where id = ?""",
                         (box, due, 1 if ok else 0, "ok" if ok else "miss", now, p["id"]))
             con.execute("insert into activity (at, kind, ok) values (?, 'puzzle', ?)", (now, 1 if ok else 0))
+        x = {"xp": 0, "goal_reached": False}
+        if ok and (first_try or b.get("practice")) and not b.get("second_try"):
+            x = award(con, "puzzle", 5 if (b.get("hinted") or b.get("practice")) else 10)
+        x["state"] = xp_state(con)
         p = con.execute("select * from puzzles where id = ?", (int(pid),)).fetchone()
-    return {"correct": ok, "also_good": also, "puzzle": puzzle_json(p), "refutation": None if ok else refutation}
+    return {"correct": ok, "also_good": also, "puzzle": puzzle_json(p), "refutation": None if ok else refutation, **x}
 
 
 def api_openings(q):
@@ -722,7 +744,98 @@ def api_opening_result(b):
                        attempts = attempts + 1, correct = correct + excluded.correct, last_tried = excluded.last_tried""",
                     (b["line_id"], box, due, 1 if b["correct"] else 0, now))
         con.execute("insert into activity (at, kind, ok) values (?, 'opening', ?)", (now, 1 if b["correct"] else 0))
-    return api_openings(None)
+        x = award(con, "opening", 10 if b["correct"] else 4)
+        x["state"] = xp_state(con)
+    return {**api_openings(None), **x}
+
+
+# ---------------------------------------------------------------- XP, daily goal and streak
+#
+# XP for learning (not clicks); a day counts for the streak once its XP reaches
+# your daily goal. Every 7 goal days in a row earn a streak freeze (up to 2),
+# which covers one missed day by itself.
+
+XP_FOR = {("puzzle", True): 10, ("opening", True): 10, ("opening", False): 4, ("game", True): 20}
+XP_CLIENT = {"fix": 5, "perfect": 10}   # awarded from the page: a fixed game mistake, a perfect session
+GOALS = (20, 50, 100)
+
+
+def local_day(t):
+    import datetime
+    return datetime.date.fromtimestamp(t).isoformat()
+
+
+def award(con, kind, amount, note=None):
+    """Add XP; returns {xp, goal_reached} (goal_reached: this award completed today's goal)."""
+    goal = int(get_settings(con).get("daily_goal", 50))
+    now = time.time()
+    before = today_xp(con)
+    con.execute("insert into xp (at, kind, amount, note) values (?, ?, ?, ?)", (now, kind, amount, note))
+    return {"xp": amount, "goal_reached": before < goal <= before + amount}
+
+
+def today_xp(con):
+    import datetime
+    start = time.mktime(datetime.date.today().timetuple())
+    return con.execute("select coalesce(sum(amount), 0) n from xp where at >= ?", (start,)).fetchone()["n"]
+
+
+def xp_state(con):
+    import datetime
+    goal = int(get_settings(con).get("daily_goal", 50))
+    per_day = {}
+    for r in con.execute("select at, amount from xp"):
+        d = local_day(r["at"])
+        per_day[d] = per_day.get(d, 0) + r["amount"]
+    today = datetime.date.today()
+    days = {}   # date → done / frozen / missed
+    streak = best = freezes = 0
+    if per_day:
+        d = datetime.date.fromisoformat(min(per_day))
+        while d < today:
+            k = d.isoformat()
+            if per_day.get(k, 0) >= goal:
+                streak += 1
+                days[k] = "done"
+                if streak % 7 == 0 and freezes < 2:
+                    freezes += 1
+            elif streak and freezes:
+                freezes -= 1
+                days[k] = "frozen"
+            else:
+                if streak:
+                    days[k] = "missed"
+                streak = 0
+            best = max(best, streak)
+            d += datetime.timedelta(days=1)
+    t = today.isoformat()
+    done_today = per_day.get(t, 0) >= goal
+    if done_today:
+        streak += 1
+        days[t] = "done"
+    best = max(best, streak)
+    cal = []
+    for i in range(34, -1, -1):
+        k = (today - datetime.timedelta(days=i)).isoformat()
+        cal.append({"date": k, "xp": per_day.get(k, 0), "state": days.get(k, "")})
+    return {"today": per_day.get(t, 0), "goal": goal, "done_today": done_today, "streak": streak, "best_streak": best,
+            "freezes": freezes, "calendar": cal, "week": cal[-7:], "total": sum(per_day.values())}
+
+
+def api_xp(q):
+    with db() as con:
+        return xp_state(con)
+
+
+def api_xp_award(b):
+    """XP for things the page knows about: a mistake fixed in a game, a perfect session."""
+    kind = b.get("kind")
+    if kind not in XP_CLIENT:
+        return {"error": "unknown"}
+    with db() as con:
+        r = award(con, kind, XP_CLIENT[kind], b.get("note"))
+        r["state"] = xp_state(con)
+    return r
 
 
 def api_home(q):
@@ -747,9 +860,11 @@ def api_home(q):
             day -= datetime.timedelta(days=1)
         elif d < day.isoformat():
             break
+    with db() as con:
+        xs = xp_state(con)
     return {"puzzles_due": due, "puzzles_total": total, "games": [dict(g) for g in games],
-            "week": {r["kind"]: {"n": r["n"], "ok": r["ok"] or 0} for r in week}, "streak": streak,
-            "puzzle_kinds": kinds, "jobs": api_jobs(None)}
+            "week": {r["kind"]: {"n": r["n"], "ok": r["ok"] or 0} for r in week}, "streak": xs["streak"],
+            "xp": xs, "puzzle_kinds": kinds, "jobs": api_jobs(None)}
 
 
 ROUTES = {
@@ -772,6 +887,8 @@ ROUTES = {
     ("GET", "/api/openings"): api_openings,
     ("POST", "/api/openings"): api_opening_result,
     ("GET", "/api/home"): api_home,
+    ("GET", "/api/xp"): api_xp,
+    ("POST", "/api/xp"): api_xp_award,
 }
 PATTERNS = [
     (("POST", r"/api/puzzles/(\d+)/answer"), api_puzzle_answer),

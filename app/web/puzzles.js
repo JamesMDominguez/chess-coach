@@ -1,11 +1,12 @@
 // Puzzles made from your own mistakes, brought back on a spaced schedule.
 import { Chess, parsePGN, sqIndex } from './chess.js';
 import { Board } from './board.js';
-import { api, state, saveSettings, esc, toast, inTime, refreshBadge, topbar, titlePill } from './app.js';
-import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey, themeKey, whyNot } from './coach.js';
+import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, topbar, titlePill, showXp } from './app.js';
+import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey, themeKey, whyNot, walk, puzzleVisuals } from './coach.js';
 import { ic } from './icons.js';
 import * as catalog from './catalog.js';
 import { lessonCards } from './lessons.js';
+import { ALL_LINES } from './openings-data.js';
 
 let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
 let wrong = null;      // your last wrong try: {fen (after it), uci, why, replyPv, lineFen?}
@@ -21,6 +22,8 @@ export async function show(root, args = []) {
   if (!args[0] || args[0] === 'lessons') { practice = null; cur = null; return hub(); }              // the Puzzles home page (#puzzles)
   practice = args[0] === 'theme' && THEMES[args[1]]
     ? { ...THEMES[args[1]], back: '#puzzles', icon: ic('target'), match: p => themeKey(p) === args[1] }
+    : args[0] === 'daily'            // Daily practice: due puzzles + your weakest concept, then a summary
+    ? { name: 'Daily practice', short: 'Daily practice', tip: '', daily: true, back: '#home', icon: ic('target'), match: () => true }
     : args[0] === 'one' && args[1]   // one puzzle from the catalog
     ? { name: 'Puzzle', short: 'Puzzle', tip: '', single: true, back: '#puzzles/all', icon: ic('puzzle'), match: p => p.id === +args[1] }
     : args[0] === 'concept' && CONCEPTS[args[1]]
@@ -77,7 +80,18 @@ async function fillPrevMoves() {
 
 async function load() {
   try { await fillPrevMoves(); } catch (e) { /* not essential */ }
-  if (practice) {
+  if (practice && practice.daily) {
+    // Up to 6 due puzzles (tactics first), then 2 from the concept you meet most that isn't mastered.
+    const [p, all] = await Promise.all([api('puzzles'), api('mistakes')]);
+    const due = p.due.slice().sort((a, b) => (conceptKey(a) === 'plan') - (conceptKey(b) === 'plan')).slice(0, 6);
+    const dueIds = new Set(due.map(x => x.id));
+    const counts = {};
+    for (const x of all.mistakes) if (conceptKey(x) !== 'plan' && x.box < 4) counts[conceptKey(x)] = (counts[conceptKey(x)] || 0) + 1;
+    const weakest = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+    const extra = weakest ? all.mistakes.filter(x => conceptKey(x) === weakest[0] && !dueIds.has(x.id) && x.box < 4).slice(0, due.length ? 2 : 8) : [];
+    extra.forEach(x => { x.extra = true; });
+    data = { due: [...due, ...extra], total: due.length + extra.length, boxes: {}, mastered: 0, weakest: weakest && weakest[0], next_due: p.next_due };
+  } else if (practice) {
     const mk = (await api('mistakes')).mistakes.filter(practice.match);
     data = { due: mk, total: mk.length, boxes: {}, mastered: 0 };
   } else data = await api('puzzles');
@@ -91,6 +105,7 @@ function next() {
   cur = queue.shift() || null;
   tries = 0;
   phase = 'solve';
+  if (!cur && practice && practice.daily) { dailyDone(); return; }
   if (!cur && practice) {
     el.querySelector('#body').innerHTML = `<div class="card" style="max-width:560px"><h2>Done</h2>
       ${sittingScore()}<p>${practice.single ? 'That’s the one.' : `You’ve been through all ${data.total} of these. The idea to keep in mind: ${esc(practice.tip)}`}</p>
@@ -114,11 +129,60 @@ function next() {
   board.arrows([]);
   board.setMarks({});
   board.set(c, { lastMove: prevMove(cur), movable: c.turn });
+  drawVisuals();
   renderSide();
+}
+
+/** The puzzle's picture: attackers/defenders or the last move's threat (see puzzleVisuals). */
+function drawVisuals() {
+  cur.visuals = cur.visuals || puzzleVisuals(cur.fen, cur.prev_uci, conceptOf(cur));
+  board.arrows(cur.visuals.arrows);
+  board.setMarks(cur.visuals.marks);
 }
 
 /** The puzzle's idea (computed once per puzzle). */
 const conceptOf = p => p.concept || (p.concept = puzzleConcept(p.fen, p.played_uci, puzzleJudgment(p)));
+
+/** The end of Daily practice: XP, a perfect-session bonus, the streak, and what's next. */
+async function dailyDone() {
+  const id = epoch;
+  const done = session ? session.finished.size : 0, right = session ? session.right : 0;
+  let bonus = null;
+  if (done >= 3 && right === done) bonus = await api('xp', { kind: 'perfect', note: 'daily practice' }).catch(() => null);
+  const [x, o] = await Promise.all([api('xp'), api('openings')]);
+  if (id !== epoch) return;
+  if (bonus) showXp(bonus);
+  const now = Date.now() / 1000;
+  const openingDue = ALL_LINES.filter(l => o.progress[l.id] && o.progress[l.id].due <= now).length;
+  const earned = (session ? session.xp || 0 : 0) + (bonus ? bonus.xp : 0);
+  const pct = Math.min(100, Math.round(100 * x.today / x.goal));
+  el.querySelector('#body').innerHTML = `<div class="card daily-done">
+      <div class="daily-ring ${x.done_today ? 'done' : ''}"><svg viewBox="0 0 36 36"><circle class="track" cx="18" cy="18" r="15"/><circle class="fill" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${pct} 100"/></svg>
+        <span>${x.done_today ? '🔥' : `${x.today}<small>/${x.goal}</small>`}</span></div>
+      <h2>${done ? (right === done && done >= 3 ? 'Perfect practice!' : 'Practice done') : 'Nothing to practise right now'}</h2>
+      <div class="rv-stats" style="justify-content:center">
+        <div><b>+${earned}</b><span>XP earned</span></div>
+        ${done ? `<div><b>${right}/${done}</b><span>right first time</span></div>` : ''}
+        <div><b>${x.streak}</b><span>day streak${x.freezes ? ` · ${x.freezes} freeze${x.freezes > 1 ? 's' : ''}` : ''}</span></div>
+      </div>
+      <p class="muted">${x.done_today ? 'Today’s goal is done. See you tomorrow!' : `${x.goal - x.today} XP to go for today’s goal.`}${bonus ? ' Perfect session: +' + bonus.xp + ' XP bonus.' : ''}</p>
+      <div class="row" style="justify-content:center;margin-top:12px">
+        ${openingDue ? `<a class="btn primary" href="#openings/practice">${ic('book')}Review ${openingDue} opening line${openingDue > 1 ? 's' : ''}</a>` : ''}
+        <a class="btn ${openingDue ? '' : 'primary'}" href="#puzzles/solve">${ic('puzzle')}Keep going</a>
+        <a class="btn" href="#home">${ic('home')}Back to Today</a>
+      </div>
+    </div>`;
+  pageTopbar();
+}
+
+/** Bring a missed puzzle back once more before this sitting ends (only once, or a session could go on for ever). */
+function again(p) {
+  if (!session) return;
+  session.again = session.again || new Set();
+  if (session.again.has(p.id) || queue.includes(p)) return;
+  session.again.add(p.id);
+  queue.push(p);
+}
 
 /** The opponent's move just before the puzzle, for the board's highlight. */
 const prevMove = p => p.prev_uci ? { from: sqIndex(p.prev_uci.slice(0, 2)), to: sqIndex(p.prev_uci.slice(2, 4)) } : null;
@@ -159,13 +223,14 @@ function renderSide(result) {
         <div class="title">${chip}<span class="muted small" style="font-style:normal;font-family:var(--sans)">${side} to move</span></div>
         ${phase === 'line'
           ? `<p class="prompt"><b>${result === 'lineWrong' ? 'Not that one.' : 'Good! Keep going.'}</b> ${togo} more move${togo > 1 ? 's' : ''} to finish the idea.</p>`
-          : `<p class="prompt">${esc(concept.prompt)}</p>
-             ${last ? `<p class="lastmove">↳ ${esc(last)}</p>` : ''}
+          : `<p class="prompt">${sqText(concept.prompt)}</p>
+             ${last ? `<p class="lastmove">↳ ${sqText(last)}</p>` : ''}
+             ${cur.visuals && cur.visuals.legend ? `<p class="legend"><i class="lg-red"></i>${esc(cur.visuals.legend)}</p>` : ''}
              ${concept.steps > 1 ? `<p class="small muted">This one takes ${concept.steps} moves — play them all.</p>` : ''}
              ${result === 'wrong' && !wrong ? `<p style="color:var(--q-blunder)"><b>Not quite.</b> Try again${tries > 1 ? ' — or take a hint' : ''}.</p>` : ''}`}
         ${wrong ? `<div class="why-not">
             <p class="why-head">${ic('flag')}${esc(wrong.why.headline)}</p>
-            <ul class="reasons open">${wrong.why.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+            <ul class="reasons open">${wrong.why.reasons.map(r => `<li>${sqText(r)}</li>`).join('')}</ul>
             <div class="row"><button class="primary" id="try-again">${ic('undo')}Try again<kbd>Space</kbd></button>
               <button id="show-what">${ic('play')}Show what happens<kbd>S</kbd></button></div>
           </div>` : ''}
@@ -179,17 +244,17 @@ function renderSide(result) {
     body = `<div class="card coachcard ${good ? 'best' : 'blunder'}">
         <div class="title">${good ? (result === 'also' ? 'Correct — that works too!' : 'Correct!') : 'The answer'} ${chip}</div>
         <h3 class="idea-h">The idea</h3>
-        <p class="idea">${esc(concept.idea)}</p>
-        <p class="line" style="margin:8px 0 12px">${esc(ex.bestLine)}</p>
-        <p class="small"><b>Why ${esc(cur.played_san || 'your move')} failed:</b> ${esc(ex.reasons[0] || ex.text)}</p>
-        <p class="muted small">${practice || cur.extra ? '' : good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.'}</p>
+        <p class="idea">${sqText(concept.idea)}</p>
+        ${stepsHTML()}
+        <p class="small"><b>Why ${esc(cur.played_san || 'your move')} failed:</b> ${sqText(ex.reasons[0] || ex.text)}</p>
+        <p class="muted small">${(practice && !practice.daily) || cur.extra ? '' : good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.'}</p>
       </div>
       <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' + ic('next', true) : ic('check') + 'Finish'}<kbd>Space</kbd></button>
         <button class="tonal" id="like">${ic('repeat')}Another ${esc(concept.name.toLowerCase())} puzzle</button>
         <button id="replay">${ic('play')}Play through the line</button>
         <button class="ghost" id="hide" title="Never show this puzzle again">${ic('flag')}Not useful</button></div>`;
   }
-  s.innerHTML = body + `<div class="muted small">${practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
+  s.innerHTML = body + `<div class="muted small">${practice && practice.daily ? `${left} to go in today’s practice` : practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
   if (wrong) {
     s.querySelector('#try-again').onclick = tryAgain;
     s.querySelector('#show-what').onclick = playRefutation;
@@ -197,6 +262,7 @@ function renderSide(result) {
   if (phase === 'solved' || phase === 'shown') {
     s.querySelector('#next').onclick = () => { refreshBadge(); next(); };
     s.querySelector('#replay').onclick = replay;
+    s.querySelectorAll('.steps-list li').forEach(li => li.onclick = () => showStep(+li.dataset.k));
     s.querySelector('#like').onclick = anotherLikeThis;
     s.querySelector('#hide').onclick = async () => {
       const p = cur;
@@ -248,6 +314,7 @@ function pageTopbar() {
 
 function onMove(mv) {
   if (wrong) return false;   // your wrong try is on the board: Try again first
+  board.arrows([]); board.setMarks({});
   if (phase === 'line') return lineMove(mv);
   if (phase !== 'solve') return false;
   const c = new Chess(cur.fen), m = c.move(mv);
@@ -262,9 +329,13 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   tries++;
   let r;
   if (giveUp) {
-    r = await api(`puzzles/${cur.id}/answer`, { uci: '-', retry: tries > 1 || !!practice || !!cur.extra });
+    r = await api(`puzzles/${cur.id}/answer`, { uci: '-', retry: tries > 1 || (!!practice && !practice.daily) || !!cur.extra });
   } else {
-    r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 || !!practice || !!cur.extra, tolerance: conceptKey(cur) === 'plan' ? 9 : 4 });
+    r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 || (!!practice && !practice.daily) || !!cur.extra, tolerance: conceptKey(cur) === 'plan' ? 9 : 4,
+      // XP: 10 right first time, 5 with a hint or when practising, none for second tries.
+      practice: (!!practice && !practice.daily) || !!cur.extra, second_try: tries > 1, hinted: hintLevel > 0 });
+    showXp(r);
+    if (session && r.correct && tries === 1) session.xp = (session.xp || 0) + (r.xp || 0);
   }
   if (id !== epoch) return;
   if (tries === 1) cur.due = r.puzzle.due;
@@ -297,12 +368,12 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
     renderSide(r.also_good ? 'also' : 'ok');
   } else if (giveUp) {
     phase = 'shown';
-    if (tries === 1 || !queue.includes(cur)) queue.push(cur);   // once more before the session ends
+    again(cur);   // once more before the session ends
     board.set(c, { lastMove: null, movable: null });
     board.arrows([{ from: cur.best_uci.slice(0, 2), to: cur.best_uci.slice(2, 4), kind: 'best' }]);
     renderSide();
   } else {
-    if (tries === 1) queue.push(cur);
+    if (tries === 1) again(cur);
     if (r.refutation) {
       // Keep your try on the board and say why it fails: their best answer, and what it does.
       const why = whyNot({ fen: cur.fen, uci, best: cur.score_before, bestPv: cur.best_pv, after: r.refutation.after,
@@ -360,7 +431,7 @@ function tryAgain() {
   wrong = null;
   board.arrows([]); board.setMarks({});
   if (phase === 'line' && line) board.set(line.chess, { lastMove: null, movable: line.chess.turn });
-  else { const c = new Chess(cur.fen); board.set(c, { lastMove: prevMove(cur), movable: c.turn }); }
+  else { const c = new Chess(cur.fen); board.set(c, { lastMove: prevMove(cur), movable: c.turn }); drawVisuals(); }
   renderSide();
 }
 
@@ -446,18 +517,39 @@ function showLine() {
   board.set(chess, { lastMove: moves[0], movable: null });
 }
 
+/** The best line as readable steps: each move with a plain note. Click one to see it on the board. */
+function lineSteps() {
+  return walk(cur.fen, (cur.best_pv || []).slice(0, 6), new Chess(cur.fen).turn);
+}
+
+function stepsHTML() {
+  const steps = lineSteps();
+  if (!steps.length) return '';
+  return `<ol class="steps-list" title="Click a move to see it on the board">${steps.map((st, k) =>
+    `<li data-k="${k}" class="${st.mine ? 'mine' : 'theirs'}"><b>${esc(st.label)}</b><span>${sqText(st.note)}</span></li>`).join('')}</ol>`;
+}
+
+/** Show the position after step k of the line (and mark it in the list). */
+function showStep(k) {
+  const steps = lineSteps(), st = steps[k];
+  if (!st) return;
+  board.arrows([]); board.setMarks({});
+  board.set(new Chess(st.fen), { lastMove: st.move, movable: null });
+  el.querySelectorAll('.steps-list li').forEach(li => li.classList.toggle('cur', +li.dataset.k === k));
+}
+
 async function replay() {
   const id = epoch;
   const start = new Chess(cur.fen);
   board.arrows([]);
   board.setMarks({});
   board.set(start, { lastMove: null, movable: null });
-  for (const u of cur.best_pv.slice(0, 8)) {
-    await new Promise(r => setTimeout(r, 750));
+  el.querySelectorAll('.steps-list li').forEach(li => li.classList.remove('cur'));
+  const steps = lineSteps();
+  for (let k = 0; k < steps.length; k++) {
+    await new Promise(r => setTimeout(r, 900));
     if (id !== epoch) return;
-    const m = start.move(u);
-    if (!m) break;
-    board.set(start, { lastMove: m, movable: null });
+    showStep(k);
   }
 }
 

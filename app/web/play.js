@@ -1,7 +1,7 @@
 // Play against the coach: the computer at your level, with feedback on every move.
 import { Chess, START, sqIndex } from './chess.js';
 import { Board, pieceHTML } from './board.js';
-import { api, state, saveSettings, esc, toast, topbar, titlePill } from './app.js';
+import { api, state, saveSettings, esc, sqText, toast, topbar, titlePill, showXp } from './app.js';
 import { explain, hintText, walk, THEMES, whiteShare, themeOf, winChance, whyNot } from './coach.js';
 import { ic } from './icons.js';
 
@@ -152,6 +152,7 @@ async function afterUserMove(ply, fenBefore, m) {
     if (j && (j.kind === 'best' || j.kind === 'good' || m.uci === retry.j.best_uci)) {
       // Found it: this move stays in the game, and the first try is remembered.
       j.firstTry = { ...retry.j, uci: retry.uci, san: retry.san };
+      api('xp', { kind: 'fix', note: m.san }).then(showXp).catch(() => {});   // +5 XP for fixing your own mistake
       g.judgments[ply] = j;
       g.retry = null;
       save();
@@ -544,7 +545,7 @@ function showJudgment(ply, c = el.querySelector('#coach'), deciding = false) {
 let allReasons = false;
 function reasonsHTML(rs) {
   const extra = rs.length - 1;
-  return `<ul class="reasons ${allReasons ? 'open' : ''}">${rs.map((r, i) => `<li class="${i ? 'extra' : ''}">${esc(r)}</li>`).join('')}</ul>`
+  return `<ul class="reasons ${allReasons ? 'open' : ''}">${rs.map((r, i) => `<li class="${i ? 'extra' : ''}">${sqText(r)}</li>`).join('')}</ul>`
     + (extra > 0 ? `<button class="ghost more-btn">${allReasons ? 'Less' : `More (${extra})`}</button>` : '');
 }
 function bindMore(c) {
@@ -614,7 +615,7 @@ function retryCard(c) {
     <p><b>${esc(TEASER[ex.theme] || TEASER.position)}</b> I’ve taken it back — can you find a better move?</p>
     ${r.last ? (r.last.why ? `<div class="why-not">
         <p class="why-head">${ic('flag')}${esc(r.last.why.headline)}</p>
-        <ul class="reasons open">${r.last.why.reasons.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+        <ul class="reasons open">${r.last.why.reasons.map(x => `<li>${sqText(x)}</li>`).join('')}</ul>
         <div class="row"><button id="show-try">${ic('play')}Show what happens</button><span class="muted small">Then find a better move — one more try.</span></div>
       </div>` : `<p style="color:var(--q-blunder)">Not quite — ${esc(r.last.san)} isn’t it either. One more try.</p>`) : ''}
     ${clues.map(x => `<div class="note" style="min-height:0;margin-top:8px">💡 ${esc(x)}</div>`).join('')}
@@ -705,7 +706,7 @@ function walkTo(i) {
       <button data-tab="bad" class="${walking.tab === 'bad' ? 'on' : ''}">What goes wrong</button>
       <button data-tab="best" class="${walking.tab === 'best' ? 'on' : ''}">The better move</button>
     </div>
-    <div class="note walk-note">${esc(note)}</div>
+    <div class="note walk-note">${sqText(note)}</div>
     <div class="steps">
       <button class="step ${walking.i === -1 ? 'cur' : ''}" data-i="-1">Start</button>
       ${steps.map((st, k) => `<button class="step ${k === walking.i ? 'cur' : ''} ${st.mine ? 'mine' : ''}" data-i="${k}">${esc(st.label)}</button>`).join('')}
@@ -744,12 +745,14 @@ async function finish() {
   for (const x of Object.values(g.judgments)) { const j = x.firstTry || x; if (counts[j.kind] !== undefined) counts[j.kind]++; losses.push(j.drop || 0); }
   const you = 'You', comp = 'Computer (' + levelName(g.level) + ')';
   try {
-    await api('games', {
+    const res = await api('games', {
       white: g.userColor === 'w' ? you : comp, black: g.userColor === 'w' ? comp : you,
       user_color: g.userColor === 'w' ? 'white' : 'black', result: g.over.result, level: g.level,
       pgn: chess.pgn({ Event: 'Chess Coach', White: g.userColor === 'w' ? you : comp, Black: g.userColor === 'w' ? comp : you, Result: g.over.result }),
       start_fen: g.startFen, moves: g.moves, blunders: counts.blunder, mistakes: counts.mistake, inaccuracies: counts.inaccuracy, losses,
     });
+    showXp(res);
+    if (res.new_level) setTimeout(() => toast(`First win at ${levelName(g.level)}! +50 XP`, 4000), 1200);
     g.saved = true;
     save();
   } catch (e) { toast('Couldn’t save the game: ' + e.message); }

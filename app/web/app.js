@@ -5,8 +5,9 @@ import * as puzzles from './puzzles.js';
 import * as openings from './openings.js';
 import * as settingsPage from './settings.js';
 import { watch as watchDropdowns } from './dropdown.js';
-import { sound, STYLES as SOUND_STYLES } from './sounds.js';
+import { sound, STYLES as SOUND_STYLES, play as playSound } from './sounds.js';
 import { warmLabels } from './coach.js';
+import { Board } from './board.js';
 
 const VIEWS = { home, play, puzzles, openings, settings: settingsPage };
 
@@ -59,6 +60,14 @@ function applyLook() {
 }
 document.getElementById('refresh').onclick = () => location.reload();
 
+// Hovering a square name in an explanation lights it up on the current board.
+for (const [type, on] of [['mouseover', true], ['mouseout', false]]) {
+  document.addEventListener(type, e => {
+    const t = e.target.closest && e.target.closest('.sq-link');
+    if (t && Board.active && document.contains(Board.active.el)) Board.active.peek(t.dataset.sq, on);
+  });
+}
+
 // The rail's tab slides to the open page and joins the sheet.
 function placeRailTab() {
   const tab = document.getElementById('rail-tab'), a = document.querySelector('.rail a[aria-current="page"]');
@@ -86,6 +95,12 @@ export function toast(msg, ms = 2600, action = null) {
   if (!action || ms) toastTimer = setTimeout(() => { t.hidden = true; }, ms);   // ms 0 with an action: stays until used
 }
 
+/**
+ * Text with square names ("e4", "c4") made hoverable: hovering one lights it up
+ * on the board. Use instead of esc() for explanations.
+ */
+export const sqText = s => esc(s).replace(/\b([a-h][1-8])\b/g, '<span class="sq-link" data-sq="$1">$1</span>');
+
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function when(t) {
@@ -110,10 +125,60 @@ export async function refreshBadge() {
   try {
     const h = await api('home');
     document.getElementById('nav-due').textContent = h.puzzles_due || '';
-    const st = document.getElementById('streak');
-    st.hidden = !h.streak;
-    st.textContent = `🔥 ${h.streak} day${h.streak === 1 ? '' : 's'}`;
+    if (h.xp) updateGoal(h.xp);
   } catch (e) { /* ignore */ }
+}
+
+/** The top bar's daily-goal ring and streak. */
+export function updateGoal(x) {
+  const g = document.getElementById('goal');
+  g.hidden = false;
+  const pct = Math.min(100, Math.round(100 * x.today / x.goal));
+  g.querySelector('.fill').setAttribute('stroke-dasharray', `${pct} 100`);
+  g.classList.toggle('done', x.done_today);
+  document.getElementById('goal-streak').textContent = x.streak;
+  g.title = `${x.today} / ${x.goal} XP today · ${x.streak}-day streak${x.freezes ? ` · ${x.freezes} streak freeze${x.freezes > 1 ? 's' : ''}` : ''}`;
+}
+
+/**
+ * After something that earns XP (r = {xp, goal_reached, state}): a "+10 XP" pop
+ * by the goal ring, and a celebration when it completes today's goal.
+ */
+export function showXp(r) {
+  if (!r || !r.state) return;
+  updateGoal(r.state);
+  if (!r.xp) return;
+  const g = document.getElementById('goal'), box = g.getBoundingClientRect();
+  const pop = document.createElement('div');
+  pop.className = 'xp-pop';
+  pop.textContent = `+${r.xp} XP`;
+  pop.style.left = box.left + box.width / 2 + 'px';
+  pop.style.top = box.bottom + 4 + 'px';
+  document.body.appendChild(pop);
+  setTimeout(() => pop.remove(), 1400);
+  g.classList.remove('bump'); void g.offsetWidth; g.classList.add('bump');
+  if (r.goal_reached) celebrate(r.state);
+}
+
+function celebrate(x) {
+  toast(`Daily goal reached — ${x.streak}-day streak! 🔥`, 4000);
+  try { playSound('check'); } catch (e) { /* no sound */ }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const g = document.getElementById('goal').getBoundingClientRect();
+  const colors = ['#e9b44c', '#d23a2c', '#3a9a5b', '#2f7fc0', '#fdfaf5'];
+  for (let i = 0; i < 28; i++) {
+    const c = document.createElement('i');
+    c.className = 'confetti';
+    const a = Math.random() * Math.PI - Math.PI, d = 60 + Math.random() * 120;
+    c.style.left = g.left + g.width / 2 + 'px';
+    c.style.top = g.top + g.height / 2 + 'px';
+    c.style.background = colors[i % colors.length];
+    c.style.setProperty('--dx', `${Math.cos(a) * d * -1}px`);
+    c.style.setProperty('--dy', `${Math.abs(Math.sin(a)) * d + 40}px`);
+    c.style.setProperty('--r', `${Math.random() * 540 - 270}deg`);
+    document.body.appendChild(c);
+    setTimeout(() => c.remove(), 1300);
+  }
 }
 
 /**

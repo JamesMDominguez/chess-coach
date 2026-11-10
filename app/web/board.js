@@ -39,6 +39,7 @@ export class Board {
     this.marks = {};      // square → class name (e.g. 'good', 'bad', 'hint')
     this.arrowList = [];
     this.movable = null;
+    Board.active = this;   // the board that squares named in explanations point at (app.js)
     el.classList.add('board');
     el.innerHTML = `<div class="squares"></div><svg class="arrows" viewBox="0 0 800 800"></svg><div class="promo" hidden></div>`;
     this.sq = el.querySelector('.squares');
@@ -232,6 +233,12 @@ export class Board {
         window.addEventListener('pointerdown', away, true);
       });
     });
+  }
+
+  /** Light up a square while its name is hovered in an explanation (no redraw). */
+  peek(name, on) {
+    const s = sqIndex(name), cell = this.sq.querySelector(`[data-s="${s}"]`);
+    if (cell) cell.classList.toggle('peek', on);
   }
 
   /** Brief flash on squares (e.g. a wrong move). */

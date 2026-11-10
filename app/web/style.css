@@ -833,3 +833,80 @@ html[data-nav="switch"]::view-transition-new(page) { animation-name: vt-rise-in;
 /* Small key labels on buttons (keyboard shortcuts). */
 kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px 5px; margin-left: 4px; border-radius: 5px;
   background: color-mix(in srgb, currentColor 14%, transparent); border: 1px solid color-mix(in srgb, currentColor 22%, transparent); opacity: .85; }
+
+/* ------------------------------------------------------------------ daily goal and XP */
+.goal { display: inline-flex; align-items: center; gap: 4px; padding: 0 10px 0 4px; height: 40px; border-radius: var(--md-sys-shape-corner-medium); text-decoration: none; color: var(--ink); font-weight: 700; font-size: var(--md-sys-typescale-body-small); position: relative; }
+.goal[hidden] { display: none; }
+.goal:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.goal-ring { width: 32px; height: 32px; transform: rotate(-90deg); }
+.goal-ring circle { fill: none; stroke-width: 3.5; }
+.goal-ring .track { stroke: color-mix(in srgb, var(--accent) 22%, transparent); }
+.goal-ring .fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 600ms var(--md-sys-motion-easing-emphasized-decelerate); }
+.goal.done .goal-ring .fill { stroke: var(--q-good); }
+.goal-flame { position: absolute; left: 13px; font-size: 14px; filter: grayscale(.8) opacity(.6); }
+.goal.done .goal-flame { filter: none; }
+.goal.bump { animation: goal-bump 500ms var(--md-sys-motion-spring-fast-spatial); }
+@keyframes goal-bump { 40% { transform: scale(1.12); } }
+.xp-pop { position: fixed; z-index: 90; transform: translateX(-50%); pointer-events: none; font-weight: 800; font-size: 13px; color: var(--accent-ink);
+  background: var(--accent); padding: 3px 10px; border-radius: 99px; box-shadow: 0 4px 14px rgba(0,0,0,.25); animation: xp-pop 1.4s var(--md-sys-motion-easing-emphasized-decelerate) forwards; }
+@keyframes xp-pop { 0% { opacity: 0; transform: translate(-50%, -6px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, 4px) scale(1.05); } 75% { opacity: 1; transform: translate(-50%, 10px); } 100% { opacity: 0; transform: translate(-50%, 18px); } }
+.confetti { position: fixed; z-index: 95; width: 7px; height: 11px; border-radius: 2px; pointer-events: none; animation: confetti 1.2s cubic-bezier(.2, .6, .4, 1) forwards; }
+@keyframes confetti { to { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .xp-pop { animation-duration: 1ms; } .goal.bump { animation: none; } }
+
+/* Today: the goal card. */
+.goal-card { display: grid; grid-template-columns: 1.3fr 1fr; gap: 28px; margin-bottom: 16px; }
+.goal-main { display: flex; gap: 22px; align-items: center; }
+.goal-text h2 { margin-bottom: 4px; }
+.goal-text .btn { margin-top: 10px; }
+.daily-ring { position: relative; width: 110px; height: 110px; flex: none; margin: 0 auto; }
+.daily-ring.big { width: 128px; height: 128px; }
+.daily-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.daily-ring circle { fill: none; stroke-width: 3.2; }
+.daily-ring .track { stroke: color-mix(in srgb, var(--accent) 20%, transparent); }
+.daily-ring .fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 800ms var(--md-sys-motion-easing-emphasized-decelerate); }
+.daily-ring.done .fill { stroke: var(--q-good); }
+.daily-ring span { position: absolute; inset: 0; display: grid; place-items: center; font: 600 28px/1 var(--serif); }
+.daily-ring span small { font: 500 13px var(--sans); color: var(--muted); }
+.daily-ring.done span { font-size: 40px; }
+.goal-side { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.week-bars { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 110px; align-items: end; }
+.wb { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
+.wb i { width: 100%; max-width: 22px; min-height: 3px; border-radius: 5px 5px 2px 2px; background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.wb.met i { background: var(--accent); }
+.wb span { font-size: var(--md-sys-typescale-label-small); color: var(--muted); height: 12px; }
+.wb-goal { position: absolute; left: 0; right: 0; border-top: 1.5px dashed color-mix(in srgb, var(--accent) 70%, transparent); }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal i { aspect-ratio: 1; border-radius: 4px; background: var(--row); max-width: 22px; }
+.cal i.pad { background: transparent; }
+.cal i.some { background: color-mix(in srgb, var(--accent) 30%, var(--row)); }
+.cal i.done { background: var(--accent); }
+.cal i.frozen { background: #7fb3e0; }
+.cal i.missed { background: color-mix(in srgb, var(--q-blunder) 35%, var(--row)); }
+.cal i.today { outline: 2px solid var(--ink); outline-offset: 1px; }
+/* Daily practice's end screen. */
+.daily-done { max-width: 620px; margin: 30px auto; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+@media (max-width: 1250px) { .goal-card { grid-template-columns: 1fr; } }
+
+/* A line as readable steps (Puzzles' Idea card). */
+.steps-list { list-style: none; margin: 10px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.steps-list li { display: grid; grid-template-columns: 74px 1fr; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: var(--md-sys-shape-corner-small); cursor: pointer; }
+.steps-list li:hover { background: var(--row); }
+.steps-list li.cur { background: var(--accent-soft); }
+.steps-list li b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.steps-list li.theirs b, .steps-list li.theirs span { color: var(--muted); }
+.steps-list li span { font-size: var(--md-sys-typescale-body-small); }
+
+/* Readability: explanations are sentences, so plain sans text at a good size. */
+.coachcard .prompt { font: 600 var(--md-sys-typescale-title-medium)/1.4 var(--sans); letter-spacing: -.005em; margin: 8px 0 10px; }
+.coachcard .lastmove { color: var(--ink); font-size: var(--md-sys-typescale-body-large); margin: 0 0 8px; }
+.coachcard .origin { font-size: var(--md-sys-typescale-body-medium); color: var(--muted); }
+.coachcard .reasons li, .coachcard .idea, .why-not li { font-size: var(--md-sys-typescale-body-large); line-height: 1.5; }
+.steps-list li span { font-size: var(--md-sys-typescale-body-medium); }
+.steps-list li.theirs b, .steps-list li.theirs span { color: color-mix(in srgb, var(--ink) 78%, transparent); }
+.coachcard .legend { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: var(--md-sys-typescale-body-small); color: var(--muted); }
+.coachcard .legend .lg-red { width: 18px; height: 4px; border-radius: 2px; background: #c8402f; flex: none; }
+/* Square names in explanations: hover to light the square up on the board. */
+.sq-link { font-weight: 650; border-bottom: 1.5px dotted color-mix(in srgb, var(--accent) 70%, transparent); cursor: help; }
+.sq-link:hover { color: var(--accent-text); border-bottom-style: solid; }
+.sq.peek::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 5px var(--accent); background: color-mix(in srgb, var(--accent) 25%, transparent); z-index: 3; pointer-events: none; }

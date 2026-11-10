@@ -286,7 +286,7 @@ export function explain(fen, playedUci, j) {
   // 1. Walking into mate, or missing one.
   if (j.after && j.after.mate < 0) {
     flags.mate = true;
-    R.push(-j.after.mate === 1 ? `It allows checkmate: ${replySan}.` : `It lets ${SIDE[them]} force checkmate in ${-j.after.mate}: ${out.replyLine}.`);
+    R.push(-j.after.mate === 1 ? `It allows checkmate: ${replySan}.` : `It lets ${SIDE[them]} force checkmate in ${-j.after.mate}, starting with ${replySan}.`);
   }
   if (j.before && j.before.mate > 0 && !(j.after && j.after.mate > 0)) {
     flags.mate = true;
@@ -347,7 +347,7 @@ export function explain(fen, playedUci, j) {
   // 6. Nothing concrete: say what the answer does.
   if (!R.length) {
     R.push(reply.moves[0]
-      ? `It gives ${SIDE[them]} a strong answer: ${replyNote.replace(/\.$/, '')}. The trouble shows a few moves later: ${out.replyLine}.`
+      ? `It gives ${SIDE[them]} a strong answer: ${replyNote.replace(/\.$/, '')}. The real damage comes a few moves later — step through it to see.`
       : `It weakens your position.`);
   }
 
@@ -521,12 +521,12 @@ export function puzzleConcept(fen, playedUci, j) {
       Object.assign(out, { key: 'win', steps,
         prompt: `There’s a way to win ${what}. Look at checks, captures and attacks.`,
         hint: 'Start with forcing moves: checks first, then captures, then attacks.',
-        idea: `${bestSan} wins ${what}${ex.bestLine ? ': ' + ex.bestLine : ''}. Forcing moves — checks, captures, attacks — are where tactics hide.` });
+        idea: `${bestSan} starts it — ${materialStory(best.moves.slice(0, 6), me) || 'you win ' + what}. Forcing moves — checks, captures, attacks — are where tactics hide.` });
     }
   } else if (ex.target !== null && start.board[ex.target] && colorOfPiece(start.board[ex.target]) === me) {
     const sq = ex.target, t = typeOf(start.board[sq]);
     const att = start.attackers(sq, them).length, def = defenders(start, sq, me).length;
-    Object.assign(out, { key: 'save', steps: 1,
+    Object.assign(out, { key: 'save', steps: 1, target: sq,
       prompt: att > def ? `Your ${NAME[t]} on ${sqName(sq)} is attacked ${times(att)} and defended ${def ? times(def) : 'by nothing'}. Deal with it.`
         : `Your ${NAME[t]} on ${sqName(sq)} is in danger. Keep it safe.`,
       hint: 'You can move it, defend it, or trade it off — or block the attack.',
@@ -649,4 +649,42 @@ export function whyNot({ fen, uci, best, bestPv, after, replyPv, concept = null 
     : losing ? `${san} doesn’t work — it loses material.`
     : `${san} is playable, but there’s something much stronger.`;
   return { san, verdict: losing ? 'loses' : 'weaker', headline, reasons: reasons.slice(0, 3), threat: ex.threat, target: ex.target, replyLine: ex.replyLine };
+}
+
+/** "in the end you win a queen for a rook" — what each side takes along a line, in words. */
+export function materialStory(moves, me) {
+  const mine = [], theirs = [];
+  for (const m of moves) if (m.captured) (colorOfPiece(m.piece) === me ? mine : theirs).push(typeOf(m.captured));
+  const name = ts => list(ts.sort((a, b) => VALUE[b] - VALUE[a]).map(t => `${article(NAME[t])} ${NAME[t]}`));
+  const net = swing(moves, me);
+  if (!mine.length) return '';
+  if (net <= 0) return '';   // no clear gain in this stretch: the caller says it simply
+  if (!theirs.length) return `you win ${name(mine)}`;
+  return `in the end you win ${name(mine)} for ${name(theirs)}`;
+}
+
+/**
+ * What to draw on the board at the start of a puzzle, so the words have a picture:
+ * for "save your piece", every attacker (red) and defender (green) of the piece;
+ * otherwise, what the opponent's last move attacks (red).
+ * Returns {arrows: [{from,to,kind}], marks: {square: kind}, legend}.
+ */
+export function puzzleVisuals(fen, prevUci, concept) {
+  const c = new Chess(fen), me = c.turn, them = other(me);
+  const arrows = [], marks = {};
+  if (concept && concept.key === 'save' && concept.target !== undefined && concept.target !== null && c.board[concept.target]) {
+    const sq = concept.target;
+    for (const a of c.attackers(sq, them)) arrows.push({ from: a, to: sq, kind: 'bad' });
+    for (const d of defenders(c, sq, me)) arrows.push({ from: d, to: sq, kind: 'best' });
+    marks[sq] = 'bad';
+    return { arrows, marks, legend: arrows.some(a => a.kind === 'best') ? 'red: attacking it · green: defending it' : 'red: attacking it — nothing defends it' };
+  }
+  if (prevUci) {
+    const to = sqIndex(prevUci.slice(2, 4));
+    if (c.board[to] && colorOfPiece(c.board[to]) === them) {
+      for (const t of threatsFrom(c, to).filter(x => typeOf(c.board[x]) !== 'k')) { arrows.push({ from: to, to: t, kind: 'bad' }); marks[t] = 'bad'; }
+      if (c.inCheck()) marks[c.kingSquare(me)] = 'bad';
+    }
+  }
+  return { arrows, marks, legend: arrows.length ? 'red: what their last move attacks' : '' };
 }

@@ -1,5 +1,5 @@
 // Settings: Chess.com username, opponent level, appearance and board colours.
-import { state, saveSettings, esc, toast } from './app.js';
+import { state, saveSettings, esc, toast, refreshBadge } from './app.js';
 import { ic } from './icons.js';
 import { STYLES, preview } from './sounds.js';
 
@@ -12,6 +12,9 @@ export async function show(el) {
         <input type="text" id="user" value="${esc(s.chesscom_user)}" placeholder="username"></label>
       <label class="field">Default opponent
         <select id="level">${s.levels.map((l, i) => `<option value="${i + 1}" ${s.level == i + 1 ? 'selected' : ''}>${l.name} · ${l.rating}</option>`).join('')}</select></label>
+      <label class="field">Daily goal <span class="muted">XP to earn each day to keep your streak going.</span>
+        <div class="seg" id="daily_goal">${[[20, 'Casual · 20'], [50, 'Regular · 50'], [100, 'Serious · 100']].map(([k, n]) =>
+          `<button data-k="${k}" class="${(+s.daily_goal || 50) === k ? 'on' : ''}">${n}</button>`).join('')}</div></label>
       <label class="field">Appearance
         <div class="seg" id="theme">${[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match Mac']].map(([k, n]) =>
           `<button data-k="${k}" class="${s.theme === k ? 'on' : ''}">${n}</button>`).join('')}</div></label>
@@ -40,6 +43,11 @@ export async function show(el) {
   for (const id of ['show_eval']) {
     el.querySelector('#' + id).onchange = e => saveSettings({ [id]: e.target.checked });
   }
+  el.querySelectorAll('#daily_goal button').forEach(b => b.onclick = async () => {
+    el.querySelectorAll('#daily_goal button').forEach(x => x.classList.toggle('on', x === b));
+    await saveSettings({ daily_goal: +b.dataset.k });
+    refreshBadge();
+  });
   for (const id of ['theme', 'board']) {
     el.querySelectorAll(`#${id} button`).forEach(b => b.onclick = async () => {
       el.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle('on', x === b));

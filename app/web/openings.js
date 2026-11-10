@@ -1,7 +1,7 @@
 // Openings trainer: learn a line move by move, then drill it from memory.
 import { Chess } from './chess.js';
 import { Board, miniBoard } from './board.js';
-import { api, esc, inTime, topbar, titlePill } from './app.js';
+import { api, esc, inTime, topbar, titlePill, showXp } from './app.js';
 import { OPENINGS, ALL_LINES } from './openings-data.js';
 import { ic } from './icons.js';
 
@@ -224,7 +224,9 @@ async function drillDone() {
   const { c, last } = position(ply);
   board.set(c, { lastMove: last, movable: null });
   const ok = slips === 0;
-  progress = (await api('openings', { line_id: line.id, correct: ok })).progress;
+  const res = await api('openings', { line_id: line.id, correct: ok });
+  progress = res.progress;
+  showXp(res);
   const p = progress[line.id];
   const side = el.querySelector('#side');
   side.innerHTML = `<div class="card coachcard ${ok ? 'best' : 'mistake'}">
