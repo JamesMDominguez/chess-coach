@@ -108,8 +108,24 @@ export function pathHTML(mk, lib) {
       </span>
       <span class="path-name">${esc(c.name)}</span>
       <span class="path-level">${st.locked ? 'Locked' : st.total ? `${'★'.repeat(st.level)}${'☆'.repeat(5 - st.level)}` : 'No puzzles yet'}</span>
+      ${!st.locked && rt(lib, st.key).tries ? `<span class="path-rating" title="Your puzzle rating for this step">${rt(lib, st.key).rating}</span>` : ''}
     </a>`;
   }).join('')}</div>`;
+}
+
+/** Your puzzle rating for a step (from library puzzles), or the starting 700. */
+const rt = (lib, key) => ((lib && lib.ratings) || {})[key] || { rating: 700, tries: 0, week_ago: 700 };
+
+/** A step's rating: the number, how it moved this week, and what it means. */
+function ratingHTML(r) {
+  const d = r.rating - r.week_ago;
+  return `<div class="step-rating">
+    <div><div class="stat">${r.tries ? r.rating : '—'}</div><div class="muted small">your puzzle rating</div></div>
+    <p class="small muted">${r.tries >= 5
+      ? `${d > 0 ? `<b class="up">▲ ${d}</b> this week. ` : d < 0 ? `<b class="down">▼ ${-d}</b> this week. ` : ''}From ${r.tries} Lichess puzzles. New puzzles are picked a little above it, so it climbs as you get better.`
+      : r.tries ? `From ${r.tries} puzzle${r.tries > 1 ? 's' : ''} so far: it settles after about 5. New puzzles are picked a little above it.`
+      : 'Solve a few Lichess puzzles here to get a rating (everyone starts at 700). Each puzzle is rated by how many Lichess players solve it.'}</p>
+  </div>`;
 }
 
 /** One step's page: the lesson, your level and what the next one needs, and Practise. */
@@ -132,6 +148,7 @@ export function stepHTML(key, mk, lib) {
     <div class="card step-progress">
       <div class="bar"><i style="width:${st.level >= 5 ? 100 : Math.round(100 * (st.right - (LEVELS[st.level - 1] || 0)) / (LEVELS[st.level] - (LEVELS[st.level - 1] || 0)))}%"></i></div>
       <p>${esc(progress)}</p>
+      ${st.locked ? '' : ratingHTML(rt(lib, key))}
       <div class="row">
         ${st.total && !st.locked ? `<a class="btn primary" href="#puzzles/path/${key}">${ic('target')}${st.level ? 'Practise · level ' + Math.min(5, st.level + 1) : 'Start level 1'}</a>` : ''}
         ${st.own ? `<a class="btn" href="#puzzles/all/${key}">${ic('puzzle')}Your ${st.own} from games</a>` : st.total ? '' : `<a class="btn" href="#play">${ic('pawn')}Play a game</a>`}

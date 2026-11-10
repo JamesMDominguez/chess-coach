@@ -39,8 +39,8 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
   - `app/tools/filter_lichess.py` regenerates it.
   - The server loads it into the `library` table on first run.
   - Endpoints:
-    - `GET /api/library/pick?concept=&n=`: the target rating rises with how many you've solved
-    - `GET /api/library/progress`
+    - `GET /api/library/pick?concept=&n=`: picks puzzles about 40 above your rating for that step
+    - `GET /api/library/progress`: includes `ratings`, your rating per step (`step_ratings`: Elo from first tries, starts at 700, K 48 then 28)
     - `POST /api/library/<id>/answer`: a missed puzzle is added to your own puzzles with source `lichess`
 
 ## Working rules (from the user)
@@ -55,5 +55,4 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
 - Use line icons from `icons.js` (`ic('name')`), not emoji. Concept icons are `c-<concept>`.
 
 ## Ideas suggested but not started
-- Gamification: reminder notifications. (Badges and the ladder are done.)
-- Showing "rated N" difficulty more prominently, or a per-step Lichess rating so the user can see progress.
+- Gamification: reminder notifications. (Badges, the ladder, icons and puzzle ratings are done.)

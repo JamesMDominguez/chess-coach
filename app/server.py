@@ -748,27 +748,47 @@ def library_row(r):
     return d
 
 
+def step_ratings(con):
+    """Your puzzle rating for each path step, worked out like a chess rating from your
+    first tries at library puzzles (rated by Lichess), oldest first: starts at 700, goes
+    up more for solving a harder puzzle, down more for missing an easier one.
+    Returns {step: {rating, tries, week_ago}}."""
+    week_ago = time.time() - 7 * DAY
+    out = {}
+    for r in con.execute("select step, rating, solved, last_tried from library where attempts > 0 and step is not null order by last_tried"):
+        st = out.setdefault(r["step"], {"rating": 700.0, "tries": 0, "week_ago": 700.0})
+        expected = 1 / (1 + 10 ** ((r["rating"] - st["rating"]) / 400))
+        k = 48 if st["tries"] < 10 else 28
+        st["rating"] += k * ((1 if r["solved"] else 0) - expected)
+        st["tries"] += 1
+        if (r["last_tried"] or 0) < week_ago:
+            st["week_ago"] = st["rating"]
+    return {k: {"rating": round(v["rating"]), "tries": v["tries"], "week_ago": round(v["week_ago"])} for k, v in out.items()}
+
+
 def api_library_pick(q):
-    """Library puzzles for a path step, near your level: the target rating starts at 700
-    and rises 60 per puzzle of that step you've solved. Save your piece and Stop the
-    threat both draw from the "defend" puzzles (the page tells them apart)."""
+    """Library puzzles for a path step, near your level: a little above your rating for
+    that step (700 to start). Save your piece and Stop the threat both draw from the
+    "defend" puzzles (the page tells them apart)."""
     step = (q.get("concept") or [""])[0]
     n = int((q.get("n") or ["5"])[0])
     pool = "defend" if step in ("save", "threat") else step
     with db() as con:
-        solved = con.execute("select coalesce(sum(solved), 0) s from library where step = ?", (step,)).fetchone()["s"]
-        target = min(1550, 700 + 60 * solved)
+        mine = step_ratings(con).get(step, {"rating": 700})["rating"]
+        target = max(650, min(1550, mine + 40))
         rows = con.execute("""select * from library where concept = ? and solved = 0 and attempts < 2
                               order by abs(rating - ?), popularity desc limit ?""", (pool, target, n)).fetchall()
-    return {"puzzles": [library_row(r) for r in rows], "target": target}
+    return {"puzzles": [library_row(r) for r in rows], "target": target, "rating": mine}
 
 
 def api_library_progress(q):
-    """Right-first-time library solves per path step (they count toward levels)."""
+    """Right-first-time library solves per path step (they count toward levels), and your rating for each step."""
     with db() as con:
         rows = con.execute("select step, sum(solved) s from library group by step").fetchall()
         left = con.execute("select concept, count(*) n from library where solved = 0 and attempts < 2 group by concept").fetchall()
-    return {"solved": {r["step"]: r["s"] for r in rows if r["s"]}, "available": {r["concept"]: r["n"] for r in left}}
+        ratings = step_ratings(con)
+    return {"solved": {r["step"]: r["s"] for r in rows if r["s"]}, "available": {r["concept"]: r["n"] for r in left},
+            "ratings": ratings}
 
 
 def api_library_answer(b, lid):
@@ -798,6 +818,7 @@ def api_library_answer(b, lid):
                     add_puzzle(con, None, "lichess", b["fen"], int(b["fen"].split()[5]), b["uci"], b.get("san"), j,
                                prev_uci=b.get("prev_uci"))
                     out["added"] = True
+        out["step_rating"] = step_ratings(con).get(step)
         out["state"] = xp_state(con)
     return out
 

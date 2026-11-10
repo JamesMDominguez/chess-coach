@@ -13,6 +13,7 @@ let wrong = null;      // your last wrong try: {fen (after it), uci, why, replyP
 let hintLevel = 0;      // 0 none, 1 the concept's hint, 2 which piece
 let line = null;       // playing out a forcing line: {chess, at (index in best_pv), done, need}
 let session = null;   // this sitting: {total, finished: Set of ids, right, streak, best}
+let ratings = {};     // your puzzle rating per path step: {step: {rating, tries, week_ago}} (library puzzles)
 let practice = null;   // practising one kind: {name, short, tip, back, icon, match(p)} (#puzzles/theme/… or #puzzles/concept/…)
 
 export async function show(root, args = []) {
@@ -41,6 +42,7 @@ export async function show(root, args = []) {
         : 'Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.'}</p></div></div>
     <div id="body"></div></div>`;
   pageTopbar();
+  api('library/progress').then(r => { ratings = r.ratings || {}; if (cur && cur.lib && phase === 'solve' && !tries) renderSide(); }).catch(() => {});
   await load();
 }
 
@@ -180,7 +182,9 @@ async function stepPage(key) {
   const id = epoch, mk = (await api('mistakes')).mistakes;
   if (id !== epoch) return;
   topbar({ left: titlePill({ back: '#puzzles', icon: ic('coach'), title: esc(CONCEPTS[key].name), sub: `step ${PATH.indexOf(key) + 1} of ${PATH.length}` }) });
-  el.innerHTML = `<div class="page">${stepHTML(key, mk, await api('library/progress'))}</div>`;
+  const lib = await api('library/progress');
+  ratings = lib.ratings || {};
+  el.innerHTML = `<div class="page">${stepHTML(key, mk, lib)}</div>`;
 }
 
 /** The end of a path session: level progress, a level-up celebration, what's next. */
@@ -278,19 +282,38 @@ function layout() {
 
 const SOURCE = { coach: 'a game against the coach', chesscom: 'one of your Chess.com games', lichess: 'a Lichess puzzle' };
 
+/**
+ * How hard a library puzzle is for you: its Lichess rating, and a word comparing
+ * it with your rating for this step (warm-up, your level, stretch).
+ */
+function difficultyChip(p) {
+  const mine = (ratings[conceptKey(p)] || { rating: 700 }).rating, d = p.rating - mine;
+  const [cls, word, tip] = d < -100 ? ['easy', 'Warm-up', 'easier than your rating']
+    : d <= 100 ? ['level', 'Your level', 'close to your rating'] : ['hard', 'Stretch', 'harder than your rating'];
+  return `<span class="diff-chip ${cls}" title="Rated ${p.rating} by Lichess players: ${tip} for this step (${mine})."><i></i>${word} · ${p.rating}</span>`;
+}
+
+/** After a first try at a library puzzle: your new rating for the step and how it moved. */
+function ratingChangeHTML(rc, name) {
+  const d = rc.after - rc.before;
+  return `<p class="rating-change ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">Your ${esc(name.toLowerCase())} rating: <b>${rc.after}</b>
+    <span>${d > 0 ? '▲ ' + d : d < 0 ? '▼ ' + -d : 'no change'}</span></p>`;
+}
+
 function renderSide(result) {
   const c = new Chess(cur.fen), side = c.turn === 'w' ? 'White' : 'Black';
   const left = queue.length;
   const s = el.querySelector('#side');
   const concept = conceptOf(cur);
   const chip = `<span class="concept-chip">${concept.icon} ${esc(concept.name)}</span>`;
-  const origin = cur.lib ? `From the Lichess puzzle collection · rated ${cur.rating}.` : `In ${SOURCE[cur.source] || 'a game'} you played <b>${esc(cur.played_san || cur.played_uci)}</b> here${cur.move_number ? ' (move ' + cur.move_number + ')' : ''} — a ${esc(cur.kind)}.`;
+  const diff = cur.lib ? difficultyChip(cur) : '';
+  const origin = cur.lib ? `From the Lichess puzzle collection.` : `In ${SOURCE[cur.source] || 'a game'} you played <b>${esc(cur.played_san || cur.played_uci)}</b> here${cur.move_number ? ' (move ' + cur.move_number + ')' : ''} — a ${esc(cur.kind)}.`;
   let body;
   if (phase === 'solve' || phase === 'line') {
     const last = phase === 'solve' ? lastMoveNote(cur.fen, cur.prev_uci) : '';
     const togo = phase === 'line' ? line.need - line.done : concept.steps;
     body = `<div class="card coachcard concept">
-        <div class="title">${chip}<span class="muted small" style="font-style:normal;font-family:var(--sans)">${side} to move</span></div>
+        <div class="title">${chip}${diff}<span class="muted small" style="font-style:normal;font-family:var(--sans)">${side} to move</span></div>
         ${phase === 'line'
           ? `<p class="prompt"><b>${result === 'lineWrong' ? 'Not that one.' : 'Good! Keep going.'}</b> ${togo} more move${togo > 1 ? 's' : ''} to finish the idea.</p>`
           : `<p class="prompt">${sqText(concept.prompt)}</p>
@@ -312,7 +335,8 @@ function renderSide(result) {
     const ex = cur.lib ? null : explain(cur.fen, cur.played_uci, puzzleJudgment(cur));
     const good = phase === 'solved';
     body = `<div class="card coachcard ${good ? 'best' : 'blunder'}">
-        <div class="title">${good ? (result === 'also' ? 'Correct — that works too!' : 'Correct!') : 'The answer'} ${chip}</div>
+        <div class="title">${good ? (result === 'also' ? 'Correct — that works too!' : 'Correct!') : 'The answer'} ${chip}${diff}</div>
+        ${cur.lib && cur.ratingChange ? ratingChangeHTML(cur.ratingChange, concept.name) : ''}
         <h3 class="idea-h">The idea</h3>
         <p class="idea">${sqText(concept.idea)}</p>
         ${stepsHTML()}
@@ -408,6 +432,11 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
     showXp(r);
     if (session && r.correct && tries === 1) session.xp = (session.xp || 0) + (r.xp || 0);
     if (r.added) cur.added = true;
+    const key = conceptKey(cur);
+    if (r.step_rating && tries === 1) {   // only first tries change your rating
+      cur.ratingChange = { before: (ratings[key] || { rating: 700 }).rating, after: r.step_rating.rating };
+      ratings[key] = r.step_rating;
+    }
   } else if (giveUp) {
     r = await api(`puzzles/${cur.id}/answer`, { uci: '-', retry: tries > 1 || (!!practice && !practice.daily && !practice.path) || !!cur.extra });
   } else {

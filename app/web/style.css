@@ -993,3 +993,22 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .path-icon svg.i, .lesson-icon svg.i { width: 1em; height: 1em; }
 .path-icon { display: grid; place-items: center; color: var(--accent-text); }
 .path-step.locked .path-icon { color: var(--muted); }
+
+/* ------------------------------------------------------------------ puzzle difficulty and step ratings */
+.diff-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--md-sys-shape-corner-full);
+  font: 600 var(--md-sys-typescale-label-medium)/1.4 var(--sans); font-style: normal; background: var(--sheet); color: var(--ink); margin-right: 6px; }
+.diff-chip i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.diff-chip.easy i { background: var(--q-good); }
+.diff-chip.level i { background: var(--accent); }
+.diff-chip.hard i { background: var(--q-blunder); }
+.rating-change { margin: 6px 0 2px; font-size: var(--md-sys-typescale-body-medium); }
+.rating-change b { font-size: 1.15em; }
+.rating-change span { margin-left: 6px; font-weight: 600; color: var(--muted); }
+.rating-change.up span, .step-rating .up { color: var(--q-good); }
+.rating-change.down span, .step-rating .down { color: var(--q-blunder); }
+.step-rating { display: flex; gap: 18px; align-items: center; margin: 12px 0 14px; padding: 12px 16px; border-radius: var(--md-sys-shape-corner-large); background: var(--sheet); }
+.step-rating > div { flex: none; text-align: center; min-width: 96px; }
+.step-rating p { margin: 0; }
+.path-rating { font: 600 var(--md-sys-typescale-label-small)/1 var(--sans); color: var(--muted); background: var(--sheet); padding: 3px 8px; border-radius: var(--md-sys-shape-corner-full); }
+.coachcard .title:has(.diff-chip) { flex-wrap: wrap; row-gap: 6px; }
+.diff-chip, .concept-chip { white-space: nowrap; }
