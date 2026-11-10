@@ -915,7 +915,7 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .path { position: relative; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 30px 0 30px; }
 .path::before { content: ""; position: absolute; top: 40px; bottom: 60px; left: 50%; border-left: 3px dashed var(--line); transform: translateX(-50%); }
 .path-step { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--ink); transform: translateX(var(--x)); width: 180px; }
-.path-node { position: relative; width: 86px; height: 86px; border-radius: 50%; background: var(--card); display: grid; place-items: center; box-shadow: 0 4px 0 color-mix(in srgb, var(--accent) 35%, var(--card)), 0 8px 20px rgba(0,0,0,.18); transition: transform var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard); }
+.path-node { position: relative; width: 86px; height: 86px; border-radius: 50%; background: var(--card); display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0,0,0,.22); transition: transform var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard); }
 .path-step:hover .path-node { transform: translateY(-3px); }
 .path-node > svg { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); transform: rotate(-90deg); }
 .path-node circle { fill: none; stroke-width: 2.6; }
@@ -928,12 +928,12 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .path-step.done .path-node { background: color-mix(in srgb, var(--accent) 30%, var(--card)); }
 .path-step.done .fill { stroke: var(--q-good); }
 .path-step.locked { opacity: .5; }
-.path-step.locked .path-node { box-shadow: 0 4px 0 var(--line); }
+.path-step.locked .path-node { box-shadow: none; }
 .path-step.empty .path-node { opacity: .65; }
 .path-step.empty .path-level, .path-step.locked .path-level { color: var(--muted); letter-spacing: 0; font-size: var(--md-sys-typescale-label-medium); }
 .path-bubble { position: absolute; top: -44px; z-index: 2; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 12px; padding: 4px 12px; border-radius: 99px; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.2); animation: bob 1.8s ease-in-out infinite; }
 .path-bubble::after { content: ""; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%) rotate(45deg); width: 10px; height: 10px; background: var(--accent); }
-@keyframes path-pulse { 50% { box-shadow: 0 4px 0 color-mix(in srgb, var(--accent) 35%, var(--card)), 0 0 0 10px color-mix(in srgb, var(--accent) 18%, transparent); } }
+@keyframes path-pulse { 50% { box-shadow: 0 6px 18px rgba(0,0,0,.22), 0 0 0 12px color-mix(in srgb, var(--accent) 16%, transparent); } }
 @keyframes bob { 50% { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .path-step.current .path-node, .path-bubble { animation: none; } }
 
