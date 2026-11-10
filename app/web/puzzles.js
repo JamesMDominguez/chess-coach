@@ -1,11 +1,11 @@
 // Puzzles made from your own mistakes, brought back on a spaced schedule.
 import { Chess, parsePGN, sqIndex } from './chess.js';
-import { Board, miniBoard } from './board.js';
+import { Board } from './board.js';
 import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, topbar, titlePill, showXp } from './app.js';
 import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
 import { ic } from './icons.js';
 import * as catalog from './catalog.js';
-import { lessonCards, pathHTML, pathProgressHTML, pathState, stepHTML, PATH, LEVELS } from './lessons.js';
+import { pathHTML, pathProgressHTML, pathState, PATH } from './lessons.js';
 import { ALL_LINES } from './openings-data.js';
 
 let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
@@ -21,7 +21,7 @@ export async function show(root, args = []) {
   epoch++;
   if (args[0] === 'all') { practice = null; cur = null; return catalog.show(root, args[1]); }   // the catalog (#puzzles/all[/concept])
   if (!args[0] || args[0] === 'lessons') { practice = null; cur = null; return hub(); }              // the Puzzles home page (#puzzles)
-  if (args[0] === 'lesson' && CONCEPTS[args[1]]) { practice = null; cur = null; return stepPage(args[1]); }   // a step of the path
+  if (args[0] === 'lesson') { location.replace('#puzzles'); return; }   // the old step page: the path has it all now
   practice = args[0] === 'theme' && THEMES[args[1]]
     ? { ...THEMES[args[1]], back: '#puzzles', icon: ic('target'), match: p => themeKey(p) === args[1] }
     : args[0] === 'path' && CONCEPTS[args[1]]   // a step of the path: up to 5 puzzles that count toward its levels
@@ -29,9 +29,7 @@ export async function show(root, args = []) {
     : args[0] === 'daily'            // Daily practice: due puzzles + your weakest concept, then a summary
     ? { name: 'Daily practice', short: 'Daily practice', tip: '', daily: true, back: '#home', icon: ic('target'), match: () => true }
     : args[0] === 'one' && args[1]   // one puzzle from the catalog
-    ? { name: 'Puzzle', short: 'Puzzle', tip: '', single: true, back: args[2] === 'path' ? '#puzzles' : '#puzzles/all', icon: ic('puzzle'), match: p => p.id === +args[1] }
-    : args[0] === 'lib' && args[1]   // one Lichess puzzle, picked from a step's popover
-    ? { name: 'Puzzle', short: 'Lichess puzzle', tip: '', single: true, libOne: args[1], back: '#puzzles', icon: ic('puzzle'), match: () => false }
+    ? { name: 'Puzzle', short: 'Puzzle', tip: '', single: true, back: '#puzzles/all', icon: ic('puzzle'), match: p => p.id === +args[1] }
     : args[0] === 'concept' && CONCEPTS[args[1]]
     ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, back: '#puzzles', icon: ic('coach'), match: p => conceptKey(p) === args[1] }
     : null;
@@ -98,10 +96,6 @@ async function load() {
     const extra = weakest ? all.mistakes.filter(x => conceptKey(x) === weakest[0] && !dueIds.has(x.id) && x.box < 4).slice(0, due.length ? 2 : 8) : [];
     extra.forEach(x => { x.extra = true; });
     data = { due: [...due, ...extra], total: due.length + extra.length, boxes: {}, mastered: 0, weakest: weakest && weakest[0], next_due: p.next_due };
-  } else if (practice && practice.libOne) {
-    const r = await api(`library/one?id=${encodeURIComponent(practice.libOne)}`);
-    data = { due: [libPuzzle(r.puzzle)], total: 1, boxes: {}, mastered: 0 };
-    ratings = (await api('library/progress').catch(() => ({}))).ratings || ratings;
   } else if (practice && practice.path) {
     const now = Date.now() / 1000, all = (await api('mistakes')).mistakes;
     const own = all.filter(practice.match).sort((a, b) => (b.due <= now) - (a.due <= now) || a.box - b.box || a.created - b.created);
@@ -132,7 +126,7 @@ function next() {
   if (!cur && practice) {
     el.querySelector('#body').innerHTML = `<div class="card" style="max-width:560px"><h2>Done</h2>
       ${sittingScore()}<p>${practice.single ? 'That’s the one.' : `You’ve been through all ${data.total} of these. The idea to keep in mind: ${esc(practice.tip)}`}</p>
-      <div class="row"><a class="btn primary" href="${practice.single ? practice.back : '#puzzles'}">${ic('puzzle')}${practice.single ? (practice.back === '#puzzles' ? 'Back to the path' : 'Back to all puzzles') : 'Puzzles'}</a><a class="btn" href="#play">${ic('pawn')}Play a game</a></div></div>`;
+      <div class="row"><a class="btn primary" href="${practice.single ? practice.back : '#puzzles'}">${ic('puzzle')}${practice.single ? 'Back to all puzzles' : 'Puzzles'}</a><a class="btn" href="#play">${ic('pawn')}Play a game</a></div></div>`;
     pageTopbar();
     return;
   }
@@ -181,16 +175,6 @@ function libPuzzle(row) {
   c.move(prev);
   return { lib: true, id: 'L' + row.id, libId: row.id, fen: c.fen(), prev_uci: prev, best_uci: row.moves[1], best_pv: row.moves.slice(1),
     reply_pv: [], played_uci: null, played_san: null, kind: null, source: 'lichess', rating: row.rating, libConcept: row.concept, due: Infinity, box: 0 };
-}
-
-/** A step of the path: its lesson, your level and Practise (#puzzles/lesson/<key>). */
-async function stepPage(key) {
-  const id = epoch, mk = (await api('mistakes')).mistakes;
-  if (id !== epoch) return;
-  topbar({ left: titlePill({ back: '#puzzles', icon: ic('coach'), title: esc(CONCEPTS[key].name), sub: `step ${PATH.indexOf(key) + 1} of ${PATH.length}` }) });
-  const lib = await api('library/progress');
-  ratings = lib.ratings || {};
-  el.innerHTML = `<div class="page">${stepHTML(key, mk, lib)}</div>`;
 }
 
 /** The end of a path session: level progress, a level-up celebration, what's next. */

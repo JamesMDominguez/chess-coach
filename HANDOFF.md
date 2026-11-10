@@ -14,7 +14,7 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
   - Every puzzle teaches a concept: free piece, save your piece, stop the threat, fork, pin, mate, win material, plan.
   - A wrong try is explained ("why not"); Space tries again, H gives a hint, S shows what happens.
   - Has a catalog (`#puzzles/all`) and a skill path: 8 steps with 5 levels each, levels at 1/3/6/10/15 right-first-time solves.
-  - The path (`pathHTML` in `lessons.js`, drawn by `renderPath` in `puzzles.js`) is a snake like a game level map: one row per idea (its hex medallion, then 5 level coins), rows alternating direction with U-turns, a Path master reward at the end. Any coin or medallion of an open idea starts `#puzzles/path/<key>`; locked ones say why. The old step page (`#puzzles/lesson/<key>`) is no longer linked.
+  - The path (`pathHTML` in `lessons.js`, drawn by `renderPath` in `puzzles.js`) is a snake like a game level map: one row per idea (its hex medallion, then 5 level coins), rows alternating direction with U-turns, a Path master reward at the end. Any coin or medallion of an open idea starts `#puzzles/path/<key>`; locked ones say why. Old step-page links (`#puzzles/lesson/<key>`) go to the path.
 - **Openings trainer:** lines with spaced repetition (Leitner boxes 0,1,3,7,14,30,60 days).
 - **Gamification:** XP, a daily goal (20/50/100), a streak with freezes (1 per 7 goal days, max 2), and Daily practice.
 - **Badges:** 24 milestones (`BADGES` in `server.py`), worked out from existing data, stored in the `badges` table. Every XP `state` carries `new_badges`; `announceBadges` in `app.js` shows a snackbar and posts `/api/badges/seen`. There's a card on Today and a full shelf at `#home/badges`.
@@ -30,7 +30,7 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
   - `chess.js`: the **only** place chess rules live (perft-tested); the server never parses moves, so pages send FENs and UCI moves
   - `coach.js`: explanations, `whyNot`, `walk`, puzzle concepts, `libraryConcept` / `defendKind`
   - `puzzles.js`: hub, sessions, path steps, daily practice
-  - `lessons.js`: skill path, `pathState(mk, lib)`
+  - `lessons.js`: the skill path (`pathState(mk, lib)`, `pathHTML`, `pathProgressHTML`)
   - `catalog.js`, `play.js`, `openings.js`, `home.js`, `board.js`, `sounds.js`, `icons.js`, `dropdown.js`, `settings.js`, `style.css`
 - `desktop/` holds the Swift WKWebView wrapper.
   - `desktop/build.sh` builds `desktop/build/Chess Coach.app` (bundle id `coach.chess.mac`).
@@ -42,7 +42,6 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
   - Endpoints:
     - `GET /api/library/pick?concept=&n=`: picks puzzles about 40 above your rating for that step
     - `GET /api/library/progress`: includes `ratings`, your rating per step (`step_ratings`: Elo from first tries, starts at 700, K 48 then 28)
-    - `GET /api/library/one?id=`: one puzzle (opened from a step's popover at `#puzzles/lib/<id>`)
     - `POST /api/library/<id>/answer`: a missed puzzle is added to your own puzzles with source `lichess`
 
 ## Working rules (from the user)
