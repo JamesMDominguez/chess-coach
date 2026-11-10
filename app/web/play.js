@@ -2,7 +2,7 @@
 import { Chess, START, sqIndex } from './chess.js';
 import { Board, pieceHTML } from './board.js';
 import { api, state, saveSettings, esc, toast, topbar, titlePill } from './app.js';
-import { explain, hintText, walk, THEMES, whiteShare } from './coach.js';
+import { explain, hintText, walk, THEMES, whiteShare, themeOf, winChance } from './coach.js';
 import { ic } from './icons.js';
 
 const KEY = 'cc-game';
@@ -42,7 +42,13 @@ export async function show(root) {
 export function leave() { if (g) save(); epoch++; walking = null; window.removeEventListener('keydown', walkKeys); }
 
 function walkKeys(e) {
-  if (!walking || (e.target.closest && e.target.closest('input, select, textarea, .menu'))) return;
+  if (e.target.closest && e.target.closest('input, select, textarea, .menu')) return;
+  if (!walking && g && (g.over || viewPly !== null) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    e.preventDefault();
+    stepReview(e.key === 'ArrowRight' ? 1 : -1);
+    return;
+  }
+  if (!walking) return;
   if (e.key === 'ArrowRight') { e.preventDefault(); walkTo(walking.i + 1); }
   if (e.key === 'ArrowLeft') { e.preventDefault(); walkTo(walking.i - 1); }
   if (e.key === 'Escape') { e.preventDefault(); endWalk(); }
@@ -391,6 +397,8 @@ function renderPanel(status) {
 
 /** One or two words on where the game stands, for the status pill. */
 function gameStatus(status) {
+  if (g.over && walking) return ['Walk-through', ''];
+  if (g.over && viewPly !== null) return [`Reviewing · move ${Math.floor(viewPly / 2) + 1}`, ''];
   if (g.over) {
     const won = (g.over.result === '1-0' && g.userColor === 'w') || (g.over.result === '0-1' && g.userColor === 'b');
     return g.over.result === '1/2-1/2' ? ['Draw', ''] : won ? ['You won', 'good'] : ['You lost', 'bad'];
@@ -469,9 +477,23 @@ function renderCoach({ status, hint } = {}) {
     else c.innerHTML = `<div class="title">Looking back</div><p class="muted">The position after move ${Math.floor(viewPly / 2) + 1}.</p>`;
     const b = document.createElement('div');
     b.className = 'row'; b.style.marginTop = '10px';
-    b.innerHTML = `<button id="live">${ic('prev')}${g.over ? 'Show the final position' : 'Back to the game'}</button>`;
+    b.innerHTML = `<button id="rv-prev" title="Previous move (←)" aria-label="Previous move" ${viewPly <= 0 ? 'disabled' : ''}>${ic('prev')}</button>
+      <button id="rv-next" title="Next move (→)" aria-label="Next move">${ic('next')}</button>
+      <span class="muted small">Move ${Math.floor(viewPly / 2) + 1}${viewPly % 2 ? '…' : '.'} · ← → keys</span>
+      <span class="spacer"></span>
+      ${g.over && reviewKeys.includes(viewPly) ? `<button class="tonal" id="rv-nextkey">${reviewKeys.indexOf(viewPly) < reviewKeys.length - 1 ? 'Next key moment' : 'Done'} (${reviewKeys.indexOf(viewPly) + 1}/${reviewKeys.length})${ic('next', true)}</button>` : ''}
+      <button id="live">${g.over ? ic('check') + 'Back to the summary' : ic('prev') + 'Back to the game'}</button>`;
     c.appendChild(b);
     b.querySelector('#live').onclick = () => { viewPly = null; board.arrows([]); render(); };
+    b.querySelector('#rv-prev').onclick = () => stepReview(-1);
+    b.querySelector('#rv-next').onclick = () => stepReview(1);
+    const nk = b.querySelector('#rv-nextkey');
+    if (nk) nk.onclick = () => {
+      const k = reviewKeys.indexOf(viewPly) + 1;
+      viewPly = k < reviewKeys.length ? reviewKeys[k] : null;
+      if (viewPly === null) reviewKeys = [];
+      board.arrows([]); render();
+    };
     return;
   }
   if (g.retry) return retryCard(c);
@@ -706,26 +728,143 @@ async function finish() {
   } catch (e) { toast('Couldn’t save the game: ' + e.message); }
 }
 
+/** Step one move back or forward while reviewing (past the last move = the summary). */
+function stepReview(d) {
+  const last = g.moves.length - 1;
+  let i = viewPly === null ? last + 1 : viewPly;
+  i = Math.max(0, Math.min(last + 1, i + d));
+  viewPly = i > last ? null : i;
+  board.arrows([]);
+  render();
+  const cur = el.querySelector('.moves .m.cur');
+  if (cur) cur.scrollIntoView({ block: 'nearest' });
+}
+
+const eff = j => j.firstTry || j;   // a mistake you then fixed still counts as the mistake
+const PHASE_NAMES = { opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' };
+
+/** Which part of the game a position is in: the first 12 moves, few pieces left, or between. */
+function phaseOf(fen, ply) {
+  if (ply < 24) return 'opening';
+  const pieces = fen.split(' ')[0].replace(/[^nbrqNBRQ]/g, '').length;
+  return pieces <= 6 ? 'endgame' : 'middlegame';
+}
+
+/** White's winning chances (0–100) after each move, from the coach's notes on your moves. */
+function evalSeries() {
+  const pts = [];
+  const me = g.userColor;
+  for (const [k, j] of Object.entries(g.judgments)) {
+    const i = +k;
+    const toWhite = sc => (me === 'w' ? winChance(sc) : 100 - winChance(sc));
+    if (j.before) pts.push([i, toWhite(j.before)]);        // the position before your move (after theirs)
+    if (j.after) pts.push([i + 1, toWhite(j.after)]);      // after your move
+  }
+  pts.sort((a, b) => a[0] - b[0]);
+  return pts;
+}
+
+/** The evaluation graph: white's share above the middle line, a dot on each mistake. Click to jump. */
+function evalGraph(bad) {
+  const pts = evalSeries(), n = Math.max(g.moves.length, 1);
+  if (pts.length < 2) return '';
+  const W = 600, H = 90, x = i => (i / n) * W, y = w => H - (w / 100) * H;
+  const line = pts.map(([i, w], k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)},${y(w).toFixed(1)}`).join(' ');
+  const area = `${line} L${x(pts[pts.length - 1][0]).toFixed(1)},${H} L${x(pts[0][0]).toFixed(1)},${H} Z`;
+  const dots = bad.map(([i, j]) => {
+    const p = pts.find(q => q[0] === i + 1) || pts.find(q => q[0] === i);
+    return p ? `<circle class="gdot ${eff(j).kind}" cx="${x(i + 1).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="5.5"><title>${Math.floor(i / 2) + 1}. ${eff(j).kind}</title></circle>` : '';
+  }).join('');
+  return `<div class="evalgraph" title="Click to see that move">
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><rect class="gbg" width="${W}" height="${H}"/><path class="garea" d="${area}"/>
+        <line class="gmid" x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}"/><path class="gline" d="${line}"/>${dots}</svg>
+      <div class="glabels"><span>Start</span><span>Move ${Math.ceil(n / 2)}</span></div>
+    </div>`;
+}
+
 function finishCard(c) {
   const o = g.over, won = (o.result === '1-0' && g.userColor === 'w') || (o.result === '0-1' && g.userColor === 'b');
   const draw = o.result === '1/2-1/2';
-  const js = Object.entries(g.judgments);
-  const eff = j => j.firstTry || j;   // a mistake you then fixed still counts as the mistake
+  const js = Object.entries(g.judgments).map(([i, j]) => [+i, j]);
   const bad = js.filter(([, j]) => ['blunder', 'mistake', 'inaccuracy'].includes(eff(j).kind));
-  const best = js.filter(([, j]) => j.kind === 'best' && !j.firstTry).length;
+  const count = k => bad.filter(([, j]) => eff(j).kind === k).length;
+  const fixed = bad.filter(([, j]) => j.firstTry && !j.shown).length;
   const losses = js.map(([, j]) => eff(j).drop || 0);
   const acc = losses.length ? Math.round(losses.map(d => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * d) - 3.1669))).reduce((a, b) => a + b, 0) / losses.length) : null;
-  c.className = 'card coachcard ' + (won ? 'best' : draw ? 'inaccuracy' : 'blunder');
-  c.innerHTML = `<div class="title">${won ? 'You won' : draw ? 'Draw' : 'You lost'} ${REASONS[o.reason] || '— ' + esc(o.reason)}</div>
-    <p>${acc !== null ? `Accuracy <b>${acc}%</b> · ` : ''}${best} best moves · ${bad.length ? bad.length + ' to learn from' : 'no mistakes!'}</p>
-    ${bad.length ? `<div class="list">${bad.map(([i, j]) => {
-      const ex = explain(eff(j).fen, eff(j).uci || g.moves[i], eff(j));
-      const fixed = j.firstTry && !j.shown ? ' <span class="tag good">fixed it</span>' : '';
-      return `<div class="item" data-i="${i}" style="cursor:pointer"><span class="tag ${eff(j).kind}">${eff(j).kind}</span>
-        <div class="grow"><b>${Math.floor(i / 2) + 1}${i % 2 ? '…' : '.'} ${esc(ex.played)}</b> <span class="muted">— best was ${esc(ex.best)}</span>${fixed}</div></div>`;
-    }).join('')}</div>
-    <div class="row" style="margin-top:10px"><a class="btn primary" href="#puzzles">${ic('puzzle')}Practise these in Puzzles</a></div>` : ''}`;
-  c.querySelectorAll('.item').forEach(it => it.onclick = () => { viewPly = +it.dataset.i; render(); });
+  const explainOf = ([i, j]) => explain(eff(j).fen, eff(j).uci || g.moves[i], eff(j));
+  const label = i => `${Math.floor(i / 2) + 1}${i % 2 ? '…' : '.'}`;
+
+  // The three moves that cost the most.
+  const key = bad.filter(([, j]) => eff(j).kind !== 'inaccuracy').sort((a, b) => (eff(b[1]).drop || 0) - (eff(a[1]).drop || 0)).slice(0, 3)
+    .sort((a, b) => a[0] - b[0]);
+  // This game's lesson: the most common kind of mistake.
+  const themes = {};
+  for (const [i, j] of bad) { if (eff(j).kind === 'inaccuracy') continue; const t = themeOf(eff(j).fen, eff(j).uci || g.moves[i], eff(j)); themes[t] = (themes[t] || 0) + 1; }
+  const top = Object.entries(themes).sort((a, b) => b[1] - a[1])[0];
+  // A nudge to change level.
+  const nudge = won && acc >= 80 && g.level < 9 ? { level: g.level + 1, text: 'That was comfortable — try a stronger opponent.' }
+    : !won && !draw && (acc ?? 100) < 60 && g.level > 1 ? { level: g.level - 1, text: 'A slightly easier opponent will let you practise without being overwhelmed.' } : null;
+
+  const row = ([i, j], withReason) => {
+    const ex = explainOf([i, j]);
+    return `<div class="item rv-item" data-i="${i}">
+        <span class="tag ${eff(j).kind}">${eff(j).kind}</span>
+        <div class="grow"><b>${label(i)} ${esc(ex.played)}</b> <span class="muted">— better ${esc(ex.best)}</span>
+          ${withReason && ex.reasons[0] ? `<div class="small muted rv-reason">${esc(ex.reasons[0])}</div>` : ''}</div>
+        ${j.firstTry && !j.shown ? `<span class="fixed" title="You found a better move after this mistake">${ic('check')}</span>` : ''}
+        ${withReason ? `<button class="ghost rv-walk" data-i="${i}" title="Walk me through it">${ic('play')}</button>` : ''}
+      </div>`;
+  };
+  const byPhase = {};
+  for (const b of bad) (byPhase[phaseOf(eff(b[1]).fen, b[0])] = byPhase[phaseOf(eff(b[1]).fen, b[0])] || []).push(b);
+
+  c.className = 'card coachcard review ' + (won ? 'best' : draw ? 'inaccuracy' : 'blunder');
+  c.innerHTML = `<div class="title">${won ? 'You won' : draw ? 'Draw' : 'You lost'} <span class="muted rv-why">${REASONS[o.reason] || esc(o.reason)}</span></div>
+    <div class="rv-stats">
+      ${acc !== null ? `<div><b>${acc}%</b><span>accuracy</span></div>` : ''}
+      <div><b class="q-blunder">${count('blunder')}</b><span>blunders</span></div>
+      <div><b class="q-mistake">${count('mistake')}</b><span>mistakes</span></div>
+      <div><b class="q-inacc">${count('inaccuracy')}</b><span>inaccuracies</span></div>
+      ${fixed ? `<div><b class="q-good">${fixed}</b><span>fixed</span></div>` : ''}
+    </div>
+    ${evalGraph(bad)}
+    ${top ? `<div class="note rv-lesson"><b>This game’s lesson: ${esc(THEMES[top[0]].name.toLowerCase())}</b> (${top[1]} time${top[1] > 1 ? 's' : ''}). ${esc(THEMES[top[0]].tip)}
+      <div><a class="btn tonal" href="#puzzles/theme/${top[0]}">${ic('target')}Practise ${esc(THEMES[top[0]].short.toLowerCase())}</a></div></div>` : ''}
+    ${key.length ? `<h3 class="rv-h">Key moments</h3><div class="list">${key.map(k => row(k, true)).join('')}</div>` : '<p>No real mistakes — well played!</p>'}
+    ${bad.length > key.length ? `<details class="rv-all"><summary>Show all ${bad.length}</summary>
+      ${Object.keys(PHASE_NAMES).filter(ph => byPhase[ph]).map(ph => `<h4>${PHASE_NAMES[ph]} <span class="muted">${byPhase[ph].length}</span></h4>
+        <div class="list">${byPhase[ph].map(b => row(b, false)).join('')}</div>`).join('')}</details>` : ''}
+    ${nudge ? `<p class="small muted" style="margin-top:12px">${esc(nudge.text)}</p>` : ''}
+    <div class="row rv-actions">
+      ${bad.length ? `<button class="tonal" id="rv-review">${ic('play')}Review key moments</button>` : ''}
+      <button id="rv-rematch">${ic('repeat')}Rematch</button>
+      ${nudge ? `<button id="rv-level">${ic(nudge.level > g.level ? 'next' : 'prev')}Play level ${nudge.level}</button>` : ''}
+      ${bad.length ? `<a class="btn" href="#puzzles">${ic('puzzle')}Practise these</a>` : ''}
+    </div>`;
+  c.querySelectorAll('.rv-item').forEach(it => it.onclick = e => { if (e.target.closest('.rv-walk')) return; viewPly = +it.dataset.i; render(); });
+  c.querySelectorAll('.rv-walk').forEach(b => b.onclick = () => { const i = +b.dataset.i, j = g.judgments[i]; startWalk(eff(j), eff(j).uci || g.moves[i]); });
+  const graph = c.querySelector('.evalgraph svg');
+  if (graph) graph.onclick = e => {
+    const r = graph.getBoundingClientRect();
+    const ply = Math.round((e.clientX - r.left) / r.width * g.moves.length) - 1;
+    viewPly = Math.max(0, Math.min(g.moves.length - 1, ply)); render();
+  };
+  const rv = c.querySelector('#rv-review');
+  if (rv) rv.onclick = () => { reviewKeys = key.map(k => k[0]); reviewAt = 0; viewPly = reviewKeys[0] ?? null; render(); };
+  c.querySelector('#rv-rematch').onclick = () => rematch(g.level);
+  const lv = c.querySelector('#rv-level');
+  if (lv) lv.onclick = () => rematch(nudge.level);
+}
+
+let reviewKeys = [], reviewAt = 0;   // "Review key moments": the plies to visit, in order
+
+/** A new game at `level`, same colour choice as this one. */
+function rematch(level) {
+  const side = g.userColor;
+  saveSettings({ level });
+  epoch++;
+  g = { id: Date.now(), startFen: START, moves: [], userColor: side, level, coach: g.coach, judgments: {}, over: null, saved: false };
+  save(); rebuild(); viewPly = null; board.setOrientation(side); board.arrows([]); render(); resume();
 }
 
 /** Menu commands from the Mac app (Game menu). */
