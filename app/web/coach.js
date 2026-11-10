@@ -283,8 +283,8 @@ export function explain(fen, playedUci, j) {
   };
   const flags = {};
 
-  if (j.kind === 'best') { out.text = praise(fen, playedUci); return out; }
-  if (j.kind === 'good') { out.text = pick([`Good move. ${bestSan} was a touch sharper, but this works.`, `Solid. ${bestSan} was slightly more precise.`, `That’s fine. The engine liked ${bestSan} a little more.`], fen + playedUci); return out; }
+  if (j.kind === 'best') { out.text = out.say = praise(fen, playedUci); return out; }
+  if (j.kind === 'good') { out.say = pick(['Good move.', 'Nice, that works.', 'Solid.'], fen + playedUci); out.text = pick([`Good move. ${bestSan} was a touch sharper, but this works.`, `Solid. ${bestSan} was slightly more precise.`, `That’s fine. The engine liked ${bestSan} a little more.`], fen + playedUci); return out; }
 
   out.headline = headline(j.before, j.after);
   const R = out.reasons;
@@ -308,6 +308,7 @@ export function explain(fen, playedUci, j) {
     if (lost && net <= -1) {
       out.target = lost.square;
       flags.lost = true;
+      flags.piece = NAME[lost.type];
       const what = `your ${NAME[lost.type]} on ${sqName(lost.square)}`;
       const lead = lost.index ? ` after ${reply.sans.slice(0, lost.index).join(' ')}` : '';
       R.push(sqName(played.to) === sqName(lost.square)
@@ -345,6 +346,7 @@ export function explain(fen, playedUci, j) {
       R.push(`Your ${NAME[typeOf(played.piece)]} on ${sqName(to)} is attacked, and nothing guards it.`);
       out.target = to;
       flags.lost = true;
+      flags.piece = NAME[typeOf(played.piece)];
     }
   }
 
@@ -363,6 +365,14 @@ export function explain(fen, playedUci, j) {
   out.theme = flags.mate ? 'mate' : flags.lost ? 'hanging' : flags.tactic ? 'tactic'
     : /^it wins/.test(out.bestWhy) ? 'missed' : habits.kind || 'position';
   out.rule = RULES[out.theme] || '';
+  // What the voice says: a quick heads-up, not the card read out.
+  out.say = j.after && j.after.mate < 0 ? 'Whoa, that walks into checkmate.'
+    : flags.mate ? 'You had checkmate there!'
+    : flags.lost && flags.piece ? pick([`Oops, that hangs your ${flags.piece}.`, `Careful, your ${flags.piece} can be taken.`], fen)
+    : flags.tactic ? pick(['Careful, that gives them a strong reply.', 'Watch out, they have a shot here.'], fen)
+    : habits.kind === 'king' ? 'Careful with your king.'
+    : habits.kind === 'opening' ? 'That’s an opening slip.'
+    : pick(['That one’s a bit slow.', 'Hmm, there was something better.'], fen);
   out.text = `${out.headline} ${R.join(' ')} Instead, ${bestSan}${out.bestWhy ? ': ' + out.bestWhy : ''}.`;
   return out;
 }
@@ -668,7 +678,13 @@ export function whyNot({ fen, uci, best, bestPv, after, replyPv, concept = null 
     : losing && wa < 35 ? `Not quite. After ${san} you’d ${st === 'equal' ? 'only be equal' : st.replace(/^are /, 'be ')}.`
     : losing ? `Not quite. ${san} loses material.`
     : `${san} is playable, but there’s something much stronger. Have another look.`;
-  return { san, verdict: losing ? 'loses' : 'weaker', headline, reasons: reasons.slice(0, 3), threat: ex.threat, target: ex.target, replyLine: ex.replyLine };
+  const tried = new Chess(fen); tried.move(uci);   // the piece in danger, as it stands after your try
+  const lostPiece = ex.target !== null && tried.board[ex.target] ? NAME[typeOf(tried.board[ex.target])] : '';
+  const say = after && after.mate < 0 ? 'Careful, that lets them checkmate you.'
+    : lostPiece ? `That drops your ${lostPiece}.`
+    : losing ? 'That leaves you worse off.'
+    : 'Playable, but there’s something better.';
+  return { san, verdict: losing ? 'loses' : 'weaker', headline, reasons: reasons.slice(0, 3), threat: ex.threat, target: ex.target, replyLine: ex.replyLine, say };
 }
 
 /** "in the end you win a queen for a rook" — what each side takes along a line, in words. */

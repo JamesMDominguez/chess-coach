@@ -5,7 +5,8 @@
 // Mac's own voices: in the Mac app the Swift wrapper speaks (AVSpeechSynthesizer;
 // Premium/Enhanced sound best); in a browser, the browser's speech.
 // Every explanation card gets a speaker button (added as cards appear), and
-// with Auto-read on, new explanations are read as they come up.
+// with Auto-read on, new explanations are spoken as they come up. A card says
+// its own short line (data-say) rather than reading out what's on screen.
 import { state, api } from './app.js';
 import { ic } from './icons.js';
 
@@ -108,10 +109,16 @@ export function stop() {
 
 function spoke() { if (speakingBtn) speakingBtn.classList.remove('on'); speakingBtn = null; }
 
-/** With Auto-read on: read this card now (a new explanation just appeared). */
+/**
+ * What to say for a card: its own spoken line (data-say: a quick coach's line,
+ * not the card read out) when it has one, otherwise its words.
+ */
+const lineOf = el => (el.dataset && el.dataset.say) || textOf(el);
+
+/** With Auto-read on: say this card's line now (a new explanation just appeared). */
 export function autoSay(el) {
   if (!el || !(state.settings || {}).speech_auto) return;
-  say(textOf(el), el.querySelector('.say-btn'));
+  say(lineOf(el), el.querySelector('.say-btn'));
 }
 
 /** The voices to choose from: [{id, name, quality}], best first (Kokoro's, when set up). */
@@ -163,7 +170,7 @@ export function watch(root) {
     e.preventDefault();
     e.stopPropagation();
     if (b.classList.contains('on')) { stop(); return; }
-    say(textOf(b.closest('.coachcard, .learn-note, .card')), b);
+    say(lineOf(b.closest('.coachcard, .learn-note, .card')), b);
   }, true);
   // Leaving a page stops talking.
   addEventListener('hashchange', stop);

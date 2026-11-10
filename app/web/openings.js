@@ -212,6 +212,8 @@ function renderLearn() {
     </div>
     <div class="card"><h3>The whole line</h3><p class="line">${movesText(ply)}</p></div>
     ${ply >= sans.length ? `<div class="card"><p>That’s the line. Now play it from memory.</p><a class="btn primary" href="#openings/${line.id}/drill">${ic('target')}Drill it</a></div>` : ''}`;
+  const spoken = ply > 0 ? ((NOTES[line.id] || [])[ply - 1] || [])[2] : `Let’s learn the ${line.opening.name}. Press Next to begin.`;
+  if (spoken) side.querySelector('.learn-note').dataset.say = spoken;
   autoSay(side.querySelector('.learn-note'));
   side.querySelector('#first').onclick = () => { ply = 0; renderLearn(); };
   side.querySelector('#prev').onclick = () => step(-1);
@@ -278,14 +280,15 @@ function onMove(mv) {
 function renderDrill(msg) {
   const side = el.querySelector('#side');
   const noteOf = i => ((NOTES[line.id] || [])[i] || [''])[0];
+  const spokenOf = i => ((NOTES[line.id] || [])[i] || [])[2] || '';
   const note = ply > 0 ? noteOf(ply - 1) : null;
   const { last } = ply > 0 ? position(ply) : { last: null };
   side.innerHTML = `${openingBanner(line.opening, line.name)}
     <div class="card coachcard ${msg ? 'mistake' : ''}">
       <div class="title">${msg ? esc(msg) : isYours(ply) ? 'Your move' : '…'}</div>
       <p class="muted">${ply < sans.length ? `Play the ${line.opening.color === 'w' ? 'White' : 'Black'} moves of this line from memory.` : ''}</p>
-      ${msg && noteOf(ply) ? `<div class="note learn-note"><div class="learn-move">Why</div><p>${sqText(noteOf(ply))}</p></div>`
-        : note && !msg ? `<div class="note learn-note"><div class="learn-move">${esc(moveWords(last, ply - 1))}</div><p>${sqText(note)}</p></div>` : ''}
+      ${msg && noteOf(ply) ? `<div class="note learn-note" data-say="${esc(spokenOf(ply))}"><div class="learn-move">Why</div><p>${sqText(noteOf(ply))}</p></div>`
+        : note && !msg ? `<div class="note learn-note" data-say="${esc(spokenOf(ply - 1))}"><div class="learn-move">${esc(moveWords(last, ply - 1))}</div><p>${sqText(note)}</p></div>` : ''}
     </div>
     <div class="card"><div class="bar"><i style="width:${Math.round(100 * ply / sans.length)}%"></i></div>
       <p class="muted small" style="margin-top:6px">${ply} / ${sans.length} moves · ${slips} slip${slips === 1 ? '' : 's'}</p></div>

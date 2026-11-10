@@ -1,5 +1,5 @@
 // Puzzles made from your own mistakes, brought back on a spaced schedule.
-import { Chess, parsePGN, sqIndex } from './chess.js';
+import { Chess, parsePGN, sqIndex, NAME } from './chess.js';
 import { Board } from './board.js';
 import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, topbar, titlePill, showXp, learnSwitch } from './app.js';
 import { pick, explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
@@ -291,6 +291,45 @@ function ratingChangeHTML(rc, name) {
     <span>${d > 0 ? '▲ ' + d : d < 0 ? '▼ ' + -d : 'no change'}</span></p>`;
 }
 
+/**
+ * What the voice says about a puzzle: a quick prompt when it appears, a reaction
+ * when it's solved or shown, a reason when a try fails. Short, and not the card
+ * read out (see speech.js).
+ */
+const SAY_START = {
+  hanging: ['There’s a free piece somewhere. Grab it.', 'Look for something unguarded.', 'Something’s free here. Find it.'],
+  fork: ['Look for a fork.', 'One move can hit two things here.', 'Find the double attack.'],
+  pin: ['There’s a pin to use.', 'Something’s stuck. Make it pay.'],
+  mate: ['There’s a checkmate here. Find it.', 'Mate is on the board. Look at your checks.'],
+  win: ['There’s material to win. Start with forcing moves.', 'Checks, captures, attacks. Something wins here.'],
+  threat: ['They’re threatening something. Stop it.', 'What’s their threat? Deal with it first.'],
+  plan: ['No tactic here. Just improve your position.', 'A quiet move is needed. Make your position better.'],
+};
+const SAY_DONE = { hanging: 'Free piece, grabbed.', fork: 'That fork wins material.', pin: 'The pin pays off.', mate: 'Checkmate!',
+  win: 'That wins material.', save: 'Piece saved.', threat: 'Threat stopped.', plan: 'Good, solid move.' };
+const SAY_SHOWN = { hanging: 'It was a free piece.', fork: 'It was a fork.', pin: 'It was a pin.', mate: 'There was a checkmate.',
+  win: 'There was material to win.', save: 'Your piece needed saving.', threat: 'Their threat needed stopping.', plan: 'This was the best plan.' };
+function spokenFor(concept, result) {
+  const k = concept.key, seed = String(cur.id) + tries;
+  if (phase === 'solve' && !result) {
+    if (k === 'save') {
+      const p = concept.target != null ? new Chess(cur.fen).board[concept.target] : null;
+      const piece = p ? NAME[p.toLowerCase()] : 'piece';
+      return pick([`Your ${piece} is in trouble. Save it.`, `Rescue your ${piece}.`], seed);
+    }
+    if (k === 'threat' && /checkmate/.test(concept.prompt)) return 'They’re threatening mate. Defend!';
+    return pick(SAY_START[k] || ['Your move. What’s going on here?'], seed);
+  }
+  if ((result === 'wrong' || result === 'lineWrong') && wrong) return `${wrong.why.say} Try again.`;
+  if (result === 'wrong') return 'Not quite. Try again.';
+  if (result === 'lineGood') return pick(['Good, keep going.', 'Yes, next move.'], seed + line.done);
+  if (result === 'lineWrong') return 'Not that one.';
+  if (result === 'ok' || result === 'also') return `${pick(['Nice!', 'Yes!', 'Got it!'], seed)} ${SAY_DONE[k] || ''}`;
+  if (phase === 'shown') return `Here’s the answer. ${SAY_SHOWN[k] || ''} Step through the line to see it.`;
+  return '';
+}
+let spokenFor_last = null;   // the puzzle whose prompt was last spoken (say it once, not on every redraw)
+
 function renderSide(result) {
   const c = new Chess(cur.fen), side = c.turn === 'w' ? 'White' : 'Black';
   const left = queue.length;
@@ -339,10 +378,14 @@ function renderSide(result) {
         <button id="replay">${ic('play')}Play through the line</button>
         ${cur.lib ? '' : `<button class="ghost" id="hide" title="Never show this puzzle again">${ic('flag')}Not useful</button>`}</div>`;
   }
-  // Read the feedback aloud: after a wrong try just the "why not" (or "not quite"); when solved, the card.
+  // The voice: a quick prompt when a puzzle appears (once), then a reaction to each answer.
   queueMicrotask(() => {
-    if (result === 'wrong') autoSay(s.querySelector('.why-not') || s.querySelector('.miss'));
-    else if (['ok', 'also'].includes(result) || phase === 'shown') autoSay(s.querySelector('.coachcard'));
+    const card = s.querySelector('.coachcard');
+    if (!card) return;
+    card.dataset.say = spokenFor(concept, result);
+    const fresh = phase === 'solve' && !result && !tries && spokenFor_last !== cur.id;
+    if (fresh) spokenFor_last = cur.id;
+    if (fresh || ['ok', 'also', 'wrong', 'lineWrong'].includes(result) || phase === 'shown') autoSay(card);
   });
   s.innerHTML = body + `<div class="muted small">${practice && practice.single ? '' : practice && (practice.daily || practice.path) ? `${left} to go` : practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
   if (wrong) {

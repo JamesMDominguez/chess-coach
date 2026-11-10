@@ -551,7 +551,8 @@ function showJudgment(ply, c = el.querySelector('#coach'), deciding = false) {
   const ex = explain(j.fen, g.moves[ply], j);
   c.className = 'card coachcard ' + j.kind;
   const bad = isBad(j) || j.kind === 'inaccuracy';
-  if (deciding) queueMicrotask(() => autoSay(c));   // a fresh mistake: read the explanation
+  c.dataset.say = (ex.say || ex.text || '') + (deciding && bad ? ' Want to try again?' : '');
+  if (deciding) queueMicrotask(() => autoSay(c));   // a fresh mistake: a quick heads-up
   c.innerHTML = `<div class="title"><span class="tag ${j.kind}">${esc(ex.title)}</span> ${esc(ex.played)}</div>
     ${bad ? `<p class="headline">${esc(ex.headline)}</p>
       ${reasonsHTML(ex.reasons)}
