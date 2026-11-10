@@ -53,7 +53,8 @@ function card(key, mine, now) {
         <p class="lesson-text">${esc(c.lesson)}</p>
         ${attempts ? `<p class="muted small">You’ve solved ${right} of ${attempts} tries${mastered ? ` · ${mastered} mastered` : ''}.</p>` : ''}
         <div class="row" style="margin-top:12px">
-          ${total ? `<a class="btn primary" href="#puzzles/concept/${key}">${ic('target')}Practise ${total > 1 ? `all ${total}` : 'it'}</a>` : `<a class="btn" href="#play">${ic('pawn')}Play a game</a>`}
+          ${total ? `<a class="btn primary" href="#puzzles/concept/${key}">${ic('target')}Practise ${total > 1 ? `all ${total}` : 'it'}</a>
+            <a class="btn" href="#puzzles/all/${key}">${ic('puzzle')}See them</a>` : `<a class="btn" href="#play">${ic('pawn')}Play a game</a>`}
         </div>
       </div>
     </div>

@@ -639,9 +639,11 @@ def api_puzzles(q):
 
 
 def api_mistakes(q):
-    """Every saved mistake, for the mistake themes on Today and practising one theme."""
+    """Every saved mistake, for the mistake themes on Today and practising one theme.
+    ?hidden=1 also lists the ones marked "Not useful" (for the catalog)."""
     with db() as con:
-        rows = con.execute("select * from puzzles where not hidden order by created desc limit 1000").fetchall()
+        where = "" if q.get("hidden") else "where not hidden"
+        rows = con.execute("select * from puzzles %s order by created desc limit 2000" % where).fetchall()
     return {"mistakes": [puzzle_json(r) for r in rows], "now": time.time()}
 
 

@@ -4,6 +4,7 @@ import { Board } from './board.js';
 import { api, state, saveSettings, esc, toast, inTime, refreshBadge, topbar, titlePill } from './app.js';
 import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS } from './coach.js';
 import { ic } from './icons.js';
+import * as catalog from './catalog.js';
 
 let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
 let hintLevel = 0;      // 0 none, 1 the concept's hint, 2 which piece
@@ -14,8 +15,11 @@ let practice = null;   // practising one kind: {name, short, tip, back, icon, ma
 export async function show(root, args = []) {
   el = root;
   epoch++;
+  if (args[0] === 'all') { practice = null; cur = null; return catalog.show(root, args[1]); }   // the catalog (#puzzles/all[/concept])
   practice = args[0] === 'theme' && THEMES[args[1]]
     ? { ...THEMES[args[1]], back: '#puzzles', icon: ic('target'), match: p => themeOf(p.fen, p.played_uci, puzzleJudgment(p)) === args[1] }
+    : args[0] === 'one' && args[1]   // one puzzle from the catalog
+    ? { name: 'Puzzle', short: 'Puzzle', tip: '', single: true, back: '#puzzles/all', icon: ic('puzzle'), match: p => p.id === +args[1] }
     : args[0] === 'concept' && CONCEPTS[args[1]]
     ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, back: '#lessons', icon: ic('coach'), match: p => conceptOf(p).key === args[1] }
     : null;
@@ -67,8 +71,8 @@ function next() {
   phase = 'solve';
   if (!cur && practice) {
     el.querySelector('#body').innerHTML = `<div class="card" style="max-width:560px"><h2>Done</h2>
-      ${sittingScore()}<p>You’ve been through all ${data.total} of these. The idea to keep in mind: ${esc(practice.tip)}</p>
-      <div class="row"><a class="btn primary" href="#puzzles">${ic('puzzle')}All puzzles</a><a class="btn" href="#play">${ic('pawn')}Play a game</a></div></div>`;
+      ${sittingScore()}<p>${practice.single ? 'That’s the one.' : `You’ve been through all ${data.total} of these. The idea to keep in mind: ${esc(practice.tip)}`}</p>
+      <div class="row"><a class="btn primary" href="${practice.single ? '#puzzles/all' : '#puzzles'}">${ic('puzzle')}${practice.single ? 'Back to all puzzles' : 'Puzzles'}</a><a class="btn" href="#play">${ic('pawn')}Play a game</a></div></div>`;
     pageTopbar();
     return;
   }
@@ -184,7 +188,9 @@ function pageTopbar() {
         <button class="icon-btn" id="tb-skip" title="Skip for now" aria-label="Skip" ${solving ? '' : 'disabled'}>${ic('skip')}</button>
         ${pill}
       </div>` : '',
-    right: T ? '' : `<div class="pillgroup"><button class="tb-btn" id="tb-import" title="Import your Chess.com games">${ic('download')}<span class="label">Import games</span></button></div>`,
+    right: T ? '' : `<div class="pillgroup">
+        <a class="tb-btn" href="#puzzles/all" title="Browse every puzzle">${ic('puzzle')}<span class="label">All puzzles</span></a>
+        <button class="tb-btn" id="tb-import" title="Import your Chess.com games">${ic('download')}<span class="label">Import games</span></button></div>`,
   });
   const $ = id => document.getElementById(id);
   if ($('tb-hint')) {
