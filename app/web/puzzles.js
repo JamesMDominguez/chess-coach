@@ -5,7 +5,7 @@ import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, top
 import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey, themeKey, whyNot, walk, puzzleVisuals } from './coach.js';
 import { ic } from './icons.js';
 import * as catalog from './catalog.js';
-import { lessonCards } from './lessons.js';
+import { lessonCards, pathHTML, pathState, stepHTML, PATH, LEVELS } from './lessons.js';
 import { ALL_LINES } from './openings-data.js';
 
 let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
@@ -20,8 +20,11 @@ export async function show(root, args = []) {
   epoch++;
   if (args[0] === 'all') { practice = null; cur = null; return catalog.show(root, args[1]); }   // the catalog (#puzzles/all[/concept])
   if (!args[0] || args[0] === 'lessons') { practice = null; cur = null; return hub(); }              // the Puzzles home page (#puzzles)
+  if (args[0] === 'lesson' && CONCEPTS[args[1]]) { practice = null; cur = null; return stepPage(args[1]); }   // a step of the path
   practice = args[0] === 'theme' && THEMES[args[1]]
     ? { ...THEMES[args[1]], back: '#puzzles', icon: ic('target'), match: p => themeKey(p) === args[1] }
+    : args[0] === 'path' && CONCEPTS[args[1]]   // a step of the path: up to 5 puzzles that count toward its levels
+    ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, path: args[1], back: `#puzzles/lesson/${args[1]}`, icon: ic('coach'), match: p => conceptKey(p) === args[1] }
     : args[0] === 'daily'            // Daily practice: due puzzles + your weakest concept, then a summary
     ? { name: 'Daily practice', short: 'Daily practice', tip: '', daily: true, back: '#home', icon: ic('target'), match: () => true }
     : args[0] === 'one' && args[1]   // one puzzle from the catalog
@@ -91,6 +94,11 @@ async function load() {
     const extra = weakest ? all.mistakes.filter(x => conceptKey(x) === weakest[0] && !dueIds.has(x.id) && x.box < 4).slice(0, due.length ? 2 : 8) : [];
     extra.forEach(x => { x.extra = true; });
     data = { due: [...due, ...extra], total: due.length + extra.length, boxes: {}, mastered: 0, weakest: weakest && weakest[0], next_due: p.next_due };
+  } else if (practice && practice.path) {
+    const now = Date.now() / 1000, all = (await api('mistakes')).mistakes;
+    const mine = all.filter(practice.match).sort((a, b) => (b.due <= now) - (a.due <= now) || a.box - b.box || a.created - b.created).slice(0, 5);
+    practice.levelBefore = pathState(all).find(s => s.key === practice.path).level;
+    data = { due: mine, total: mine.length, boxes: {}, mastered: 0 };
   } else if (practice) {
     const mk = (await api('mistakes')).mistakes.filter(practice.match);
     data = { due: mk, total: mk.length, boxes: {}, mastered: 0 };
@@ -106,6 +114,7 @@ function next() {
   tries = 0;
   phase = 'solve';
   if (!cur && practice && practice.daily) { dailyDone(); return; }
+  if (!cur && practice && practice.path) { pathDone(); return; }
   if (!cur && practice) {
     el.querySelector('#body').innerHTML = `<div class="card" style="max-width:560px"><h2>Done</h2>
       ${sittingScore()}<p>${practice.single ? 'That’s the one.' : `You’ve been through all ${data.total} of these. The idea to keep in mind: ${esc(practice.tip)}`}</p>
@@ -142,6 +151,44 @@ function drawVisuals() {
 
 /** The puzzle's idea (computed once per puzzle). */
 const conceptOf = p => p.concept || (p.concept = puzzleConcept(p.fen, p.played_uci, puzzleJudgment(p)));
+
+/** A step of the path: its lesson, your level and Practise (#puzzles/lesson/<key>). */
+async function stepPage(key) {
+  const id = epoch, mk = (await api('mistakes')).mistakes;
+  if (id !== epoch) return;
+  topbar({ left: titlePill({ back: '#puzzles', icon: ic('coach'), title: esc(CONCEPTS[key].name), sub: `step ${PATH.indexOf(key) + 1} of ${PATH.length}` }) });
+  el.innerHTML = `<div class="page">${stepHTML(key, mk)}</div>`;
+}
+
+/** The end of a path session: level progress, a level-up celebration, what's next. */
+async function pathDone() {
+  const id = epoch, key = practice.path, before = practice.levelBefore || 0;
+  const all = (await api('mistakes')).mistakes;
+  if (id !== epoch) return;
+  const steps = pathState(all), st = steps.find(s => s.key === key);
+  const up = st.level > before;
+  if (up) {
+    const r = await api('xp', { kind: 'levelup', note: `${key} level ${st.level}` }).catch(() => null);
+    if (r && r.xp) showXp(r);
+    toast(`${CONCEPTS[key].name}: level ${st.level} reached!${r && r.xp ? ' +' + r.xp + ' XP' : ''}`, 4500);
+  }
+  const nextStep = steps[PATH.indexOf(key) + 1];
+  const done = session ? session.finished.size : 0, right = session ? session.right : 0;
+  el.querySelector('#body').innerHTML = `<div class="card daily-done">
+      <span class="tb-tile lesson-icon" style="width:64px;height:64px;font-size:30px">${CONCEPTS[key].icon}</span>
+      <h2>${up ? `Level ${st.level} reached!` : st.level >= 5 ? 'Mastered!' : 'Session done'}</h2>
+      <div class="step-stars big">${[1, 2, 3, 4, 5].map(n => `<span class="${n <= st.level ? 'on' : ''} ${up && n === st.level ? 'pop' : ''}">★</span>`).join('')}</div>
+      <p>${right}/${done} right first time${(session && session.xp) ? ` · +${session.xp} XP` : ''}</p>
+      <p class="muted">${st.level >= 5 ? 'Every level of this step is done.' : `${st.next} more right answer${st.next > 1 ? 's' : ''} to level ${st.level + 1}. Puzzles you got right come back on their schedule; ones you missed come back tomorrow.`}</p>
+      <div class="row" style="justify-content:center;margin-top:12px">
+        ${nextStep && !nextStep.locked && st.level >= 1 ? `<a class="btn primary" href="#puzzles/lesson/${nextStep.key}">${ic('next')}Next step: ${esc(CONCEPTS[nextStep.key].name)}</a>` : ''}
+        <button id="again">${ic('repeat')}Practise again</button>
+        <a class="btn" href="#puzzles">${ic('prev')}Back to the path</a>
+      </div>
+    </div>`;
+  el.querySelector('#again').onclick = () => show(el, ['path', key]);
+  pageTopbar();
+}
 
 /** The end of Daily practice: XP, a perfect-session bonus, the streak, and what's next. */
 async function dailyDone() {
@@ -254,7 +301,7 @@ function renderSide(result) {
         <button id="replay">${ic('play')}Play through the line</button>
         <button class="ghost" id="hide" title="Never show this puzzle again">${ic('flag')}Not useful</button></div>`;
   }
-  s.innerHTML = body + `<div class="muted small">${practice && practice.daily ? `${left} to go in today’s practice` : practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
+  s.innerHTML = body + `<div class="muted small">${practice && (practice.daily || practice.path) ? `${left} to go` : practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
   if (wrong) {
     s.querySelector('#try-again').onclick = tryAgain;
     s.querySelector('#show-what').onclick = playRefutation;
@@ -329,11 +376,11 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   tries++;
   let r;
   if (giveUp) {
-    r = await api(`puzzles/${cur.id}/answer`, { uci: '-', retry: tries > 1 || (!!practice && !practice.daily) || !!cur.extra });
+    r = await api(`puzzles/${cur.id}/answer`, { uci: '-', retry: tries > 1 || (!!practice && !practice.daily && !practice.path) || !!cur.extra });
   } else {
-    r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 || (!!practice && !practice.daily) || !!cur.extra, tolerance: conceptKey(cur) === 'plan' ? 9 : 4,
+    r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 || (!!practice && !practice.daily && !practice.path) || !!cur.extra, tolerance: conceptKey(cur) === 'plan' ? 9 : 4,
       // XP: 10 right first time, 5 with a hint or when practising, none for second tries.
-      practice: (!!practice && !practice.daily) || !!cur.extra, second_try: tries > 1, hinted: hintLevel > 0 });
+      practice: (!!practice && !practice.daily && !practice.path) || !!cur.extra, second_try: tries > 1, hinted: hintLevel > 0 });
     showXp(r);
     if (session && r.correct && tries === 1) session.xp = (session.xp || 0) + (r.xp || 0);
   }
@@ -585,9 +632,9 @@ async function hub() {
       </div>
       <div class="card" id="import"></div>
     </div>
-    <h2 class="hub-h">Lessons</h2>
-    <p class="muted" style="margin:-4px 0 14px">The ideas behind your puzzles. The ones you run into most come first — learn the idea, then practise it on positions from your own games.</p>
-    ${lessonCards(mk.mistakes)}
+    <h2 class="hub-h">Your path</h2>
+    <p class="muted" style="margin:-4px 0 14px">Learn one idea at a time. Each step has 5 levels — earn them by solving its puzzles right first time. The next step opens at level 1.</p>
+    ${pathHTML(mk.mistakes)}
   </div>`;
   renderImport();
 }

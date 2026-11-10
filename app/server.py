@@ -756,7 +756,7 @@ def api_opening_result(b):
 # which covers one missed day by itself.
 
 XP_FOR = {("puzzle", True): 10, ("opening", True): 10, ("opening", False): 4, ("game", True): 20}
-XP_CLIENT = {"fix": 5, "perfect": 10}   # awarded from the page: a fixed game mistake, a perfect session
+XP_CLIENT = {"fix": 5, "perfect": 10, "levelup": 20}   # from the page: a fixed game mistake, a perfect session, a path level
 GOALS = (20, 50, 100)
 
 
@@ -833,6 +833,9 @@ def api_xp_award(b):
     if kind not in XP_CLIENT:
         return {"error": "unknown"}
     with db() as con:
+        # A path level pays out once, however often the page reports it.
+        if kind == "levelup" and con.execute("select 1 from xp where kind = 'levelup' and note = ?", (b.get("note"),)).fetchone():
+            return {"xp": 0, "goal_reached": False, "state": xp_state(con)}
         r = award(con, kind, XP_CLIENT[kind], b.get("note"))
         r["state"] = xp_state(con)
     return r
