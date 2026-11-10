@@ -2,6 +2,7 @@
 import { api, esc, when } from './app.js';
 import { ALL_LINES } from './openings-data.js';
 import { themeCounts } from './coach.js';
+import { ic } from './icons.js';
 
 export async function show(el) {
   const [h, o, mk] = await Promise.all([api('home'), api('openings'), api('mistakes')]);
@@ -29,19 +30,19 @@ export async function show(el) {
         <h3>Puzzles from your mistakes</h3>
         <div class="stat">${h.puzzles_due}</div>
         <p class="muted">${h.puzzles_due ? 'waiting for you today' : h.puzzles_total ? 'nothing due — nice' : 'none yet: play a game or import yours'}</p>
-        <a class="btn ${h.puzzles_due ? 'primary' : ''}" href="#puzzles">${h.puzzles_due ? 'Solve them' : 'Open puzzles'}</a>
+        <a class="btn ${h.puzzles_due ? 'primary' : ''}" href="#puzzles">${ic('puzzle')}${h.puzzles_due ? 'Solve them' : 'Open puzzles'}</a>
       </div>
       <div class="card">
         <h3>Opening lines</h3>
         <div class="stat">${openDue}</div>
         <p class="muted">${openDue ? 'due for review' : started ? `${started} lines learned, none due` : 'pick an opening to learn'}</p>
-        <a class="btn ${openDue ? 'primary' : ''}" href="${openDue ? '#openings/practice' : '#openings'}">${openDue ? 'Review them' : 'Open openings'}</a>
+        <a class="btn ${openDue ? 'primary' : ''}" href="${openDue ? '#openings/practice' : '#openings'}">${ic('book')}${openDue ? 'Review them' : 'Open openings'}</a>
       </div>
       <div class="card">
         <h3>Play the coach</h3>
         <div class="stat">${(w.game && w.game.n) || 0}</div>
         <p class="muted">games this week</p>
-        <a class="btn ${!h.puzzles_due && !openDue ? 'primary' : ''}" href="#play">Play a game</a>
+        <a class="btn ${!h.puzzles_due && !openDue ? 'primary' : ''}" href="#play">${ic('pawn')}Play a game</a>
       </div>
     </div>
 
@@ -62,7 +63,7 @@ export async function show(el) {
               <span class="tcount">${t.count}</span>
             </a>`).join('')}</div>
           <div class="note" style="min-height:0;margin-top:12px"><b>Work on: ${esc(themes[0].name.toLowerCase())}.</b> ${esc(themes[0].tip)}</div>
-          <div class="row" style="margin-top:10px"><a class="btn tonal" href="#puzzles/theme/${themes[0].key}">Practise ${esc(themes[0].short.toLowerCase())} (${themes[0].count})</a></div>` : ''}
+          <div class="row" style="margin-top:10px"><a class="btn tonal" href="#puzzles/theme/${themes[0].key}">${ic('target')}Practise ${esc(themes[0].short.toLowerCase())} (${themes[0].count})</a></div>` : ''}
       </div>
       <div class="card">
         <h2>Recent games</h2>

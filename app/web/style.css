@@ -573,3 +573,9 @@ label.field .muted { font-weight: 400; }
 .theme-chip { text-transform: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips .btn b { opacity: .7; font-variant-numeric: tabular-nums; }
+
+/* Icons on buttons (icons.js): 18px, a touch closer to the edge than the text. */
+.sheet button svg.i, .btn svg.i { width: 18px; height: 18px; flex: none; margin: -2px 0 -2px -4px; }
+.sheet button svg.i.after, .btn svg.i.after { margin: -2px -4px -2px 0; }
+.sheet button#first svg.i { margin: -2px -6px; }
+.sheet button.step svg.i { display: none; }

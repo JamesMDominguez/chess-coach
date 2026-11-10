@@ -1,5 +1,6 @@
 // Settings: Chess.com username, opponent level, appearance and board colours.
 import { state, saveSettings, esc, toast } from './app.js';
+import { ic } from './icons.js';
 
 export async function show(el) {
   const s = state.settings;
@@ -16,7 +17,7 @@ export async function show(el) {
       <label class="field">Board
         <div class="seg" id="board">${[['wood', 'Wood'], ['green', 'Green'], ['blue', 'Blue'], ['gray', 'Grey']].map(([k, n]) =>
           `<button data-k="${k}" class="${(s.board || 'wood') === k ? 'on' : ''}">${n}</button>`).join('')}</div></label>
-      <div><button class="primary" id="save">Save</button></div>
+      <div><button class="primary" id="save">${ic('check')}Save</button></div>
     </div>
     <p class="muted small" style="margin-top:14px">Analysis by Stockfish 19 (GPL v3), running on this Mac.</p>
   </div>`;

@@ -3,11 +3,12 @@ import { Chess, START, sqIndex } from './chess.js';
 import { Board } from './board.js';
 import { api, state, saveSettings, esc, toast } from './app.js';
 import { explain, hintText, walk, THEMES } from './coach.js';
+import { ic } from './icons.js';
 
 const KEY = 'cc-game';
 let g = null;          // the game: {id, startFen, moves, userColor, level, coach, judgments, over, saved}
 let epoch = 0;
-let walking = null;   // the "Walk me through it" view: {ply, tab: 'bad'|'best', i, steps: {bad, best}}   // bumped whenever earlier async replies should be ignored
+let walking = null;   // the "Walk me through it" view: {j, uci, tab: 'bad'|'best', i, steps: {bad, best}}
 let chess, board, el, busy = false, waiting = false, viewPly = null, hintStep = 0, hintMove = null;
 
 const save = () => localStorage.setItem(KEY, JSON.stringify(g));
@@ -70,7 +71,7 @@ function setup() {
         <select id="level">${s.levels.map((l, i) => `<option value="${i + 1}" ${s.level == i + 1 ? 'selected' : ''}>${l.name} · ${l.rating}</option>`).join('')}</select>
         <span class="muted small">Ratings are rough. If you win easily, go up a level.</span></label>
       <label class="row" style="margin-bottom:18px"><input type="checkbox" id="coach" ${s.coach !== false ? 'checked' : ''}> Coach me during the game (pause on mistakes)</label>
-      <button class="primary" id="start">Start game</button>
+      <button class="primary" id="start">${ic('play')}Start game</button>
     </div>`;
   el.querySelectorAll('#color button').forEach(b => b.onclick = () => {
     el.querySelectorAll('#color button').forEach(x => x.classList.toggle('on', x === b));
@@ -300,11 +301,11 @@ function renderPanel(status) {
   const p = el.querySelector('#panel');
   p.innerHTML = `<div class="card coachcard" id="coach"></div>
     <div class="row">
-      <button id="hint" ${g.over ? 'disabled' : ''}>Hint</button>
-      <button id="back" ${g.moves.length ? '' : 'disabled'}>Take back</button>
-      <button id="flip">Flip board</button>
+      <button id="hint" ${g.over ? 'disabled' : ''}>${ic('hint')}Hint</button>
+      <button id="back" ${g.moves.length ? '' : 'disabled'}>${ic('undo')}Take back</button>
+      <button id="flip">${ic('flip')}Flip board</button>
       <span style="flex:1"></span>
-      ${g.over ? '<button class="primary" id="new">New game</button>' : '<button id="resign">Resign</button>'}
+      ${g.over ? '<button class="primary" id="new">' + ic('plus') + 'New game</button>' : '<button id="resign">' + ic('flag') + 'Resign</button>'}
     </div>
     <div class="moves" id="moves"></div>
     <div class="muted small">${g.coach ? 'Coach is on: it pauses after mistakes.' : 'Coach is off: you’ll see how you did after the game.'} <a href="#" id="toggle">${g.coach ? 'Turn off' : 'Turn on'}</a></div>`;
@@ -354,7 +355,7 @@ function renderCoach({ status, hint } = {}) {
     else c.innerHTML = `<div class="title">Looking back</div><p class="muted">The position after move ${Math.floor(viewPly / 2) + 1}.</p>`;
     const b = document.createElement('div');
     b.className = 'row'; b.style.marginTop = '10px';
-    b.innerHTML = `<button id="live">${g.over ? 'Show the final position' : 'Back to the game'}</button>`;
+    b.innerHTML = `<button id="live">${ic('prev')}${g.over ? 'Show the final position' : 'Back to the game'}</button>`;
     c.appendChild(b);
     b.querySelector('#live').onclick = () => { viewPly = null; board.arrows([]); render(); };
     return;
@@ -383,9 +384,9 @@ function showJudgment(ply, c = el.querySelector('#coach'), deciding = false) {
     : `<p>${esc(ex.text)}</p>`}
     ${j.saved ? '<p class="muted small">Saved to your puzzles, so you can practise it later.</p>' : ''}
     <div class="row" style="margin-top:12px">
-      ${bad ? '<button class="tonal" id="walk"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Walk me through it</button>' : ''}
-      ${deciding ? `<button class="primary" id="retry">Take back and try again</button>
-        <button class="ghost" id="cont">Keep playing</button>` : ''}
+      ${bad ? '<button class="tonal" id="walk">' + ic('play') + 'Walk me through it</button>' : ''}
+      ${deciding ? `<button class="primary" id="retry">${ic('undo')}Take back and try again</button>
+        <button class="ghost" id="cont">${ic('play')}Keep playing</button>` : ''}
     </div>`;
   if (bad) c.querySelector('#walk').onclick = () => startWalk(j, g.moves[ply]);
   if (deciding) {
@@ -424,9 +425,9 @@ function retryCard(c) {
       <p class="better"><span class="tag best">Better</span> <b>${esc(ex.best)}</b>${ex.bestWhy ? ' — ' + esc(ex.bestWhy) : ''}</p>
       ${j.saved ? '<p class="muted small">Saved to your puzzles, so you can practise it later.</p>' : ''}
       <div class="row" style="margin-top:12px">
-        <button class="primary" id="playbest">Play ${esc(ex.best)}</button>
-        <button class="tonal" id="walk"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Walk me through it</button>
-        <button class="ghost" id="keep">Keep ${esc(r.san)}</button>
+        <button class="primary" id="playbest">${ic('check')}Play ${esc(ex.best)}</button>
+        <button class="tonal" id="walk">${ic('play')}Walk me through it</button>
+        <button class="ghost" id="keep">${ic('check')}Keep ${esc(r.san)}</button>
       </div>`;
     c.querySelector('#playbest').onclick = () => playAfterRetry(j.best_uci);
     c.querySelector('#walk').onclick = () => startWalk(j, r.uci);
@@ -456,9 +457,9 @@ function retryCard(c) {
     ${r.last ? `<p style="color:var(--q-blunder)">Not quite — ${esc(r.last.san)} isn’t it either. One more try.</p>` : ''}
     ${clues.map(x => `<div class="note" style="min-height:0;margin-top:8px">💡 ${esc(x)}</div>`).join('')}
     <div class="row" style="margin-top:12px">
-      ${r.clue < 2 ? `<button class="tonal" id="clue">${r.clue ? 'Another clue' : 'Give me a clue'}</button>` : ''}
-      <button id="reveal">Show me the answer</button>
-      <button class="ghost" id="keep">Keep ${esc(r.san)}</button>
+      ${r.clue < 2 ? `<button class="tonal" id="clue">${ic('hint')}${r.clue ? 'Another clue' : 'Give me a clue'}</button>` : ''}
+      <button id="reveal">${ic('eye')}Show me the answer</button>
+      <button class="ghost" id="keep">${ic('check')}Keep ${esc(r.san)}</button>
     </div>`;
   const cl = c.querySelector('#clue');
   if (cl) cl.onclick = retryClue;
@@ -474,7 +475,7 @@ function foundCard(ply, c) {
   c.innerHTML = `<div class="title"><span class="tag best">${j.shown ? 'Better move' : 'Found it!'}</span> ${esc(san)}</div>
     <p>${j.shown ? `You played the better move instead of ${esc(f.san)}.` : `Well spotted — much better than ${esc(f.san)}${ex.bestWhy && g.moves[ply] === f.best_uci ? ': ' + esc(ex.bestWhy) : ''}.`}</p>
     <p class="muted small">Your first try, ${esc(f.san)}, ${({ blunder: 'was a blunder', mistake: 'was a mistake' })[f.kind] || 'wasn’t the best'}: ${esc(ex.reasons[0] || '')}</p>
-    <div class="row" style="margin-top:10px"><button class="tonal" id="walk"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Why was ${esc(f.san)} bad?</button></div>`;
+    <div class="row" style="margin-top:10px"><button class="tonal" id="walk">${ic('play')}Why was ${esc(f.san)} bad?</button></div>`;
   c.querySelector('#walk').onclick = () => startWalk(f, f.uci);
 }
 
@@ -526,11 +527,11 @@ function walkTo(i) {
       ${steps.map((st, k) => `<button class="step ${k === walking.i ? 'cur' : ''} ${st.mine ? 'mine' : ''}" data-i="${k}">${esc(st.label)}</button>`).join('')}
     </div>
     <div class="row" style="margin-top:12px">
-      <button id="wprev" ${walking.i <= -1 ? 'disabled' : ''}>◀ Back</button>
-      <button class="primary" id="wnext" ${walking.i >= steps.length - 1 ? 'disabled' : ''}>Next ▶</button>
+      <button id="wprev" ${walking.i <= -1 ? 'disabled' : ''}>${ic('prev')}Back</button>
+      <button class="primary" id="wnext" ${walking.i >= steps.length - 1 ? 'disabled' : ''}>Next${ic('next', true)}</button>
       <span class="spacer"></span>
       <span class="muted small">← → keys</span>
-      <button class="ghost" id="wdone">Done</button>
+      <button class="ghost" id="wdone">${ic('check')}Done</button>
     </div>`;
   card.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { walking.tab = b.dataset.tab; walkTo(walking.tab === 'bad' ? 0 : -1); });
   card.querySelectorAll('.step').forEach(b => b.onclick = () => walkTo(+b.dataset.i));
@@ -588,6 +589,6 @@ function finishCard(c) {
       return `<div class="item" data-i="${i}" style="cursor:pointer"><span class="tag ${eff(j).kind}">${eff(j).kind}</span>
         <div class="grow"><b>${Math.floor(i / 2) + 1}${i % 2 ? '…' : '.'} ${esc(ex.played)}</b> <span class="muted">— best was ${esc(ex.best)}</span>${fixed}</div></div>`;
     }).join('')}</div>
-    <div class="row" style="margin-top:10px"><a class="btn primary" href="#puzzles">Practise these in Puzzles</a></div>` : ''}`;
+    <div class="row" style="margin-top:10px"><a class="btn primary" href="#puzzles">${ic('puzzle')}Practise these in Puzzles</a></div>` : ''}`;
   c.querySelectorAll('.item').forEach(it => it.onclick = () => { viewPly = +it.dataset.i; render(); });
 }

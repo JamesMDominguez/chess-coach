@@ -3,6 +3,7 @@ import { Chess } from './chess.js';
 import { Board } from './board.js';
 import { api, esc, inTime } from './app.js';
 import { OPENINGS, ALL_LINES } from './openings-data.js';
+import { ic } from './icons.js';
 
 let el, board, progress = {}, line, sans, ply, mode, slips, practice = [], epoch = 0, keyHandler = null;
 
@@ -50,14 +51,14 @@ function list() {
       <div class="list">${o.lines.map(l => `
         <div class="item"><div class="grow"><b>${esc(l.name)}</b><div class="muted small">${esc(l.moves.split(' ').slice(0, 6).join(' '))}…</div></div>
           ${boxes(l)} ${status(l)}
-          <a class="btn" href="#openings/${l.id}/learn">Learn</a>
-          <a class="btn ${isDue(l) ? 'primary' : ''}" href="#openings/${l.id}/drill">Drill</a></div>`).join('')}
+          <a class="btn" href="#openings/${l.id}/learn">${ic('book')}Learn</a>
+          <a class="btn ${isDue(l) ? 'primary' : ''}" href="#openings/${l.id}/drill">${ic('target')}Drill</a></div>`).join('')}
       </div>
     </div>`).join('');
   el.innerHTML = `<div class="page">
     <div class="head"><div class="grow"><h1>Openings</h1>
       <p class="muted">Pick one opening for White and one for Black, learn their lines, then drill them. Lines you know come back less and less often.</p></div>
-      ${due.length ? `<a class="btn primary" href="#openings/practice">Practise ${due.length} due line${due.length > 1 ? 's' : ''}</a>` : ''}</div>
+      ${due.length ? `<a class="btn primary" href="#openings/practice">${ic('target')}Practise ${due.length} due line${due.length > 1 ? 's' : ''}</a>` : ''}</div>
     <h2 style="margin-top:6px">As White</h2>
     <div class="grid two">${group('w')}</div>
     <h2 style="margin-top:22px">As Black</h2>
@@ -77,7 +78,7 @@ function openLine(id, m) {
   el.innerHTML = `<div class="page">
     <div class="head"><div class="grow"><a href="#openings" class="small">← Openings</a>
       <h1>${esc(line.opening.name)}</h1><p class="muted">${esc(line.name)}</p></div>
-      <div class="seg"><button data-m="learn" class="${m === 'learn' ? 'on' : ''}">Learn</button><button data-m="drill" class="${m === 'drill' ? 'on' : ''}">Drill</button></div></div>
+      <div class="seg"><button data-m="learn" class="${m === 'learn' ? 'on' : ''}">${ic('book')}Learn</button><button data-m="drill" class="${m === 'drill' ? 'on' : ''}">${ic('target')}Drill</button></div></div>
     <div class="arena"><div><div id="board"></div></div><div class="panel" id="side"></div></div></div>`;
   el.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
     if (practice.length) practice = [];
@@ -119,12 +120,12 @@ function renderLearn() {
   side.innerHTML = `<div class="card">
       <div class="note">${ply === 0 ? esc(line.opening.about) : note ? `<b>${moveLabel(ply - 1)}</b> ${esc(note)}` : `<b>${moveLabel(ply - 1)}</b>`}</div>
       <div class="row" style="margin-top:12px">
-        <button id="first">⏮</button><button id="prev">◀ Back</button><button class="primary" id="next" ${ply >= sans.length ? 'disabled' : ''}>Next ▶</button>
+        <button id="first" title="Back to the start" aria-label="Back to the start">${ic('first')}</button><button id="prev">${ic('prev')}Back</button><button class="primary" id="next" ${ply >= sans.length ? 'disabled' : ''}>Next${ic('next', true)}</button>
         <span class="muted small">${ply} / ${sans.length} · ← → keys work too</span>
       </div>
     </div>
     <div class="card"><h3>The whole line</h3><p class="line">${movesText(ply)}</p></div>
-    ${ply >= sans.length ? `<div class="card"><p>That’s the line. Now play it from memory.</p><a class="btn primary" href="#openings/${line.id}/drill">Drill it</a></div>` : ''}`;
+    ${ply >= sans.length ? `<div class="card"><p>That’s the line. Now play it from memory.</p><a class="btn primary" href="#openings/${line.id}/drill">${ic('target')}Drill it</a></div>` : ''}`;
   side.querySelector('#first').onclick = () => { ply = 0; renderLearn(); };
   side.querySelector('#prev').onclick = () => step(-1);
   side.querySelector('#next').onclick = () => step(1);
@@ -211,8 +212,8 @@ async function drillDone() {
       <div class="title">${ok ? 'Perfect!' : `Done, with ${slips} slip${slips > 1 ? 's' : ''}`}</div>
       <p>${ok ? `You know this line. It comes back ${inTime(p.due)}.` : 'It comes back tomorrow so you can lock it in.'}</p>
       <div class="row" style="margin-top:10px">
-        ${practice.length ? '<button class="primary" id="nextline">Next due line</button>' : '<a class="btn primary" href="#openings">All openings</a>'}
-        <button id="again">Drill again</button><a class="btn" href="#openings/${line.id}/learn">Review it</a>
+        ${practice.length ? '<button class="primary" id="nextline">Next due line' + ic('next', true) + '</button>' : '<a class="btn primary" href="#openings">' + ic('book') + 'All openings</a>'}
+        <button id="again">${ic('repeat')}Drill again</button><a class="btn" href="#openings/${line.id}/learn">${ic('book')}Review it</a>
       </div>
     </div>`;
   side.querySelector('#again').onclick = () => startDrill();

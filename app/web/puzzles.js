@@ -3,6 +3,7 @@ import { Chess, parsePGN, sqIndex } from './chess.js';
 import { Board } from './board.js';
 import { api, state, saveSettings, esc, toast, inTime, refreshBadge } from './app.js';
 import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment } from './coach.js';
+import { ic } from './icons.js';
 
 let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
 let practice = null;   // a theme key when practising one kind of mistake (#puzzles/theme/<key>)
@@ -16,7 +17,7 @@ export async function show(root, args = []) {
     <div class="head"><div class="grow">${T ? '<a class="back-link" href="#puzzles">← All puzzles</a>' : ''}<h1>${T ? esc(T.name) : 'Puzzles'}</h1>
       <p class="muted">${T ? esc(T.tip) + ' These puzzles are all mistakes of this kind; practising them doesn’t change when they’re due.'
         : 'Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.'}</p></div>
-      ${T ? '' : '<button id="imp">Import Chess.com games</button>'}</div>
+      ${T ? '' : '<button id="imp">' + ic('download') + 'Import Chess.com games</button>'}</div>
     <div id="body"></div></div>`;
   const imp = el.querySelector('#imp');
   if (imp) imp.onclick = () => { epoch++; summary(); };
@@ -41,7 +42,7 @@ function next() {
   if (!cur && practice) {
     el.querySelector('#body').innerHTML = `<div class="card" style="max-width:560px"><h2>Done</h2>
       <p>You’ve been through all ${data.total} of these. The tip to keep in mind: ${esc(THEMES[practice].tip)}</p>
-      <div class="row"><a class="btn primary" href="#puzzles">All puzzles</a><a class="btn" href="#play">Play a game</a></div></div>`;
+      <div class="row"><a class="btn primary" href="#puzzles">${ic('puzzle')}All puzzles</a><a class="btn" href="#play">${ic('pawn')}Play a game</a></div></div>`;
     return;
   }
   if (!cur) return summary();
@@ -74,7 +75,7 @@ function renderSide(result) {
         <p>In ${SOURCE[cur.source] || 'a game'} you played <b>${esc(cur.played_san || cur.played_uci)}</b> here${cur.move_number ? ' (move ' + cur.move_number + ')' : ''}. What’s better?</p>
         ${result === 'wrong' ? `<p style="color:var(--blunder)"><b>Not quite.</b> ${tries > 1 ? esc(hintText(cur.fen, cur.best_uci)) : 'Try again.'}</p>` : ''}
       </div>
-      <div class="row"><button id="hint">Hint</button><button id="give">Show answer</button><span style="flex:1"></span><button class="ghost" id="skip">Skip</button></div>`;
+      <div class="row"><button id="hint">${ic('hint')}Hint</button><button id="give">${ic('eye')}Show answer</button><span style="flex:1"></span><button class="ghost" id="skip">${ic('skip')}Skip</button></div>`;
   } else {
     const ex = explain(cur.fen, cur.played_uci, { kind: cur.kind, before: cur.score_before, after: cur.score_after, best_uci: cur.best_uci, best_pv: cur.best_pv, reply_pv: cur.reply_pv });
     const good = phase === 'solved';
@@ -87,7 +88,7 @@ function renderSide(result) {
         <p class="muted small"><span class="tag theme-chip">${esc((THEMES[ex.theme] || THEMES.position).short)}</span>
           ${practice ? '' : good && tries === 1 ? ' Comes back ' + inTime(cur.due) + '.' : ' Comes back tomorrow.'}</p>
       </div>
-      <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' : 'Finish'}</button><button id="replay">Play through the line</button></div>`;
+      <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' + ic('next', true) : ic('check') + 'Finish'}</button><button id="replay">${ic('play')}Play through the line</button></div>`;
   }
   s.innerHTML = body + `<div class="muted small">${practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
   if (phase === 'solve') {
@@ -170,13 +171,13 @@ function summary() {
   body.innerHTML = `<div class="grid two">
       <div class="card">
         <h2>${data.due.length ? data.due.length + ' puzzles waiting' : data.total ? 'All caught up' : 'No puzzles yet'}</h2>
-        ${data.due.length ? '<p><button class="primary" id="solve">Solve them</button></p>' : ''}
+        ${data.due.length ? '<p><button class="primary" id="solve">' + ic('puzzle') + 'Solve them</button></p>' : ''}
         ${data.total ? `<p>${!data.due.length && data.next_due ? 'The next puzzle comes back ' + inTime(data.next_due) + '.' : ''}</p>
           <div class="grid two" style="margin-top:12px">
             <div><div class="stat">${learning}</div><div class="muted">still learning</div></div>
             <div><div class="stat">${data.mastered}</div><div class="muted">mastered (2+ weeks)</div></div>
           </div>` : `<p class="muted">Play a game against the coach or bring in your Chess.com games — every mistake you make becomes a puzzle here.</p>
-          <a class="btn primary" href="#play">Play a game</a>`}
+          <a class="btn primary" href="#play">${ic('pawn')}Play a game</a>`}
       </div>
       <div class="card" id="import"></div>
     </div>`;
@@ -210,7 +211,7 @@ function renderImport(status) {
       <input type="text" id="user" placeholder="Chess.com username" value="${esc(user)}" style="flex:1">
       <select id="count" aria-label="How many games"><option value="10">Last 10 games</option><option value="25" selected>Last 25 games</option><option value="50">Last 50 games</option></select>
     </div>
-    <button class="primary" id="go">Import games</button>
+    <button class="primary" id="go">${ic('download')}Import games</button>
     <div id="istatus" class="muted small" style="margin-top:10px">${status || ''}</div>`;
   box.querySelector('#go').onclick = () => importGames(box.querySelector('#user').value.trim(), +box.querySelector('#count').value);
   pollJobs(false);
