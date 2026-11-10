@@ -2,7 +2,7 @@
 import { Chess, START, sqIndex } from './chess.js';
 import { Board } from './board.js';
 import { api, state, saveSettings, esc, toast } from './app.js';
-import { explain, hintText, walk } from './coach.js';
+import { explain, hintText, walk, THEMES } from './coach.js';
 
 const KEY = 'cc-game';
 let g = null;          // the game: {id, startFen, moves, userColor, level, coach, judgments, over, saved}
@@ -107,6 +107,7 @@ const isBad = j => j && (j.kind === 'mistake' || j.kind === 'blunder');
 
 function onMove(mv) {
   if (busy || waiting || g.over || !userTurn() || viewPly !== null) return false;
+  if (g.retry && g.retry.revealed) return false;   // answer shown: use the card's buttons
   const fenBefore = chess.fen();
   const m = chess.move(mv);
   if (!m) return false;
@@ -125,17 +126,81 @@ async function afterUserMove(ply, fenBefore, m) {
   busy = true;
   const out = chess.outcome();
   render(out ? null : 'Coach is looking…');
+  const retry = g.retry && g.retry.ply === ply ? g.retry : null;
   let j = null;
   try {
-    j = await api('judge', { fen: fenBefore, uci: m.uci, san: m.san, fen_after: chess.fen(), mated: chess.isCheckmate() });
+    // Second tries aren't saved as puzzles: the first try already was.
+    j = await api('judge', { fen: fenBefore, uci: m.uci, san: m.san, fen_after: chess.fen(), mated: chess.isCheckmate(), save: !retry });
   } catch (e) { toast('The coach couldn’t check that move: ' + e.message); }
   if (id !== epoch) return;
-  if (j && j.kind !== 'none') { j.fen = fenBefore; g.judgments[ply] = j; save(); }
+  if (j && j.kind !== 'none') j.fen = fenBefore;
   busy = false;
+
+  if (retry) {
+    if (j && (j.kind === 'best' || j.kind === 'good' || m.uci === retry.j.best_uci)) {
+      // Found it: this move stays in the game, and the first try is remembered.
+      j.firstTry = { ...retry.j, uci: retry.uci, san: retry.san };
+      g.judgments[ply] = j;
+      g.retry = null;
+      save();
+      if (out) { g.over = out; save(); finish(); return; }
+      render();
+      engineMove();
+    } else {
+      retry.tries++;
+      retry.last = { san: m.san, kind: j ? j.kind : null };
+      g.moves.pop();
+      rebuild();
+      if (retry.tries >= 2) retry.revealed = true;
+      save();
+      render();
+      if (!retry.revealed) board.flash([m.from, m.to], 'bad', 700);
+    }
+    return;
+  }
+
+  if (j && j.kind !== 'none') { g.judgments[ply] = j; save(); }
   if (out) { g.over = out; save(); finish(); return; }
-  if (g.coach && isBad(j)) { waiting = true; render(); return; }
+  if (g.coach && isBad(j)) {
+    // Don't give the answer away: take the move back and let you look again.
+    g.retry = { ply, uci: m.uci, san: m.san, j, tries: 0, clue: 0, revealed: false };
+    delete g.judgments[ply];
+    g.moves.pop();
+    rebuild();
+    save();
+    render();
+    return;
+  }
   render();
   engineMove();
+}
+
+/** After the answer is shown (or you'd rather not look): play `uci` and carry on. */
+function playAfterRetry(uci) {
+  const r = g.retry;
+  if (!r || busy) return;
+  const m = chess.move(uci);
+  if (!m) return;
+  g.moves.push(m.uci);
+  g.judgments[r.ply] = uci === r.uci
+    ? { ...r.j, continued: true }
+    : { kind: 'best', fen: r.j.fen, before: r.j.before, after: r.j.before, best_uci: r.j.best_uci, best_pv: r.j.best_pv, reply_pv: [], drop: 0,
+        firstTry: { ...r.j, uci: r.uci, san: r.san }, shown: true };
+  g.retry = null;
+  board.arrows([]);
+  board.setMarks({});
+  save();
+  const out = chess.outcome();
+  if (out) { g.over = out; save(); finish(); return; }
+  engineMove();
+}
+
+function retryClue() {
+  const r = g.retry;
+  if (!r) return;
+  r.clue = Math.min(2, r.clue + 1);
+  save();
+  render();
 }
 
 async function engineMove() {
@@ -159,7 +224,9 @@ async function engineMove() {
 }
 
 function takeBack() {
-  if (busy || !g.moves.length) return;
+  if (busy) return;
+  if (g.retry) { g.retry = null; save(); if (!g.moves.length) { render(); return; } }
+  if (!g.moves.length) return;
   waiting = false;
   // Undo back to the position before your last move.
   do {
@@ -211,7 +278,7 @@ function resign() {
 
 function render(status) {
   walking = null;
-  const before = viewPly !== null && g.judgments[viewPly] && g.judgments[viewPly].kind !== 'best' && g.judgments[viewPly].kind !== 'good';
+  const before = viewPly !== null && g.judgments[viewPly] && !g.judgments[viewPly].firstTry && g.judgments[viewPly].kind !== 'best' && g.judgments[viewPly].kind !== 'good';
   const upto = viewPly === null ? g.moves.length : before ? viewPly : viewPly + 1;
   const c = viewPly === null ? chess : (() => { const x = new Chess(g.startFen); g.moves.slice(0, upto).forEach(u => x.move(u)); return x; })();
   const hist = c.history, last = hist.length ? hist[hist.length - 1].move : null;
@@ -219,7 +286,7 @@ function render(status) {
     const j = g.judgments[viewPly], u = g.moves[viewPly];
     board.arrows([{ from: u.slice(0, 2), to: u.slice(2, 4), kind: 'bad' }, { from: j.best_uci.slice(0, 2), to: j.best_uci.slice(2, 4), kind: 'best' }]);
   } else if (viewPly !== null) board.arrows([]);
-  const movable = (!busy && !waiting && !g.over && viewPly === null && userTurn()) ? g.userColor : null;
+  const movable = (!busy && !waiting && !g.over && viewPly === null && userTurn() && !(g.retry && g.retry.revealed)) ? g.userColor : null;
   board.set(c, { lastMove: last, movable });
   const thinking = busy && !userTurn() && !status ? ' <span class="thinking"><i></i><i></i><i></i></span>' : '';
   const you = `<span>You</span><span class="muted">${g.userColor === 'w' ? 'White' : 'Black'}</span>`;
@@ -259,7 +326,8 @@ function renderMoves() {
   sans.forEach((s, i) => {
     if (i % 2 === 0) html += `<span class="n">${i / 2 + 1}.</span>`;
     const j = g.judgments[i];
-    const dot = j && ['blunder', 'mistake', 'inaccuracy'].includes(j.kind) ? `<i class="dot ${j.kind}"></i>` : '';
+    const k = j && (j.firstTry || j).kind;
+    const dot = ['blunder', 'mistake', 'inaccuracy'].includes(k) ? `<i class="dot ${k}" title="${j.firstTry ? 'Fixed after a ' + k : k}"></i>` : '';
     html += `<span class="m ${i === cur ? 'cur' : ''}" data-i="${i}">${esc(s)}${dot}</span>`;
   });
   if (sans.length % 2) html += '<span></span>';
@@ -291,6 +359,7 @@ function renderCoach({ status, hint } = {}) {
     b.querySelector('#live').onclick = () => { viewPly = null; board.arrows([]); render(); };
     return;
   }
+  if (g.retry) return retryCard(c);
   const last = g.moves.length - 1;
   const lastUser = userTurn() ? last - 1 : last;
   const j = g.judgments[lastUser];
@@ -303,6 +372,7 @@ function renderCoach({ status, hint } = {}) {
 function showJudgment(ply, c = el.querySelector('#coach'), deciding = false) {
   const j = g.judgments[ply];
   if (!j || !j.fen) return;
+  if (j.firstTry) return foundCard(ply, c);
   const ex = explain(j.fen, g.moves[ply], j);
   c.className = 'card coachcard ' + j.kind;
   const bad = isBad(j) || j.kind === 'inaccuracy';
@@ -317,7 +387,7 @@ function showJudgment(ply, c = el.querySelector('#coach'), deciding = false) {
       ${deciding ? `<button class="primary" id="retry">Take back and try again</button>
         <button class="ghost" id="cont">Keep playing</button>` : ''}
     </div>`;
-  if (bad) c.querySelector('#walk').onclick = () => startWalk(ply);
+  if (bad) c.querySelector('#walk').onclick = () => startWalk(j, g.moves[ply]);
   if (deciding) {
     c.querySelector('#retry').onclick = takeBack;
     c.querySelector('#cont').onclick = continueAfterMistake;
@@ -329,19 +399,98 @@ function showJudgment(ply, c = el.querySelector('#coach'), deciding = false) {
   }
 }
 
+// ---------------------------------------------------------------- try it yourself
+
+const TEASER = {
+  hanging: 'It leaves something of yours undefended.',
+  tactic: 'It walks into a tactic.',
+  missed: 'You missed a chance to win material.',
+  mate: 'Watch out — checkmate is in the air.',
+  opening: 'It breaks one of the opening rules.',
+  king: 'It puts your king in danger.',
+  position: 'There’s a clearly better move here.',
+};
+
+function retryCard(c) {
+  const r = g.retry, j = r.j, ex = explain(j.fen, r.uci, j);
+  c.className = 'card coachcard ' + j.kind;
+  if (r.revealed) {
+    // The answer: your move in red, the better one in green, then the full explanation.
+    board.arrows([{ from: r.uci.slice(0, 2), to: r.uci.slice(2, 4), kind: 'bad' }, { from: j.best_uci.slice(0, 2), to: j.best_uci.slice(2, 4), kind: 'best' }]);
+    board.setMarks(ex.target !== null ? { [ex.target]: 'bad' } : {});
+    c.innerHTML = `<div class="title"><span class="tag ${j.kind}">${esc(ex.title)}</span> ${esc(r.san)}</div>
+      <p class="headline">${esc(ex.headline)}</p>
+      <ul class="reasons">${ex.reasons.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      <p class="better"><span class="tag best">Better</span> <b>${esc(ex.best)}</b>${ex.bestWhy ? ' — ' + esc(ex.bestWhy) : ''}</p>
+      ${j.saved ? '<p class="muted small">Saved to your puzzles, so you can practise it later.</p>' : ''}
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="playbest">Play ${esc(ex.best)}</button>
+        <button class="tonal" id="walk"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Walk me through it</button>
+        <button class="ghost" id="keep">Keep ${esc(r.san)}</button>
+      </div>`;
+    c.querySelector('#playbest').onclick = () => playAfterRetry(j.best_uci);
+    c.querySelector('#walk').onclick = () => startWalk(j, r.uci);
+    c.querySelector('#keep').onclick = () => playAfterRetry(r.uci);
+    return;
+  }
+  // Still looking: say what kind of problem it is, offer clues, keep the answer back.
+  const clues = [];
+  if (r.clue >= 1) {
+    const here = ex.target !== null ? new Chess(j.fen).board[ex.target] : null;
+    let clue;
+    if (ex.target !== null && here) clue = `Look at your ${({ p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' })[here.toLowerCase()]} on ${'abcdefgh'[ex.target % 8]}${8 - Math.floor(ex.target / 8)}. Count how many pieces attack it and how many defend it.`;
+    else if (ex.target !== null) clue = `Where you put your piece, it can be taken. Find a safer move.`;
+    else if (ex.theme === 'opening' || ex.theme === 'king') clue = ex.reasons[ex.reasons.length - 1];
+    else if (ex.theme === 'tactic' && ex.threat) clue = 'Look at what your opponent could do after your move — their checks, captures and attacks.';
+    else if (ex.theme === 'missed') clue = 'Look for a capture or an attack of your own.';
+    else clue = 'Look for a move that improves your worst piece or stops your opponent’s plan.';
+    clues.push(clue);
+    if (ex.target !== null && here) board.setMarks({ [ex.target]: 'hint' });
+  }
+  if (r.clue >= 2) {
+    clues.push(hintText(j.fen, j.best_uci));
+    board.setMarks({ [ex.target ?? -1]: 'hint', [ 'abcdefgh'.indexOf(j.best_uci[0]) + (8 - +j.best_uci[1]) * 8 ]: 'good' });
+  }
+  c.innerHTML = `<div class="title"><span class="tag ${j.kind}">${esc(ex.title)}</span> ${esc(r.san)}</div>
+    <p><b>${esc(TEASER[ex.theme] || TEASER.position)}</b> I’ve taken it back — can you find a better move?</p>
+    ${r.last ? `<p style="color:var(--q-blunder)">Not quite — ${esc(r.last.san)} isn’t it either. One more try.</p>` : ''}
+    ${clues.map(x => `<div class="note" style="min-height:0;margin-top:8px">💡 ${esc(x)}</div>`).join('')}
+    <div class="row" style="margin-top:12px">
+      ${r.clue < 2 ? `<button class="tonal" id="clue">${r.clue ? 'Another clue' : 'Give me a clue'}</button>` : ''}
+      <button id="reveal">Show me the answer</button>
+      <button class="ghost" id="keep">Keep ${esc(r.san)}</button>
+    </div>`;
+  const cl = c.querySelector('#clue');
+  if (cl) cl.onclick = retryClue;
+  c.querySelector('#reveal').onclick = () => { r.revealed = true; save(); render(); };
+  c.querySelector('#keep').onclick = () => playAfterRetry(r.uci);
+}
+
+/** You found a better move after a mistake (or played the one the coach showed). */
+function foundCard(ply, c) {
+  const j = g.judgments[ply], f = j.firstTry, ex = explain(f.fen, f.uci, f);
+  const san = new Chess(j.fen).move(g.moves[ply])?.san || '';
+  c.className = 'card coachcard best';
+  c.innerHTML = `<div class="title"><span class="tag best">${j.shown ? 'Better move' : 'Found it!'}</span> ${esc(san)}</div>
+    <p>${j.shown ? `You played the better move instead of ${esc(f.san)}.` : `Well spotted — much better than ${esc(f.san)}${ex.bestWhy && g.moves[ply] === f.best_uci ? ': ' + esc(ex.bestWhy) : ''}.`}</p>
+    <p class="muted small">Your first try, ${esc(f.san)}, ${({ blunder: 'was a blunder', mistake: 'was a mistake' })[f.kind] || 'wasn’t the best'}: ${esc(ex.reasons[0] || '')}</p>
+    <div class="row" style="margin-top:10px"><button class="tonal" id="walk"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Why was ${esc(f.san)} bad?</button></div>`;
+  c.querySelector('#walk').onclick = () => startWalk(f, f.uci);
+}
+
 // ---------------------------------------------------------------- walk me through it
 
-function startWalk(ply) {
-  const j = g.judgments[ply], me = g.userColor;
+function startWalk(j, uci) {
+  const me = g.userColor;
   walking = {
-    ply, tab: 'bad', i: 0,
+    j, uci, tab: 'bad', i: 0,
     steps: {
-      bad: walk(j.fen, [g.moves[ply], ...(j.reply_pv || []).slice(0, 5)], me),
+      bad: walk(j.fen, [uci, ...(j.reply_pv || []).slice(0, 5)], me),
       best: walk(j.fen, (j.best_pv || []).slice(0, 6), me),
     },
   };
   // Your move's own note: why it was a problem before the answer even comes.
-  const ex = explain(j.fen, g.moves[ply], j), first = walking.steps.bad[0];
+  const ex = explain(j.fen, uci, j), first = walking.steps.bad[0];
   const why = ex.reasons.find(r => /attacked|castling|second time|queen out|edge|nothing defends/.test(r));
   if (first) first.note = `You play ${ex.played}.${why ? ' ' + why : ''}`;
   walkTo(0);
@@ -351,7 +500,7 @@ function walkTo(i) {
   if (!walking) return;
   const steps = walking.steps[walking.tab];
   walking.i = Math.max(-1, Math.min(steps.length - 1, i));
-  const j = g.judgments[walking.ply], ex = explain(j.fen, g.moves[walking.ply], j);
+  const j = walking.j, ex = explain(j.fen, walking.uci, j);
   const step = walking.i >= 0 ? steps[walking.i] : null;
   // The board: the position after this step, the move just played highlighted,
   // and an arrow showing what comes next.
@@ -407,7 +556,7 @@ async function finish() {
   if (g.saved) return;
   const counts = { blunder: 0, mistake: 0, inaccuracy: 0 };
   const losses = [];
-  for (const j of Object.values(g.judgments)) { if (counts[j.kind] !== undefined) counts[j.kind]++; losses.push(j.drop || 0); }
+  for (const x of Object.values(g.judgments)) { const j = x.firstTry || x; if (counts[j.kind] !== undefined) counts[j.kind]++; losses.push(j.drop || 0); }
   const you = 'You', comp = 'Computer (' + levelName(g.level) + ')';
   try {
     await api('games', {
@@ -425,17 +574,19 @@ function finishCard(c) {
   const o = g.over, won = (o.result === '1-0' && g.userColor === 'w') || (o.result === '0-1' && g.userColor === 'b');
   const draw = o.result === '1/2-1/2';
   const js = Object.entries(g.judgments);
-  const bad = js.filter(([, j]) => ['blunder', 'mistake', 'inaccuracy'].includes(j.kind));
-  const best = js.filter(([, j]) => j.kind === 'best').length;
-  const losses = js.map(([, j]) => j.drop || 0);
+  const eff = j => j.firstTry || j;   // a mistake you then fixed still counts as the mistake
+  const bad = js.filter(([, j]) => ['blunder', 'mistake', 'inaccuracy'].includes(eff(j).kind));
+  const best = js.filter(([, j]) => j.kind === 'best' && !j.firstTry).length;
+  const losses = js.map(([, j]) => eff(j).drop || 0);
   const acc = losses.length ? Math.round(losses.map(d => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * d) - 3.1669))).reduce((a, b) => a + b, 0) / losses.length) : null;
   c.className = 'card coachcard ' + (won ? 'best' : draw ? 'inaccuracy' : 'blunder');
   c.innerHTML = `<div class="title">${won ? 'You won' : draw ? 'Draw' : 'You lost'} ${REASONS[o.reason] || '— ' + esc(o.reason)}</div>
     <p>${acc !== null ? `Accuracy <b>${acc}%</b> · ` : ''}${best} best moves · ${bad.length ? bad.length + ' to learn from' : 'no mistakes!'}</p>
     ${bad.length ? `<div class="list">${bad.map(([i, j]) => {
-      const ex = explain(j.fen, g.moves[i], j);
-      return `<div class="item" data-i="${i}" style="cursor:pointer"><span class="tag ${j.kind}">${j.kind}</span>
-        <div class="grow"><b>${Math.floor(i / 2) + 1}${i % 2 ? '…' : '.'} ${esc(ex.played)}</b> <span class="muted">— best was ${esc(ex.best)}</span></div></div>`;
+      const ex = explain(eff(j).fen, eff(j).uci || g.moves[i], eff(j));
+      const fixed = j.firstTry && !j.shown ? ' <span class="tag good">fixed it</span>' : '';
+      return `<div class="item" data-i="${i}" style="cursor:pointer"><span class="tag ${eff(j).kind}">${eff(j).kind}</span>
+        <div class="grow"><b>${Math.floor(i / 2) + 1}${i % 2 ? '…' : '.'} ${esc(ex.played)}</b> <span class="muted">— best was ${esc(ex.best)}</span>${fixed}</div></div>`;
     }).join('')}</div>
     <div class="row" style="margin-top:10px"><a class="btn primary" href="#puzzles">Practise these in Puzzles</a></div>` : ''}`;
   c.querySelectorAll('.item').forEach(it => it.onclick = () => { viewPly = +it.dataset.i; render(); });

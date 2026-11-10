@@ -551,3 +551,14 @@ label.field .muted { font-weight: 400; }
 .sheet .steps button.step { padding: 5px 10px; border-radius: var(--md-sys-shape-corner-small); font-variant-numeric: tabular-nums; background: var(--row); border-color: transparent; color: var(--muted); }
 .sheet .steps button.step.mine { color: var(--ink); }
 .sheet .steps button.step.cur { background: var(--accent-soft); color: var(--accent-text); font-weight: 650; }
+
+/* Mistake themes on Today: a bar per kind of mistake, each a link to practise it. */
+.themes { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.theme-row { display: grid; grid-template-columns: minmax(150px, 1.3fr) 2fr 32px; align-items: center; gap: 12px; padding: 7px 10px; border-radius: var(--md-sys-shape-corner-medium); color: var(--ink); text-decoration: none; }
+.theme-row:hover { background: var(--row); }
+.theme-row .tbar { height: 8px; border-radius: var(--md-sys-shape-corner-full); background: var(--accent-soft); overflow: hidden; }
+.theme-row .tbar i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.theme-row .tcount { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 600; }
+.theme-chip { text-transform: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips .btn b { opacity: .7; font-variant-numeric: tabular-nums; }

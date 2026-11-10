@@ -1,9 +1,12 @@
 // Today: what to practise now, and how you've been doing.
 import { api, esc, when } from './app.js';
 import { ALL_LINES } from './openings-data.js';
+import { themeCounts } from './coach.js';
 
 export async function show(el) {
-  const [h, o] = await Promise.all([api('home'), api('openings')]);
+  const [h, o, mk] = await Promise.all([api('home'), api('openings'), api('mistakes')]);
+  const themes = themeCounts(mk.mistakes);
+  const most = themes[0] ? themes[0].count : 0;
   const now = Date.now() / 1000;
   const openDue = ALL_LINES.filter(l => o.progress[l.id] && o.progress[l.id].due <= now).length;
   const started = ALL_LINES.filter(l => o.progress[l.id]).length;
@@ -50,7 +53,16 @@ export async function show(el) {
           <div><div class="stat">${blunders != null ? blunders.toFixed(1) : '—'}</div><div class="muted small">blunders per game</div></div>
           <div><div class="stat">${pz.n ? Math.round(100 * pz.ok / pz.n) + '<span class="small">%</span>' : '—'}</div><div class="muted small">puzzles right this week</div></div>
         </div>
-        <p class="muted small" style="margin-top:12px">${tip(h, blunders)}</p>
+        <p class="muted small" style="margin-top:12px">${themes.length ? '' : tip(h, blunders)}</p>
+        ${themes.length ? `<h3 style="margin-top:6px">Your most common mistakes</h3>
+          <div class="themes">${themes.slice(0, 5).map(t => `
+            <a class="theme-row" href="#puzzles/theme/${t.key}" title="Practise these">
+              <span class="tname">${esc(t.name)}</span>
+              <span class="tbar"><i style="width:${Math.max(6, Math.round(100 * t.count / most))}%"></i></span>
+              <span class="tcount">${t.count}</span>
+            </a>`).join('')}</div>
+          <div class="note" style="min-height:0;margin-top:12px"><b>Work on: ${esc(themes[0].name.toLowerCase())}.</b> ${esc(themes[0].tip)}</div>
+          <div class="row" style="margin-top:10px"><a class="btn tonal" href="#puzzles/theme/${themes[0].key}">Practise ${esc(themes[0].short.toLowerCase())} (${themes[0].count})</a></div>` : ''}
       </div>
       <div class="card">
         <h2>Recent games</h2>

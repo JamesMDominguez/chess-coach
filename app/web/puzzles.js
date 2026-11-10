@@ -2,26 +2,34 @@
 import { Chess, parsePGN, sqIndex } from './chess.js';
 import { Board } from './board.js';
 import { api, state, saveSettings, esc, toast, inTime, refreshBadge } from './app.js';
-import { explain, lineText, playLine, hintText } from './coach.js';
+import { explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment } from './coach.js';
 
 let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
+let practice = null;   // a theme key when practising one kind of mistake (#puzzles/theme/<key>)
 
-export async function show(root) {
+export async function show(root, args = []) {
   el = root;
   epoch++;
+  practice = args[0] === 'theme' && THEMES[args[1]] ? args[1] : null;
+  const T = practice && THEMES[practice];
   el.innerHTML = `<div class="page">
-    <div class="head"><div class="grow"><h1>Puzzles</h1>
-      <p class="muted">Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.</p></div>
-      <button id="imp">Import Chess.com games</button></div>
+    <div class="head"><div class="grow">${T ? '<a class="back-link" href="#puzzles">← All puzzles</a>' : ''}<h1>${T ? esc(T.name) : 'Puzzles'}</h1>
+      <p class="muted">${T ? esc(T.tip) + ' These puzzles are all mistakes of this kind; practising them doesn’t change when they’re due.'
+        : 'Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.'}</p></div>
+      ${T ? '' : '<button id="imp">Import Chess.com games</button>'}</div>
     <div id="body"></div></div>`;
-  el.querySelector('#imp').onclick = () => { epoch++; summary(); };
+  const imp = el.querySelector('#imp');
+  if (imp) imp.onclick = () => { epoch++; summary(); };
   await load();
 }
 
 export function leave() { epoch++; clearInterval(pollTimer); }
 
 async function load() {
-  data = await api('puzzles');
+  if (practice) {
+    const mk = (await api('mistakes')).mistakes.filter(p => themeOf(p.fen, p.played_uci, puzzleJudgment(p)) === practice);
+    data = { due: mk, total: mk.length, boxes: {}, mastered: 0 };
+  } else data = await api('puzzles');
   queue = data.due.slice();
   next();
 }
@@ -30,6 +38,12 @@ function next() {
   cur = queue.shift() || null;
   tries = 0;
   phase = 'solve';
+  if (!cur && practice) {
+    el.querySelector('#body').innerHTML = `<div class="card" style="max-width:560px"><h2>Done</h2>
+      <p>You’ve been through all ${data.total} of these. The tip to keep in mind: ${esc(THEMES[practice].tip)}</p>
+      <div class="row"><a class="btn primary" href="#puzzles">All puzzles</a><a class="btn" href="#play">Play a game</a></div></div>`;
+    return;
+  }
   if (!cur) return summary();
   layout();
   const c = new Chess(cur.fen);
@@ -70,11 +84,12 @@ function renderSide(result) {
         <p class="line" style="margin:8px 0 14px">${esc(ex.bestLine)}</p>
         <p class="headline">Why ${esc(cur.played_san || 'your move')} was a ${esc(cur.kind)}</p>
         <ul class="reasons">${(ex.reasons.length ? ex.reasons : [ex.text]).map(r => `<li>${esc(r)}</li>`).join('')}</ul>
-        <p class="muted small">${good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.'}</p>
+        <p class="muted small"><span class="tag theme-chip">${esc((THEMES[ex.theme] || THEMES.position).short)}</span>
+          ${practice ? '' : good && tries === 1 ? ' Comes back ' + inTime(cur.due) + '.' : ' Comes back tomorrow.'}</p>
       </div>
       <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' : 'Finish'}</button><button id="replay">Play through the line</button></div>`;
   }
-  s.innerHTML = body + `<div class="muted small">${left} more due today · ${data.total} puzzles in all</div>`;
+  s.innerHTML = body + `<div class="muted small">${practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
   if (phase === 'solve') {
     s.querySelector('#hint').onclick = () => { board.setMarks({ [sqIndex(cur.best_uci.slice(0, 2))]: 'hint' }); };
     s.querySelector('#give').onclick = () => answer({ giveUp: true });
@@ -99,9 +114,9 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   tries++;
   let r;
   if (giveUp) {
-    r = await api(`puzzles/${cur.id}/answer`, { uci: '-', retry: tries > 1 });
+    r = await api(`puzzles/${cur.id}/answer`, { uci: '-', retry: tries > 1 || !!practice });
   } else {
-    r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 });
+    r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 || !!practice });
   }
   if (id !== epoch) return;
   if (tries === 1) cur.due = r.puzzle.due;
@@ -168,6 +183,21 @@ function summary() {
   const solve = body.querySelector('#solve');
   if (solve) solve.onclick = () => { body.innerHTML = ''; load(); };
   renderImport();
+  themesCard();
+}
+
+/** On the summary: practise one kind of mistake, whether or not it's due. */
+async function themesCard() {
+  const id = epoch, body = el.querySelector('#body');
+  const mk = (await api('mistakes')).mistakes;
+  if (id !== epoch || !mk.length || !body) return;
+  const box = document.createElement('div');
+  box.className = 'card';
+  box.style.marginTop = '16px';
+  box.innerHTML = `<h2>Practise one kind of mistake</h2>
+    <p class="muted">Drill the mistakes you make most, even when they aren’t due.</p>
+    <div class="chips">${themeCounts(mk).map(t => `<a class="btn" href="#puzzles/theme/${t.key}">${esc(t.short)} <b>${t.count}</b></a>`).join('')}</div>`;
+  body.appendChild(box);
 }
 
 function renderImport(status) {

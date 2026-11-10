@@ -214,12 +214,16 @@ function principles(start, played, me) {
   const undeveloped = Object.entries(home).filter(([sq, ty]) => start.board[sq] === (me === 'w' ? ty.toUpperCase() : ty) && +sq !== played.from)
     .map(([sq, ty]) => `${NAME[ty]} on ${sqName(+sq)}`);
   if (t === 'k' && !played.castle && rights.test(start.castling)) {
+    out.kind = 'king';
     out.push('Moving your king gives up castling for good and leaves it stuck in the centre, where it’s easy to attack.');
   } else if ('nb'.includes(t) && home[played.from] !== t && !played.captured && undeveloped.length >= 2) {
+    out.kind = 'opening';
     out.push(`You moved your ${NAME[t]} a second time while your ${list(undeveloped)} ${undeveloped.length > 1 ? 'are' : 'is'} still at home${rights.test(start.castling) ? ' and your king isn’t castled' : ''}. In the opening, bring out new pieces first.`);
   } else if (t === 'q' && start.full <= 8 && !played.captured) {
+    out.kind = 'opening';
     out.push('Bringing the queen out early lets your opponent develop with tempo by attacking it.');
   } else if (t === 'p' && [0, 7].includes(fileOf(played.from)) && start.full <= 10 && !played.captured) {
+    out.kind = 'opening';
     out.push('Pawn moves on the edge of the board don’t help you develop or fight for the centre.');
   }
   return out;
@@ -267,7 +271,9 @@ export function explain(fen, playedUci, j) {
     title: titles[j.kind] || '', kind: j.kind, played: playedSan, best: bestSan, reasons: [], bestWhy: '',
     bestLine: lineText(fen, j.best_pv, 6), replyLine: lineText(afterFen, j.reply_pv, 6),
     threat: reply.moves[0] ? { from: reply.moves[0].from, to: reply.moves[0].to } : null, target: null, headline: '',
+    theme: null,
   };
+  const flags = {};
 
   if (j.kind === 'best') { out.text = praise(fen, playedUci); return out; }
   if (j.kind === 'good') { out.text = `Solid. ${bestSan} was a touch more precise.`; return out; }
@@ -279,9 +285,11 @@ export function explain(fen, playedUci, j) {
 
   // 1. Walking into mate, or missing one.
   if (j.after && j.after.mate < 0) {
+    flags.mate = true;
     R.push(-j.after.mate === 1 ? `It allows checkmate: ${replySan}.` : `It lets ${SIDE[them]} force checkmate in ${-j.after.mate}: ${out.replyLine}.`);
   }
   if (j.before && j.before.mate > 0 && !(j.after && j.after.mate > 0)) {
+    flags.mate = true;
     R.push(j.before.mate === 1 ? `You had checkmate in one: ${bestSan}!` : `You had a forced checkmate in ${j.before.mate}, starting with ${bestSan}.`);
   }
 
@@ -291,6 +299,7 @@ export function explain(fen, playedUci, j) {
     const net = swing(reply.moves.slice(0, 4), me);
     if (lost && net <= -1) {
       out.target = lost.square;
+      flags.lost = true;
       const what = `your ${NAME[lost.type]} on ${sqName(lost.square)}`;
       const lead = lost.index ? ` after ${reply.sans.slice(0, lost.index).join(' ')}` : '';
       R.push(sqName(played.to) === sqName(lost.square)
@@ -317,6 +326,7 @@ export function explain(fen, playedUci, j) {
 
   // 3. A tactic in the answer even when the material comes later: fork, pin, check.
   if (!R.length && reply.moves[0] && /fork|pinning|attacking|check/.test(replyNote)) {
+    flags.tactic = true;
     R.push(`${SIDE[them]}’s best answer is ${replySan}. ${replyNote}`);
   }
 
@@ -326,11 +336,13 @@ export function explain(fen, playedUci, j) {
     if (att.length && !def.length && VALUE[typeOf(played.piece)] >= 1 && typeOf(played.piece) !== 'k') {
       R.push(`Your ${NAME[typeOf(played.piece)]} on ${sqName(to)} is attacked and nothing defends it.`);
       out.target = to;
+      flags.lost = true;
     }
   }
 
   // 5. Opening habits.
-  R.push(...principles(start, played, me));
+  const habits = principles(start, played, me);
+  R.push(...habits);
 
   // 6. Nothing concrete: say what the answer does.
   if (!R.length) {
@@ -340,6 +352,8 @@ export function explain(fen, playedUci, j) {
   }
 
   out.bestWhy = whyBest(fen, best, out.target, me);
+  out.theme = flags.mate ? 'mate' : flags.lost ? 'hanging' : flags.tactic ? 'tactic'
+    : /^it wins/.test(out.bestWhy) ? 'missed' : habits.kind || 'position';
   out.text = `${out.headline} ${R.join(' ')} Better was ${bestSan}${out.bestWhy ? ' — ' + out.bestWhy : ''}.`;
   return out;
 }
@@ -364,4 +378,41 @@ export function hintText(fen, uci) {
   if (m.captured) return `Look for a capture with your ${t}.`;
   if (s.includes('+')) return `A check with your ${t} is strong here.`;
   return `Look at your ${t} on ${sqName(m.from)}.`;
+}
+
+/** The kinds of mistake the coach keeps count of, with a tip for each. */
+export const THEMES = {
+  hanging: { name: 'Leaving things undefended', short: 'Undefended pieces',
+    tip: 'Before every move, ask: is the piece I’m moving safe where it lands, and did I leave anything else unprotected? Count attackers and defenders.' },
+  tactic: { name: 'Missing your opponent’s tactics', short: 'Opponent’s tactics',
+    tip: 'Before you move, look at the position from your opponent’s side: what checks, captures and attacks do they have?' },
+  missed: { name: 'Missing a chance to win material', short: 'Missed wins',
+    tip: 'On your turn, look for your own checks, captures and attacks first — then the quiet moves.' },
+  mate: { name: 'Checkmate danger', short: 'Checkmates',
+    tip: 'Keep an eye on your king’s escape squares, and look for checks that could end the game — for both sides.' },
+  opening: { name: 'Opening habits', short: 'Opening habits',
+    tip: 'In the first ten moves: develop knights and bishops, fight for the centre, castle, and move each piece once.' },
+  king: { name: 'King safety', short: 'King safety',
+    tip: 'Castle early and keep the pawns in front of your king; don’t walk the king into the centre.' },
+  position: { name: 'Slow or aimless moves', short: 'Aimless moves',
+    tip: 'When there’s no tactic, improve your worst piece or make a plan — every move should do something.' },
+};
+
+/** The theme of a judged mistake (see THEMES). */
+export function themeOf(fen, uci, j) {
+  try { return explain(fen, uci, j).theme || 'position'; } catch (e) { return 'position'; }
+}
+
+/** The judgment shape explain() wants, from a saved puzzle (a mistake). */
+export const puzzleJudgment = p => ({ kind: p.kind, before: p.score_before, after: p.score_after, best_uci: p.best_uci, best_pv: p.best_pv, reply_pv: p.reply_pv });
+
+/** Count saved mistakes by theme: [{key, name, short, tip, count, ids}] most common first. */
+export function themeCounts(mistakes) {
+  const by = {};
+  for (const p of mistakes) {
+    const t = p.theme || (p.theme = themeOf(p.fen, p.played_uci, puzzleJudgment(p)));
+    (by[t] = by[t] || []).push(p.id);
+  }
+  return Object.entries(by).map(([key, ids]) => ({ key, ...THEMES[key], count: ids.length, ids }))
+    .sort((a, b) => b.count - a.count);
 }

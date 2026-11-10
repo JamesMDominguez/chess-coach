@@ -610,6 +610,13 @@ def api_puzzles(q):
     return {"due": due, "total": total, "boxes": boxes, "mastered": mastered, "next_due": next_due}
 
 
+def api_mistakes(q):
+    """Every saved mistake, for the mistake themes on Today and practising one theme."""
+    with db() as con:
+        rows = con.execute("select * from puzzles order by created desc limit 1000").fetchall()
+    return {"mistakes": [puzzle_json(r) for r in rows], "now": time.time()}
+
+
 def api_puzzle_answer(b, pid):
     """Check an answer: the engine's move, or one that's just as good."""
     now = time.time()
@@ -700,6 +707,7 @@ ROUTES = {
     ("POST", "/api/chesscom/import"): api_chesscom_import,
     ("GET", "/api/jobs"): api_jobs,
     ("GET", "/api/puzzles"): api_puzzles,
+    ("GET", "/api/mistakes"): api_mistakes,
     ("GET", "/api/openings"): api_openings,
     ("POST", "/api/openings"): api_opening_result,
     ("GET", "/api/home"): api_home,
