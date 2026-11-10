@@ -3,11 +3,12 @@ import * as home from './home.js';
 import * as play from './play.js';
 import * as puzzles from './puzzles.js';
 import * as openings from './openings.js';
+import * as lessons from './lessons.js';
 import * as settingsPage from './settings.js';
 import { watch as watchDropdowns } from './dropdown.js';
 import { sound, STYLES as SOUND_STYLES } from './sounds.js';
 
-const VIEWS = { home, play, puzzles, openings, settings: settingsPage };
+const VIEWS = { home, play, puzzles, lessons, openings, settings: settingsPage };
 
 export async function api(path, body) {
   const r = await fetch('/api/' + path, body === undefined ? {} : {
@@ -82,7 +83,7 @@ export function toast(msg, ms = 2600, action = null) {
   }
   t.hidden = false;
   clearTimeout(toastTimer);
-  if (!action) toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+  if (!action || ms) toastTimer = setTimeout(() => { t.hidden = true; }, ms);   // ms 0 with an action: stays until used
 }
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -154,10 +155,10 @@ async function route() {
   refreshBadge();
 }
 
-const TITLES = { home: 'Today', play: 'Play', puzzles: 'Puzzles', openings: 'Openings', settings: 'Settings' };
+const TITLES = { home: 'Today', play: 'Play', puzzles: 'Puzzles', lessons: 'Lessons', openings: 'Openings', settings: 'Settings' };
 
 // Commands from the Mac app's menus (Game and Go), via window.cc.command(name).
-const GO = { today: '#home', play: '#play', puzzles: '#puzzles', openings: '#openings', settings: '#settings' };
+const GO = { today: '#home', play: '#play', puzzles: '#puzzles', lessons: '#lessons', openings: '#openings', settings: '#settings' };
 window.cc = {
   command(name) {
     if (GO[name]) { location.hash = GO[name]; return; }

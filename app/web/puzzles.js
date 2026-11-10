@@ -9,15 +9,19 @@ let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch =
 let hintLevel = 0;      // 0 none, 1 the concept's hint, 2 which piece
 let line = null;       // playing out a forcing line: {chess, at (index in best_pv), done, need}
 let session = null;   // this sitting: {total, finished: Set of ids, right, streak, best}
-let practice = null;   // a theme key when practising one kind of mistake (#puzzles/theme/<key>)
+let practice = null;   // practising one kind: {name, short, tip, back, icon, match(p)} (#puzzles/theme/… or #puzzles/concept/…)
 
 export async function show(root, args = []) {
   el = root;
   epoch++;
-  practice = args[0] === 'theme' && THEMES[args[1]] ? args[1] : null;
-  const T = practice && THEMES[practice];
+  practice = args[0] === 'theme' && THEMES[args[1]]
+    ? { ...THEMES[args[1]], back: '#puzzles', icon: ic('target'), match: p => themeOf(p.fen, p.played_uci, puzzleJudgment(p)) === args[1] }
+    : args[0] === 'concept' && CONCEPTS[args[1]]
+    ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, back: '#lessons', icon: ic('coach'), match: p => conceptOf(p).key === args[1] }
+    : null;
+  const T = practice;
   el.innerHTML = `<div class="page">
-    <div class="head"><div class="grow">${T ? '<a class="back-link" href="#puzzles">← All puzzles</a>' : ''}<h1>${T ? esc(T.name) : 'Puzzles'}</h1>
+    <div class="head"><div class="grow">${T ? `<a class="back-link" href="${T.back}">← Back</a>` : ''}<h1>${T ? esc(T.name) : 'Puzzles'}</h1>
       <p class="muted">${T ? esc(T.tip) + ' These puzzles are all mistakes of this kind; practising them doesn’t change when they’re due.'
         : 'Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.'}</p></div></div>
     <div id="body"></div></div>`;
@@ -48,10 +52,11 @@ async function fillPrevMoves() {
 async function load() {
   try { await fillPrevMoves(); } catch (e) { /* not essential */ }
   if (practice) {
-    const mk = (await api('mistakes')).mistakes.filter(p => themeOf(p.fen, p.played_uci, puzzleJudgment(p)) === practice);
+    const mk = (await api('mistakes')).mistakes.filter(practice.match);
     data = { due: mk, total: mk.length, boxes: {}, mastered: 0 };
   } else data = await api('puzzles');
-  queue = data.due.slice();
+  // Real tactics first; "find a good plan" puzzles (no one right answer) at the end.
+  queue = data.due.slice().sort((a, b) => (conceptOf(a).key === 'plan') - (conceptOf(b).key === 'plan'));
   session = { total: new Set(queue.map(p => p.id)).size, finished: new Set(), right: 0, streak: 0, best: 0 };
   next();
 }
@@ -62,7 +67,7 @@ function next() {
   phase = 'solve';
   if (!cur && practice) {
     el.querySelector('#body').innerHTML = `<div class="card" style="max-width:560px"><h2>Done</h2>
-      ${sittingScore()}<p>You’ve been through all ${data.total} of these. The tip to keep in mind: ${esc(THEMES[practice].tip)}</p>
+      ${sittingScore()}<p>You’ve been through all ${data.total} of these. The idea to keep in mind: ${esc(practice.tip)}</p>
       <div class="row"><a class="btn primary" href="#puzzles">${ic('puzzle')}All puzzles</a><a class="btn" href="#play">${ic('pawn')}Play a game</a></div></div>`;
     pageTopbar();
     return;
@@ -141,13 +146,23 @@ function renderSide(result) {
       </div>
       <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' + ic('next', true) : ic('check') + 'Finish'}</button>
         <button class="tonal" id="like">${ic('repeat')}Another ${esc(concept.name.toLowerCase())} puzzle</button>
-        <button id="replay">${ic('play')}Play through the line</button></div>`;
+        <button id="replay">${ic('play')}Play through the line</button>
+        <button class="ghost" id="hide" title="Never show this puzzle again">${ic('flag')}Not useful</button></div>`;
   }
   s.innerHTML = body + `<div class="muted small">${practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
   if (phase === 'solved' || phase === 'shown') {
     s.querySelector('#next').onclick = () => { refreshBadge(); next(); };
     s.querySelector('#replay').onclick = replay;
     s.querySelector('#like').onclick = anotherLikeThis;
+    s.querySelector('#hide').onclick = async () => {
+      const p = cur;
+      await api(`puzzles/${p.id}/hide`, { hidden: true });
+      data.total = Math.max(0, data.total - 1);
+      queue = queue.filter(q => q.id !== p.id);
+      toast('Puzzle removed.', 6000, { label: 'Undo', run: async () => { await api(`puzzles/${p.id}/hide`, { hidden: false }); toast('Puzzle restored.'); } });
+      refreshBadge();
+      next();
+    };
   }
   el.querySelector('.head').hidden = true;   // the title is in the top bar while solving
   pageTopbar();
@@ -155,13 +170,13 @@ function renderSide(result) {
 
 /** Top bar: Puzzles (or the theme, with a way back), the tools, this sitting's progress, Import. */
 function pageTopbar() {
-  const T = practice && THEMES[practice];
+  const T = practice;
   const solving = !!cur && (phase === 'solve' || phase === 'line');
   const due = data ? data.due.length : 0;
   const pill = session && session.total && cur
     ? `<span class="sep"></span><span class="status-pill" data-tone="${session.streak >= 2 ? 'good' : 'go'}" title="Puzzles finished this sitting${session.streak >= 2 ? ', and right first time in a row' : ''}">${session.finished.size} of ${session.total}${session.streak >= 2 ? ` · 🔥 ${session.streak}` : ''}</span>` : '';
   topbar({
-    left: titlePill(T ? { back: '#puzzles', icon: ic('target'), title: esc(T.short), sub: 'practice' }
+    left: titlePill(T ? { back: T.back, icon: T.icon, title: esc(T.short), sub: 'practice' }
       : { icon: ic('puzzle'), title: 'Puzzles', sub: data ? `${due} due` : '' }),
     mid: cur ? `<div class="pillgroup">
         <button class="icon-btn" id="tb-hint" title="Hint: which piece to move" aria-label="Hint" ${solving ? '' : 'disabled'}>${ic('hint')}</button>
@@ -204,7 +219,7 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   if (giveUp) {
     r = await api(`puzzles/${cur.id}/answer`, { uci: '-', retry: tries > 1 || !!practice || !!cur.extra });
   } else {
-    r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 || !!practice || !!cur.extra });
+    r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 || !!practice || !!cur.extra, tolerance: conceptOf(cur).key === 'plan' ? 9 : 4 });
   }
   if (id !== epoch) return;
   if (tries === 1) cur.due = r.puzzle.due;

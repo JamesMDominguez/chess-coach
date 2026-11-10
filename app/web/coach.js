@@ -427,14 +427,30 @@ export function themeCounts(mistakes) {
 // solution has (forcing lines are played out move by move).
 
 export const CONCEPTS = {
-  mate: { name: 'Checkmate', icon: '♚' },
-  fork: { name: 'Fork', icon: '⑂' },
-  pin: { name: 'Pin', icon: '📌' },
-  hanging: { name: 'Free material', icon: '🎁' },
-  win: { name: 'Win material', icon: '⚔' },
-  save: { name: 'Save your piece', icon: '🛡' },
-  threat: { name: 'Stop the threat', icon: '⚠' },
-  plan: { name: 'Find a good plan', icon: '🧭' },
+  mate: { name: 'Checkmate', icon: '♚',
+    lesson: 'Checkmate ends the game: the king is attacked and has no escape. At club level the classic is the back-rank mate — a rook or queen on the last row while the king’s own pawns box it in.',
+    example: { fen: '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', move: 'd1d8', caption: 'Rd8# — the pawns on f7, g7 and h7 trap their own king.' } },
+  fork: { name: 'Fork', icon: '⑂',
+    lesson: 'One piece attacks two things at once, and your opponent can only save one. Knights are the classic forkers because they jump; queens and even pawns fork too.',
+    example: { fen: 'r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1', move: 'b5c7', caption: 'Nc7+ attacks the king and the rook. After the king moves, Nxa8.' } },
+  pin: { name: 'Pin', icon: '📌',
+    lesson: 'A piece can’t move because something more valuable stands behind it. A pinned piece is a sitting target: attack it again and it can’t run away.',
+    example: { fen: '4k3/8/2n5/8/8/8/8/4KB2 w - - 0 1', move: 'f1b5', caption: 'Bb5 pins the knight to the king: it can’t move, so it can be attacked again.' } },
+  hanging: { name: 'Free material', icon: '🎁',
+    lesson: 'A piece with no defender is free to take. Before every move, ask two questions: which of their pieces aren’t defended — and which of mine aren’t?',
+    example: { fen: '4k3/8/8/2b5/8/1N6/8/4K3 w - - 0 1', move: 'b3c5', caption: 'The bishop on c5 has no defender: Nxc5 wins it.' } },
+  win: { name: 'Win material', icon: '⚔',
+    lesson: 'Count attackers and defenders. If you attack something more times than it’s defended, you win it after the trades. Look at forcing moves first: checks, captures, attacks.',
+    example: { fen: '3qk3/8/8/3p4/8/8/3Q4/3RK3 w - - 0 1', move: 'd2d5', caption: 'd5 is attacked twice (queen, rook) and defended once: after Qxd5 Qxd5 Rxd5 the pawn is yours.' } },
+  save: { name: 'Save your piece', icon: '🛡',
+    lesson: 'When a piece is attacked you have four answers: move it, defend it, block the attack, or trade it off. If it’s attacked by something cheaper, defending isn’t enough — move it.',
+    example: { fen: '4k3/8/3p4/4N3/8/8/8/4K3 w - - 0 1', move: 'e5c4', caption: 'The pawn on d6 attacks the knight: move it (Nc4, Nf3…).' } },
+  threat: { name: 'Stop the threat', icon: '⚠',
+    lesson: 'Before every move, ask what your opponent wants. Their checks, captures and attacks come first — stop the dangerous one before you make your own plans.',
+    example: { fen: '4r1k1/8/8/8/8/8/5PPP/6K1 w - - 0 1', move: 'h2h3', caption: 'Black threatens Re1#. h3 gives your king an escape square.' } },
+  plan: { name: 'Find a good plan', icon: '🧭',
+    lesson: 'No tactic on the board? Make every move do something: develop a piece, take the centre, get your king safe, put rooks on open files, improve your worst piece.',
+    example: { fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', move: 'f1c4', caption: 'Bc4: develops a piece, eyes f7, and prepares to castle.' } },
 };
 
 const isForcing = (c, m) => !!m.captured || (() => { const x = new Chess(c.fen()); x.move(m); return x.inCheck(); })();

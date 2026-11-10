@@ -285,6 +285,9 @@ def init_db():
         cols = {r["name"] for r in con.execute("pragma table_info(puzzles)")}
         if "prev_uci" not in cols:
             con.execute("alter table puzzles add column prev_uci text")
+        # Also later: puzzles you marked "Not useful" are kept but never shown.
+        if "hidden" not in cols:
+            con.execute("alter table puzzles add column hidden integer default 0")
         backfill_prev_moves(con)
 
 
@@ -621,24 +624,24 @@ def api_jobs(q):
 
 
 def due_puzzles(con, now):
-    return con.execute("select * from puzzles where due <= ? order by due, id limit 200", (now,)).fetchall()
+    return con.execute("select * from puzzles where due <= ? and not hidden order by due, id limit 200", (now,)).fetchall()
 
 
 def api_puzzles(q):
     now = time.time()
     with db() as con:
         due = [puzzle_json(r) for r in due_puzzles(con, now)]
-        total = con.execute("select count(*) n from puzzles").fetchone()["n"]
-        boxes = {r["box"]: r["n"] for r in con.execute("select box, count(*) n from puzzles group by box")}
-        mastered = con.execute("select count(*) n from puzzles where box >= 4").fetchone()["n"]
-        next_due = con.execute("select min(due) d from puzzles where due > ?", (now,)).fetchone()["d"]
+        total = con.execute("select count(*) n from puzzles where not hidden").fetchone()["n"]
+        boxes = {r["box"]: r["n"] for r in con.execute("select box, count(*) n from puzzles where not hidden group by box")}
+        mastered = con.execute("select count(*) n from puzzles where box >= 4 and not hidden").fetchone()["n"]
+        next_due = con.execute("select min(due) d from puzzles where due > ? and not hidden", (now,)).fetchone()["d"]
     return {"due": due, "total": total, "boxes": boxes, "mastered": mastered, "next_due": next_due}
 
 
 def api_mistakes(q):
     """Every saved mistake, for the mistake themes on Today and practising one theme."""
     with db() as con:
-        rows = con.execute("select * from puzzles order by created desc limit 1000").fetchall()
+        rows = con.execute("select * from puzzles where not hidden order by created desc limit 1000").fetchall()
     return {"mistakes": [puzzle_json(r) for r in rows], "now": time.time()}
 
 
@@ -659,6 +662,13 @@ def api_prev_save(b):
     return {"ok": True}
 
 
+def api_puzzle_hide(b, pid):
+    """"Not useful": hide a puzzle (or bring it back with hidden=false)."""
+    with db() as con:
+        con.execute("update puzzles set hidden = ? where id = ?", (1 if b.get("hidden", True) else 0, int(pid)))
+    return {"ok": True}
+
+
 def api_puzzle_answer(b, pid):
     """Check an answer: the engine's move, or one that's just as good."""
     now = time.time()
@@ -675,7 +685,9 @@ def api_puzzle_answer(b, pid):
             else:
                 after = analyse_cached(b["fen_after"])
                 mine = win_chance(flip(top_score(after))) if after else 50.0
-                if mine >= p["win_before"] - 4 and mine > 40:
+                # How close to the best counts: 4 points of winning chances, more for "plan" puzzles.
+                tol = max(2, min(12, float(b.get("tolerance", 4))))
+                if mine >= p["win_before"] - tol and mine > 40:
                     ok = also = True
         first_try = not b.get("retry")
         if first_try:
@@ -711,7 +723,7 @@ def api_opening_result(b):
 def api_home(q):
     now = time.time()
     with db() as con:
-        due = con.execute("select count(*) n from puzzles where due <= ?", (now,)).fetchone()["n"]
+        due = con.execute("select count(*) n from puzzles where due <= ? and not hidden", (now,)).fetchone()["n"]
         total = con.execute("select count(*) n from puzzles").fetchone()["n"]
         games = con.execute("""select id, source, played_at, white, black, user_color, result, blunders, mistakes,
                                inaccuracies, accuracy, analysed from games order by played_at desc limit 30""").fetchall()
@@ -758,6 +770,7 @@ ROUTES = {
 }
 PATTERNS = [
     (("POST", r"/api/puzzles/(\d+)/answer"), api_puzzle_answer),
+    (("POST", r"/api/puzzles/(\d+)/hide"), api_puzzle_hide),
 ]
 
 

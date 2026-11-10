@@ -401,6 +401,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     @objc func goToday() { page("today") }
     @objc func goPlay() { page("play") }
     @objc func goPuzzles() { page("puzzles") }
+    @objc func goLessons() { page("lessons") }
     @objc func goOpenings() { page("openings") }
     @objc func goSettings() { page("settings") }
     @objc func openNotices() {
@@ -456,7 +457,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             item("Today", #selector(goToday), "1"),
             item("Play", #selector(goPlay), "2"),
             item("Puzzles", #selector(goPuzzles), "3"),
-            item("Openings", #selector(goOpenings), "4"),
+            item("Lessons", #selector(goLessons), "4"),
+            item("Openings", #selector(goOpenings), "5"),
         ])
         menu("View", [
             item("Reload", #selector(reloadPage), "r"),

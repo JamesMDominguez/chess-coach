@@ -245,11 +245,21 @@ export class Board {
 }
 
 /** A small still picture of a position (no clicks), e.g. an opening's final position. */
-export function miniBoard(chess, orientation = 'w') {
+export function miniBoard(chess, orientation = 'w', arrow = null) {
   const order = [...Array(64).keys()];
   if (orientation === 'b') order.reverse();
+  // An optional arrow for a move (e.g. a lesson's example), from and to as square numbers.
+  let svg = '';
+  if (arrow) {
+    const c = s => { const i = order.indexOf(s); return [(i % 8) * 100 + 50, Math.floor(i / 8) * 100 + 50]; };
+    const [x1, y1] = c(arrow.from), [x2, y2] = c(arrow.to), len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    const end = len - 48;
+    svg = `<svg class="mini-arrow" viewBox="0 0 800 800"><defs><marker id="mh" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <line x1="${x1 + ux * 14}" y1="${y1 + uy * 14}" x2="${x1 + ux * end}" y2="${y1 + uy * end}" marker-end="url(#mh)"/></svg>`;
+  }
   return `<div class="mini" aria-hidden="true">${order.map(s => {
     const p = chess.board[s], dark = (s % 8 + Math.floor(s / 8)) % 2;
-    return `<i class="${dark ? 'dark' : 'light'}">${p ? pieceHTML(p) : ''}</i>`;
-  }).join('')}</div>`;
+    const hl = arrow && (s === arrow.from || s === arrow.to) ? ' hl' : '';
+    return `<i class="${dark ? 'dark' : 'light'}${hl}">${p ? pieceHTML(p) : ''}</i>`;
+  }).join('')}${svg}</div>`;
 }

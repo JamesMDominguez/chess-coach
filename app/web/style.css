@@ -746,3 +746,22 @@ label.field .muted { font-weight: 400; }
 .coachcard .origin { margin-top: 12px; }
 .coachcard .idea-h { margin: 10px 0 4px; font-size: var(--md-sys-typescale-label-medium); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .coachcard .idea { font-size: var(--md-sys-typescale-body-large); margin: 0 0 6px; }
+.mini { position: relative; }
+.mini i.hl { box-shadow: inset 0 0 0 100px var(--last); }
+.mini .mini-arrow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.mini .mini-arrow line { stroke: #3a9a5b; stroke-width: 15; opacity: .85; }
+.mini .mini-arrow path { fill: #3a9a5b; }
+
+/* Lessons */
+.lessons { display: grid; grid-template-columns: repeat(auto-fill, minmax(520px, 1fr)); gap: 16px; }
+.lesson-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.lesson-head h2 { margin: 0; }
+.lesson-icon { width: 46px; height: 46px; font-size: 22px; }
+.mastery { width: 170px; display: flex; flex-direction: column; gap: 4px; text-align: right; }
+.mastery .bar { margin: 0; }
+.lesson-body { display: grid; grid-template-columns: 190px 1fr; gap: 18px; align-items: start; }
+.lesson-body figure { margin: 0; }
+.lesson-body .mini { width: 190px; height: 190px; border-radius: var(--md-sys-shape-corner-medium); }
+.lesson-body figcaption { color: var(--muted); font-size: var(--md-sys-typescale-body-small); margin-top: 8px; }
+.lesson-text { font-size: var(--md-sys-typescale-body-large); margin: 0 0 8px; }
+@media (max-width: 1100px) { .lessons { grid-template-columns: 1fr; } }
