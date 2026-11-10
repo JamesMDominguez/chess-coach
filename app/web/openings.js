@@ -2,7 +2,7 @@
 import { Chess, NAME, sqName, sqIndex } from './chess.js';
 import { NOTES } from './openings-notes.js';
 import { openingIcon, openingBanner } from './opening-art.js';
-import { autoSay } from './speech.js';
+import { autoSay, prefetch } from './speech.js';
 import { Board } from './board.js';
 import { api, esc, sqText, inTime, topbar, titlePill, showXp, learnSwitch } from './app.js';
 import { OPENINGS, ALL_LINES } from './openings-data.js';
@@ -215,6 +215,7 @@ function renderLearn() {
   const spoken = ply > 0 ? ((NOTES[line.id] || [])[ply - 1] || [])[2] : `Let’s learn the ${line.opening.name}. Press Next to begin.`;
   if (spoken) side.querySelector('.learn-note').dataset.say = spoken;
   autoSay(side.querySelector('.learn-note'));
+  prefetch(((NOTES[line.id] || [])[ply] || [])[2]);   // the next move's line, ready for Next
   side.querySelector('#first').onclick = () => { ply = 0; renderLearn(); };
   side.querySelector('#prev').onclick = () => step(-1);
   side.querySelector('#next').onclick = () => step(1);

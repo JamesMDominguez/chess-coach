@@ -5,7 +5,7 @@ import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, top
 import { pick, explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
 import { ic } from './icons.js';
 import * as catalog from './catalog.js';
-import { autoSay } from './speech.js';
+import { autoSay, prefetch } from './speech.js';
 import { pathHTML, pathProgressHTML, pathState, PATH } from './lessons.js';
 import { ALL_LINES } from './openings-data.js';
 
@@ -309,22 +309,28 @@ const SAY_DONE = { hanging: 'Free piece, grabbed.', fork: 'That fork wins materi
   win: 'That wins material.', save: 'Piece saved.', threat: 'Threat stopped.', plan: 'Good, solid move.' };
 const SAY_SHOWN = { hanging: 'It was a free piece.', fork: 'It was a fork.', pin: 'It was a pin.', mate: 'There was a checkmate.',
   win: 'There was material to win.', save: 'Your piece needed saving.', threat: 'Their threat needed stopping.', plan: 'This was the best plan.' };
+/** A puzzle's opening line (p: the puzzle, c: its concept). */
+function startLine(p, c) {
+  const k = c.key, seed = String(p.id) + 0;
+  if (k === 'save') {
+    const q = c.target != null ? new Chess(p.fen).board[c.target] : null;
+    const piece = q ? NAME[q.toLowerCase()] : 'piece';
+    return pick([`Your ${piece} is in trouble. Save it.`, `Rescue your ${piece}.`], seed);
+  }
+  if (k === 'threat' && /checkmate/.test(c.prompt)) return 'They’re threatening mate. Defend!';
+  return pick(SAY_START[k] || ['Your move. What’s going on here?'], seed);
+}
+/** What it says when you solve it first time (made ahead, so it's instant). */
+const doneLine = (p, c, n = 1) => `${pick(['Nice!', 'Yes!', 'Got it!'], String(p.id) + n)} ${SAY_DONE[c.key] || ''}`;
+
 function spokenFor(concept, result) {
   const k = concept.key, seed = String(cur.id) + tries;
-  if (phase === 'solve' && !result) {
-    if (k === 'save') {
-      const p = concept.target != null ? new Chess(cur.fen).board[concept.target] : null;
-      const piece = p ? NAME[p.toLowerCase()] : 'piece';
-      return pick([`Your ${piece} is in trouble. Save it.`, `Rescue your ${piece}.`], seed);
-    }
-    if (k === 'threat' && /checkmate/.test(concept.prompt)) return 'They’re threatening mate. Defend!';
-    return pick(SAY_START[k] || ['Your move. What’s going on here?'], seed);
-  }
+  if (phase === 'solve' && !result) return startLine(cur, concept);
   if ((result === 'wrong' || result === 'lineWrong') && wrong) return `${wrong.why.say} Try again.`;
   if (result === 'wrong') return 'Not quite. Try again.';
   if (result === 'lineGood') return pick(['Good, keep going.', 'Yes, next move.'], seed + line.done);
   if (result === 'lineWrong') return 'Not that one.';
-  if (result === 'ok' || result === 'also') return `${pick(['Nice!', 'Yes!', 'Got it!'], seed)} ${SAY_DONE[k] || ''}`;
+  if (result === 'ok' || result === 'also') return doneLine(cur, concept, tries);
   if (phase === 'shown') return `Here’s the answer. ${SAY_SHOWN[k] || ''} Step through the line to see it.`;
   return '';
 }
@@ -384,7 +390,13 @@ function renderSide(result) {
     if (!card) return;
     card.dataset.say = spokenFor(concept, result);
     const fresh = phase === 'solve' && !result && !tries && spokenFor_last !== cur.id;
-    if (fresh) spokenFor_last = cur.id;
+    if (fresh) {
+      spokenFor_last = cur.id;
+      // Ready ahead: the "solved" reaction, and the next puzzle's opening line.
+      prefetch(doneLine(cur, concept));
+      const nx = queue[0];
+      if (nx) { try { prefetch(startLine(nx, conceptOf(nx))); } catch (e) { /* fine */ } }
+    }
     if (fresh || ['ok', 'also', 'wrong', 'lineWrong'].includes(result) || phase === 'shown') autoSay(card);
   });
   s.innerHTML = body + `<div class="muted small">${practice && practice.single ? '' : practice && (practice.daily || practice.path) ? `${left} to go` : practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;

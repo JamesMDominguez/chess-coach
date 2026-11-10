@@ -1133,6 +1133,19 @@ class Voice:
 
 
 voice = Voice()
+SPOKEN = OrderedDict()   # (text, voice, speed) → WAV, the most recent 300: repeated lines play at once
+
+
+def spoken(text, v, speed):
+    key = (text, v, round(speed, 2))
+    if key in SPOKEN:
+        SPOKEN.move_to_end(key)
+        return SPOKEN[key]
+    wav = voice.speak(text, v, speed)
+    SPOKEN[key] = wav
+    while len(SPOKEN) > 300:
+        SPOKEN.popitem(last=False)
+    return wav
 
 
 def api_voice(q):
@@ -1150,7 +1163,7 @@ def api_speak(b):
     if v not in {k for k, *_ in KOKORO_VOICES}:
         v = "af_heart"
     speed = max(0.7, min(1.4, float(b.get("speed") or 1.0)))
-    return voice.speak(text, v, speed), "audio/wav"
+    return spoken(text, v, speed), "audio/wav"
 
 
 def api_home(q):

@@ -77,10 +77,37 @@ function sentences(words) {
   return out.map(x => x.trim()).filter(Boolean);
 }
 
+/**
+ * Kokoro audio for a sentence, made once and kept (the last 60), so a line that
+ * was prepared ahead (prefetch) or heard before plays straight away.
+ */
+const clips = new Map();
+function clip(t, voice, rate) {
+  const key = `${voice}|${rate}|${t}`;
+  if (clips.has(key)) return clips.get(key);
+  const p = fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t, voice, speed: rate }) })
+    .then(r => { if (!r.ok || !(r.headers.get('Content-Type') || '').startsWith('audio')) throw new Error('no audio'); return r.blob(); });
+  p.catch(() => clips.delete(key));   // a failure isn't kept: try again next time
+  clips.set(key, p);
+  while (clips.size > 60) clips.delete(clips.keys().next().value);
+  return p;
+}
+/** The Kokoro voice in use, or null when speaking with the Mac's voices. */
+function kokoroVoice() {
+  const v = (state.settings || {}).speech_voice || '';
+  return v.startsWith('kokoro:') ? v : !v && kokoro && kokoro.installed ? 'kokoro:af_heart' : null;
+}
+
+/** Get a line ready before it's needed (the next opening move, a puzzle's reaction), so it plays at once. */
+export function prefetch(text) {
+  const s = state.settings || {}, voice = kokoroVoice();
+  if (!voice || !s.speech_auto || !text) return;
+  for (const t of sentences(speakable(text))) clip(t, voice, +s.speech_rate || 1);
+}
+
 async function sayKokoro(words, voice, rate) {
   const id = ++playId, parts = sentences(words);
-  const make = t => fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t, voice, speed: rate }) })
-    .then(r => { if (!r.ok || !(r.headers.get('Content-Type') || '').startsWith('audio')) throw new Error('no audio'); return r.blob(); });
+  const make = t => clip(t, voice, rate);
   let next = make(parts[0]);
   for (let i = 0; i < parts.length; i++) {
     let blob;

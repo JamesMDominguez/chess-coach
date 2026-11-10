@@ -8,7 +8,7 @@ import { watch as watchDropdowns } from './dropdown.js';
 import { sound, STYLES as SOUND_STYLES, play as playSound } from './sounds.js';
 import { warmLabels } from './coach.js';
 import { Board } from './board.js';
-import { watch as watchSpeech } from './speech.js';
+import { watch as watchSpeech, stop as stopSpeech } from './speech.js';
 import { ic } from './icons.js';
 
 const VIEWS = { home, play, puzzles, openings, settings: settingsPage };
@@ -52,6 +52,12 @@ function applyLook() {
   sound.on = s.sound !== false && s.sound !== 'off';
   sound.style = SOUND_STYLES[s.sound] ? s.sound : 'wood';
   try { localStorage.setItem('theme', theme); } catch (e) { /* ignore */ }
+  // The voice button: Auto-read on or off in one click (Settings › Read aloud has the rest).
+  const vb = document.getElementById('voice-btn');
+  vb.innerHTML = ic(s.speech_auto ? 'speaker' : 'speaker-off');
+  vb.title = s.speech_auto ? 'Voice on: the coach talks you through things (click to mute)' : 'Voice off (click to turn the coach’s voice on)';
+  vb.classList.toggle('off', !s.speech_auto);
+  vb.onclick = () => { if (s.speech_auto) stopSpeech(); saveSettings({ speech_auto: !s.speech_auto }); };
   const order = Object.keys(THEMES), next = order[(order.indexOf(theme) + 1) % order.length];
   const btn = document.getElementById('theme-btn');
   btn.innerHTML = THEMES[theme][1];
