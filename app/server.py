@@ -340,7 +340,7 @@ def backfill_prev_moves(con):
 
 
 def get_settings(con):
-    s = {"chesscom_user": "", "level": 5, "theme": "light", "color": "white", "coach": True, "board": "wood", "sound": "wood", "show_eval": False, "daily_goal": 50, "speech_auto": False, "speech_voice": "", "speech_rate": 1.0}
+    s = {"chesscom_user": "", "level": 5, "theme": "light", "color": "white", "coach": True, "board": "wood", "sound": "wood", "show_eval": False, "daily_goal": 50, "speech_auto": True, "speech_voice": "", "speech_rate": 1.0}
     for row in con.execute("select key, value from settings"):
         s[row["key"]] = json.loads(row["value"])
     return s
