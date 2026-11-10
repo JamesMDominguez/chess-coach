@@ -4,7 +4,7 @@ Paste this into a new chat to pick up where we left off:
 
 > Continue work on my Chess Coach Mac app at `~/Desktop/Chess Coach`. Read `HANDOFF.md` first.
 
-Last commit: `a27e781` (2026-11-10). The working tree is clean. There's no git remote, so don't push unless asked.
+Last commit: see `git log -1` (badges added 2026-11-10). The working tree is clean. There's no git remote, so don't push unless asked.
 
 ## What the app is
 A desktop chess trainer for a casual player (800–1400) who plays on Chess.com. It's built like the user's Photo Studio app and matches its look (M3 tokens, top bar, rail with a sliding tab, serif italic headings, amber).
@@ -16,6 +16,7 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
   - Has a catalog (`#puzzles/all`) and a skill path: 8 steps with 5 levels each, levels at 1/3/6/10/15 right-first-time solves.
 - **Openings trainer:** lines with spaced repetition (Leitner boxes 0,1,3,7,14,30,60 days).
 - **Gamification:** XP, a daily goal (20/50/100), a streak with freezes (1 per 7 goal days, max 2), and Daily practice.
+- **Badges:** 24 milestones (`BADGES` in `server.py`), worked out from existing data, stored in the `badges` table. Every XP `state` carries `new_badges`; `announceBadges` in `app.js` shows a snackbar and posts `/api/badges/seen`. There's a card on Today and a full shelf at `#home/badges`.
 
 ## How it's built
 - `app/server.py` is Python 3.9 standard library only.
@@ -52,6 +53,6 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
 - Keep the UI in step with Photo Studio (`style.css` begins with its token block).
 
 ## Ideas suggested but not started
-- Gamification sections 3–4: achievements/badges, an opponent ladder (beat each coach level), reminder notifications.
+- Gamification: an opponent ladder (beat each coach level) and reminder notifications. (Badges are done.)
 - Renaming the "🎁 Free material" label and using line icons in place of emoji for concepts.
 - Showing "rated N" difficulty more prominently, or a per-step Lichess rating so the user can see progress.
