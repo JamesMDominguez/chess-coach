@@ -1026,3 +1026,12 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .learn-switch a svg.i { width: 20px; height: 20px; }
 .learn-switch a:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .learn-switch a.on { background: var(--accent-soft); color: var(--accent-text); }
+
+/* Opening Learn mode: the move in words, its note, and a key for the board's arrows */
+.learn-note p { margin: 6px 0 0; font-size: var(--md-sys-typescale-body-large); line-height: 1.45; }
+.learn-move { font: 800 11px/1.2 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); }
+.learn-key { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: var(--md-sys-typescale-label-medium); color: var(--muted); }
+.learn-key span, .learn-next { display: inline-flex; align-items: center; gap: 6px; }
+.learn-key i, .learn-next i { width: 18px; height: 4px; border-radius: 2px; }
+.learn-next { margin-top: 10px; font-size: var(--md-sys-typescale-label-large); font-weight: 600; }
+.k-bad { background: #c8402f; } .k-best { background: #3a9a5b; } .k-hint { background: #2f7fc0; } .k-line { background: var(--md-ref-palette-primary49); }

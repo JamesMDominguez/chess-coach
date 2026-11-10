@@ -1,7 +1,8 @@
 // Openings trainer: learn a line move by move, then drill it from memory.
-import { Chess } from './chess.js';
+import { Chess, NAME, sqName, sqIndex } from './chess.js';
+import { NOTES } from './openings-notes.js';
 import { Board } from './board.js';
-import { api, esc, inTime, topbar, titlePill, showXp, learnSwitch } from './app.js';
+import { api, esc, sqText, inTime, topbar, titlePill, showXp, learnSwitch } from './app.js';
 import { OPENINGS, ALL_LINES } from './openings-data.js';
 import { ic } from './icons.js';
 import { medal, snakeHTML, STAR } from './snake.js';
@@ -154,16 +155,47 @@ function step(d) {
   renderLearn();
 }
 
+/**
+ * The move just played, in words: "You · bishop to c4", "Black · knight takes on d5".
+ */
+function moveWords(m, i) {
+  const who = isYours(i) ? 'You' : i % 2 ? 'Black' : 'White';
+  if (m.castle) return `${who} · castle${isYours(i) ? '' : 's'} ${m.castle === 'k' ? 'kingside' : 'queenside'}`;
+  return `${who} · ${NAME[m.piece.toLowerCase()]} ${m.captured ? 'takes on' : 'to'} ${sqName(m.to)}`;
+}
+
+/** A note's board marks ("c4>f7 !f7", see openings-notes.js) as arrows and coloured squares. */
+const ARROW = { '>': 'bad', '+': 'best', '-': 'hint' }, MARK = { '!': 'bad', '=': 'good', '*': 'hint' };
+function visuals(show) {
+  const arrows = [], marks = {};
+  for (const t of (show || '').split(' ').filter(Boolean)) {
+    const a = t.match(/^([a-h][1-8])([>+-])([a-h][1-8])$/), m = t.match(/^([!=*])([a-h][1-8])$/);
+    if (a) arrows.push({ from: a[1], to: a[3], kind: ARROW[a[2]] });
+    else if (m) marks[sqIndex(m[2])] = MARK[m[1]];   // the board keys marks by square number
+  }
+  return { arrows, marks };
+}
+const KEY = { bad: 'attacks / aims at', best: 'defends / supports', hint: 'controls / plans' };
+
 function renderLearn() {
   const { c, last } = position(ply);
   board.set(c, { lastMove: last, movable: null });
   const next = sans[ply];
   const nm = next ? c.find(next) : null;
-  board.arrows(nm && ply < sans.length && isYours(ply) ? [{ from: nm.from, to: nm.to, kind: 'line' }] : []);
-  const note = ply > 0 ? line.notes[ply - 1] : null;
+  // What the move just played does, drawn on the board; and, when it's your turn, your next move.
+  const [text, show] = ply > 0 ? ((NOTES[line.id] || [])[ply - 1] || ['', '']) : [line.opening.about, ''];
+  const v = visuals(show);
+  board.arrows([...v.arrows, ...(nm && isYours(ply) ? [{ from: nm.from, to: nm.to, kind: 'line' }] : [])]);
+  board.setMarks(v.marks);
+  const kinds = [...new Set(v.arrows.map(a => a.kind))];
   const side = el.querySelector('#side');
   side.innerHTML = `<div class="card">
-      <div class="note">${ply === 0 ? esc(line.opening.about) : note ? `<b>${moveLabel(ply - 1)}</b> ${esc(note)}` : `<b>${moveLabel(ply - 1)}</b>`}</div>
+      <div class="note learn-note">
+        ${ply > 0 ? `<div class="learn-move">${esc(moveWords(last, ply - 1))}</div>` : `<div class="learn-move">${esc(line.opening.name)} · ${esc(line.name)}</div>`}
+        <p>${sqText(text)}</p>
+        ${kinds.length ? `<div class="learn-key">${kinds.map(k => `<span><i class="k-${k}"></i>${KEY[k]}</span>`).join('')}</div>` : ''}
+        ${nm && isYours(ply) ? `<div class="learn-next"><i class="k-line"></i>Your next move: ${esc(NAME[nm.piece.toLowerCase()])} ${nm.captured ? 'takes on' : 'to'} ${sqName(nm.to)}</div>` : ''}
+      </div>
       <div class="row" style="margin-top:12px">
         <button id="first" title="Back to the start" aria-label="Back to the start">${ic('first')}</button><button id="prev">${ic('prev')}Back</button><button class="primary" id="next" ${ply >= sans.length ? 'disabled' : ''}>Next${ic('next', true)}</button>
         <span class="muted small">${ply} / ${sans.length} · ← → keys work too</span>
@@ -178,7 +210,6 @@ function renderLearn() {
 }
 
 const isYours = i => (i % 2 === 0 ? 'w' : 'b') === line.opening.color;
-const moveLabel = i => `${Math.floor(i / 2) + 1}${i % 2 ? '…' : '.'} ${sans[i]}`;
 
 function movesText(upTo) {
   return sans.map((s, i) => {
@@ -230,17 +261,20 @@ function onMove(mv) {
   missed = true;
   board.flash([got.from, got.to], 'bad', 600);
   board.arrows([{ from: want.from, to: want.to, kind: 'best' }]);
-  renderDrill(`Not this line — play ${sans[ply]}.`);
+  renderDrill(`Not this line. Play the ${NAME[want.piece.toLowerCase()]} ${want.captured ? 'takes on' : 'to'} ${sqName(want.to)} (the green arrow).`);
   return false;
 }
 
 function renderDrill(msg) {
   const side = el.querySelector('#side');
-  const note = ply > 0 ? line.notes[ply - 1] : null;
+  const noteOf = i => ((NOTES[line.id] || [])[i] || [''])[0];
+  const note = ply > 0 ? noteOf(ply - 1) : null;
+  const { last } = ply > 0 ? position(ply) : { last: null };
   side.innerHTML = `<div class="card coachcard ${msg ? 'mistake' : ''}">
       <div class="title">${msg ? esc(msg) : isYours(ply) ? 'Your move' : '…'}</div>
       <p class="muted">${ply < sans.length ? `Play the ${line.opening.color === 'w' ? 'White' : 'Black'} moves of this line from memory.` : ''}</p>
-      ${msg && line.notes[ply] ? `<div class="note">${esc(line.notes[ply])}</div>` : note && !msg ? `<div class="note"><b>${moveLabel(ply - 1)}</b> ${esc(note)}</div>` : ''}
+      ${msg && noteOf(ply) ? `<div class="note learn-note"><div class="learn-move">Why</div><p>${sqText(noteOf(ply))}</p></div>`
+        : note && !msg ? `<div class="note learn-note"><div class="learn-move">${esc(moveWords(last, ply - 1))}</div><p>${sqText(note)}</p></div>` : ''}
     </div>
     <div class="card"><div class="bar"><i style="width:${Math.round(100 * ply / sans.length)}%"></i></div>
       <p class="muted small" style="margin-top:6px">${ply} / ${sans.length} moves · ${slips} slip${slips === 1 ? '' : 's'}</p></div>
