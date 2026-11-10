@@ -3,3 +3,6 @@ app/engine/stockfish
 desktop/build/
 __pycache__/
 .DS_Store
+
+# The Kokoro voice (app/tools/install_kokoro.sh): a private Python, packages and the model.
+app/voice/

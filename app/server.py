@@ -518,7 +518,10 @@ class Handler(BaseHTTPRequestHandler):
                 args = [self.body()] if method == "POST" else [urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)]
                 if m:
                     args += list(m.groups())
-                return self.send(200, fn(*args))
+                out = fn(*args)
+                if isinstance(out, tuple):   # (bytes, content type): audio from /api/speak
+                    return self.send(200, out[0], out[1])
+                return self.send(200, out)
             return self.static(path)
         except urllib.error.HTTPError as e:
             self.send(502, {"error": "Chess.com answered %s" % e.code})
@@ -1076,6 +1079,80 @@ def api_badges_seen(b):
     return {"ok": True}
 
 
+# ---------------------------------------------------------------- read aloud (Kokoro)
+#
+# A natural-sounding voice for Read aloud, free and offline: Kokoro-82M, run by
+# voice_worker.py in its own Python (app/voice/.venv; tools/install_kokoro.sh
+# sets it up). Started on first use and kept running. Without it, the page
+# uses the Mac's own voices.
+
+VOICE_DIR = HERE / "voice"
+VOICE_PY = VOICE_DIR / ".venv" / "bin" / "python"
+# The voices offered in Settings (Kokoro has more): name, accent, and how it sounds.
+KOKORO_VOICES = [
+    ("af_heart", "Heart", "US", "warm, clear"), ("af_bella", "Bella", "US", "bright"),
+    ("af_sarah", "Sarah", "US", "calm"), ("am_michael", "Michael", "US", "steady"),
+    ("am_fenrir", "Fenrir", "US", "deep"), ("bf_emma", "Emma", "UK", "gentle"),
+    ("bf_isabella", "Isabella", "UK", "crisp"), ("bm_george", "George", "UK", "classic"),
+]
+
+
+class Voice:
+    def __init__(self):
+        self.proc = None
+        self.lock = threading.Lock()
+
+    def installed(self):
+        return VOICE_PY.exists() and (VOICE_DIR / "kokoro-v1.0.onnx").exists() and (VOICE_DIR / "voices-v1.0.bin").exists()
+
+    def _start(self):
+        self.proc = subprocess.Popen([str(VOICE_PY), "-I", str(HERE / "voice_worker.py")], cwd=str(HERE),
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        ready = json.loads(self.proc.stdout.readline() or "{}")
+        if not ready.get("ready"):
+            self.proc = None
+            raise RuntimeError("the voice didn't start")
+
+    def speak(self, text, voice, speed):
+        with self.lock:
+            for attempt in (1, 2):   # restart once if it died
+                try:
+                    if not self.proc or self.proc.poll() is not None:
+                        self._start()
+                    self.proc.stdin.write(json.dumps({"text": text, "voice": voice, "speed": speed}) + "\n")
+                    self.proc.stdin.flush()
+                    out = json.loads(self.proc.stdout.readline() or "{}")
+                    if "wav" in out:
+                        import base64
+                        return base64.b64decode(out["wav"])
+                    raise RuntimeError(out.get("error") or "no audio")
+                except (BrokenPipeError, ValueError):
+                    self.proc = None
+                    if attempt == 2:
+                        raise
+
+
+voice = Voice()
+
+
+def api_voice(q):
+    """Whether the Kokoro voice is set up, and its voices for Settings."""
+    return {"installed": voice.installed(),
+            "voices": [{"id": "kokoro:" + v, "name": n, "accent": a, "about": d} for v, n, a, d in KOKORO_VOICES]}
+
+
+def api_speak(b):
+    """Speak a sentence or two with Kokoro: the audio as WAV."""
+    text = (b.get("text") or "").strip()[:600]
+    if not text or not voice.installed():
+        return {"error": "no voice"}
+    v = (b.get("voice") or "kokoro:af_heart").split(":")[-1]
+    if v not in {k for k, *_ in KOKORO_VOICES}:
+        v = "af_heart"
+    speed = max(0.7, min(1.4, float(b.get("speed") or 1.0)))
+    return voice.speak(text, v, speed), "audio/wav"
+
+
 def api_home(q):
     now = time.time()
     with db() as con:
@@ -1131,6 +1208,8 @@ ROUTES = {
     ("POST", "/api/xp"): api_xp_award,
     ("GET", "/api/badges"): api_badges,
     ("GET", "/api/ladder"): api_ladder,
+    ("GET", "/api/voice"): api_voice,
+    ("POST", "/api/speak"): api_speak,
     ("POST", "/api/badges/seen"): api_badges_seen,
 }
 PATTERNS = [
@@ -1145,6 +1224,8 @@ def main():
         print("Stockfish is missing: expected it at %s" % STOCKFISH, file=sys.stderr)
     init_db()
     threading.Thread(target=worker, daemon=True).start()
+    if voice.installed():   # load the Read aloud voice now, so the first sentence isn't slow
+        threading.Thread(target=lambda: voice.speak("Ready.", "af_heart", 1.0), daemon=True).start()
     queue_unanalysed()
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     srv.daemon_threads = True

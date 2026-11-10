@@ -54,12 +54,14 @@ export async function show(el) {
   // Read aloud: the voice list comes from the Mac (Premium and Enhanced first).
   const sel = el.querySelector('#speech_voice');
   voices().then(list => {
-    const label = v => `${v.name}${v.quality === 'premium' ? ' (Premium)' : v.quality === 'enhanced' ? ' (Enhanced)' : ''} · ${v.lang}`;
-    sel.innerHTML = list.length ? `<option value="">Best available</option>${list.map(v => `<option value="${esc(v.id)}" ${v.id === s.speech_voice ? 'selected' : ''}>${esc(label(v))}</option>`).join('')}`
-      : '<option value="">No voices found</option>';
+    const label = v => v.quality === 'ai' ? `${v.name} (AI)` : `${v.name}${v.quality === 'premium' ? ' (Premium)' : v.quality === 'enhanced' ? ' (Enhanced)' : ''} · ${v.lang}`;
+    const opt = v => `<option value="${esc(v.id)}" ${v.id === s.speech_voice ? 'selected' : ''}>${esc(label(v))}</option>`;
+    const ai = list.filter(v => v.quality === 'ai'), rest = list.filter(v => v.quality !== 'ai');
+    sel.innerHTML = list.length ? `<option value="">Best available</option>${ai.map(opt).join('')}${rest.map(opt).join('')}` : '<option value="">No voices found</option>';
     sel.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
     const good = list.some(v => v.quality !== 'standard');
-    el.querySelector('#voice_tip').innerHTML = good ? 'Premium and Enhanced voices sound the most natural.'
+    el.querySelector('#voice_tip').innerHTML = ai.length ? 'The (AI) voices are Kokoro, running on this Mac: the most natural, free and offline. Best available uses Heart.'
+      : good ? 'Premium and Enhanced voices sound the most natural.'
       : 'For a much more natural voice, download one (free): System Settings › Accessibility › Spoken Content › System Voice › Manage Voices. Pick a <b>Premium</b> English voice such as Ava or Zoe, then come back here.';
   });
   let ready = false; setTimeout(() => { ready = true; }, 1600);   // the list filling in isn't a choice

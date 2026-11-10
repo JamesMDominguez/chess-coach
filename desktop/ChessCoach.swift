@@ -189,6 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         config.userContentController.add(self, name: "restart") // the page's Restart button (after a rebuild)
         for name in ["speak", "stopSpeaking", "voices"] { config.userContentController.add(self, name: name) }   // read-aloud (speech.js)
         speech.delegate = self
+        config.mediaTypesRequiringUserActionForPlayback = []   // Read aloud's Kokoro audio can play on its own (Auto-read)
         config.websiteDataStore = .default()          // remembers the open client, photo and tab
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
         web = WKWebView(frame: window.contentView!.bounds, configuration: config)

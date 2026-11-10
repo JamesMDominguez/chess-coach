@@ -1,13 +1,20 @@
-// Read-aloud: the coach's explanations, spoken with the Mac's own voices.
-// In the Mac app the Swift wrapper speaks (AVSpeechSynthesizer: free, offline;
-// Premium/Enhanced voices sound best); in a browser, the browser's speech.
+// Read-aloud: the coach's explanations, spoken aloud.
+// The best voices are Kokoro's (an AI voice running on this Mac, free and
+// offline: the server's /api/speak, set up by tools/install_kokoro.sh); they're
+// played a sentence at a time, the next one made while one plays. Otherwise the
+// Mac's own voices: in the Mac app the Swift wrapper speaks (AVSpeechSynthesizer;
+// Premium/Enhanced sound best); in a browser, the browser's speech.
 // Every explanation card gets a speaker button (added as cards appear), and
 // with Auto-read on, new explanations are read as they come up.
-import { state } from './app.js';
+import { state, api } from './app.js';
 import { ic } from './icons.js';
 
 const mac = () => { try { return !!window.webkit.messageHandlers.speak; } catch (e) { return false; } };
 let speakingBtn = null;
+let kokoro = null;   // {installed, voices} from the server, once asked
+const kokoroInfo = async () => kokoro || (kokoro = await api('voice').catch(() => ({ installed: false, voices: [] })));
+kokoroInfo();
+let playId = 0, audio = null;   // the Kokoro sentence playing, and which "say" it belongs to
 
 /** Chess shorthand into words, so "Nxd4+" is read as "knight takes d4, check". */
 const PIECE = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight' };
@@ -37,19 +44,59 @@ export function say(text, btn = null) {
   stop();
   const words = speakable(text);
   if (!words.trim()) return;
-  const s = state.settings || {}, rate = +s.speech_rate || 1;
+  const s = state.settings || {}, rate = +s.speech_rate || 1, v = s.speech_voice || '';
   if (btn) { speakingBtn = btn; btn.classList.add('on'); }
-  if (mac()) { window.webkit.messageHandlers.speak.postMessage({ text: words, voice: s.speech_voice || '', rate }); return; }
+  // Kokoro when it's chosen, or when it's set up and no Mac voice was chosen.
+  if (v.startsWith('kokoro:') || (!v && kokoro && kokoro.installed)) { sayKokoro(words, v || 'kokoro:af_heart', rate); return; }
+  sayMac(words, v, rate);
+}
+
+function sayMac(words, chosen, rate) {
+  const id = chosen.startsWith('kokoro:') ? '' : chosen;   // a Kokoro choice falls back to the best Mac voice
+  if (mac()) { window.webkit.messageHandlers.speak.postMessage({ text: words, voice: id, rate }); return; }
   if (!window.speechSynthesis) return;
   const u = new SpeechSynthesisUtterance(words);
-  const v = speechSynthesis.getVoices().find(x => x.voiceURI === s.speech_voice || x.name === s.speech_voice);
-  if (v) u.voice = v;
+  const match = speechSynthesis.getVoices().find(x => x.voiceURI === id || x.name === id);
+  if (match) u.voice = match;
   u.rate = rate;
   u.onend = u.onerror = spoke;
   speechSynthesis.speak(u);
 }
 
+/** Sentences (short ones joined), so the first can play while the next is made. */
+function sentences(words) {
+  const out = [];
+  for (const p of words.match(/[^.!?]+[.!?]+["’)]*\s*|[^.!?]+$/g) || [words]) {
+    if (out.length && out[out.length - 1].length < 40) out[out.length - 1] += p; else out.push(p);
+  }
+  return out.map(x => x.trim()).filter(Boolean);
+}
+
+async function sayKokoro(words, voice, rate) {
+  const id = ++playId, parts = sentences(words);
+  const make = t => fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t, voice, speed: rate }) })
+    .then(r => { if (!r.ok || !(r.headers.get('Content-Type') || '').startsWith('audio')) throw new Error('no audio'); return r.blob(); });
+  let next = make(parts[0]);
+  for (let i = 0; i < parts.length; i++) {
+    let blob;
+    try { blob = await next; } catch (e) {   // the AI voice failed: say the rest with the Mac's
+      if (id === playId) sayMac(parts.slice(i).join(' '), '', rate);
+      return;
+    }
+    if (id !== playId) return;
+    if (i + 1 < parts.length) next = make(parts[i + 1]);
+    const url = URL.createObjectURL(blob);
+    audio = new Audio(url);
+    await new Promise(res => { audio.onended = audio.onerror = res; audio.play().catch(res); });
+    URL.revokeObjectURL(url);
+    if (id !== playId) return;
+  }
+  spoke();
+}
+
 export function stop() {
+  playId++;
+  if (audio) { audio.pause(); audio = null; }
   if (mac()) { try { window.webkit.messageHandlers.stopSpeaking.postMessage(1); } catch (e) { /* fine */ } }
   else if (window.speechSynthesis) speechSynthesis.cancel();
   spoke();
@@ -63,8 +110,13 @@ export function autoSay(el) {
   say(textOf(el), el.querySelector('.say-btn'));
 }
 
-/** The voices to choose from: [{id, name, quality}], best first. */
-export function voices() {
+/** The voices to choose from: [{id, name, quality}], best first (Kokoro's, when set up). */
+export async function voices() {
+  const k = await kokoroInfo();
+  const ai = k.installed ? k.voices.map(v => ({ id: v.id, name: `${v.name} · ${v.accent}, ${v.about}`, lang: '', quality: 'ai' })) : [];
+  return [...ai, ...await macVoices()];
+}
+function macVoices() {
   if (mac()) return new Promise(res => {
     window.cc = window.cc || {};
     window.cc.voices = list => res(list);
