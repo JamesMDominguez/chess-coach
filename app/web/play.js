@@ -1,8 +1,8 @@
 // Play against the coach: the computer at your level, with feedback on every move.
 import { Chess, START, sqIndex } from './chess.js';
-import { Board } from './board.js';
+import { Board, pieceHTML } from './board.js';
 import { api, state, saveSettings, esc, toast } from './app.js';
-import { explain, hintText, walk, THEMES } from './coach.js';
+import { explain, hintText, walk, THEMES, whiteShare } from './coach.js';
 import { ic } from './icons.js';
 
 const KEY = 'cc-game';
@@ -21,7 +21,10 @@ export async function show(root) {
   el.innerHTML = `<div class="page"><div class="arena">
       <div>
         <div class="who" id="top" style="margin-bottom:8px"></div>
-        <div id="board"></div>
+        <div class="boardwrap">
+          <div class="evalbar" id="evalbar" hidden><i></i><span></span></div>
+          <div id="board"></div>
+        </div>
         <div class="who" id="bottom" style="margin-top:8px"></div>
       </div>
       <div class="panel" id="panel"></div>
@@ -289,12 +292,75 @@ function render(status) {
   } else if (viewPly !== null) board.arrows([]);
   const movable = (!busy && !waiting && !g.over && viewPly === null && userTurn() && !(g.retry && g.retry.revealed)) ? g.userColor : null;
   board.set(c, { lastMove: last, movable });
-  const thinking = busy && !userTurn() && !status ? ' <span class="thinking"><i></i><i></i><i></i></span>' : '';
-  const you = `<span>You</span><span class="muted">${g.userColor === 'w' ? 'White' : 'Black'}</span>`;
-  const them = `<span>Computer</span><span class="muted">${esc(levelName(g.level))}</span>${thinking}`;
-  el.querySelector('#top').innerHTML = them;
-  el.querySelector('#bottom').innerHTML = you;
+  const thinking = busy && !userTurn() && !status
+    ? '<span class="thinking-pill"><span class="thinking"><i></i><i></i><i></i></span>Thinking</span>' : '';
+  const cap = captured(c), me = g.userColor, them = me === 'w' ? 'b' : 'w';
+  el.querySelector('#top').innerHTML = `<span>Computer</span><span class="muted">${esc(levelName(g.level))}</span>${capturedHTML(cap, them)}${thinking}`;
+  el.querySelector('#bottom').innerHTML = `<span>You</span><span class="muted">${me === 'w' ? 'White' : 'Black'}</span>${capturedHTML(cap, me)}`;
+  el.querySelector('#top').classList.toggle('to-move', !g.over && !userTurn());
+  el.querySelector('#bottom').classList.toggle('to-move', !g.over && userTurn());
   renderPanel(status);
+  updateEval(c);
+}
+
+// ---------------------------------------------------------------- material and the evaluation bar
+
+const START_COUNT = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+
+/** What each side has taken, and the material balance (white − black, pawns = 1). */
+function captured(c) {
+  const have = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
+  for (const p of c.board) if (p && p.toLowerCase() !== 'k') have[p === p.toUpperCase() ? 'w' : 'b'][p.toLowerCase()]++;
+  const took = { w: [], b: [] };   // took.w = black pieces white has captured
+  for (const t of 'qrbnp') {
+    for (let i = have.b[t]; i < START_COUNT[t]; i++) took.w.push(t);
+    for (let i = have.w[t]; i < START_COUNT[t]; i++) took.b.push(t);
+  }
+  return { took, balance: c.material() };
+}
+
+function capturedHTML(cap, color) {
+  const pieces = cap.took[color];
+  const lead = color === 'w' ? cap.balance : -cap.balance;
+  if (!pieces.length && lead <= 0) return '';
+  const groups = [];
+  for (const t of pieces) (groups.length && groups[groups.length - 1][0] === t ? groups[groups.length - 1] : groups[groups.push([]) - 1]).push(t);
+  return `<span class="captured" title="Pieces taken">${groups.map(grp => `<span class="cgroup">${grp.map(t => pieceHTML(color === 'w' ? t : t.toUpperCase())).join('')}</span>`).join('')}${lead > 0 ? `<b>+${lead}</b>` : ''}</span>`;
+}
+
+const evalCache = new Map();
+let evalFor = '';
+
+/** The bar beside the board: always when looking back or walking through; while playing only if chosen in Settings. */
+async function updateEval(c) {
+  const bar = el.querySelector('#evalbar');
+  if (!bar) return;
+  const show = g && (g.over || viewPly !== null || walking || state.settings.show_eval);
+  bar.hidden = !show;
+  if (!show) return;
+  bar.classList.toggle('flipped', board.orientation === 'b');
+  const fen = c.fen();
+  evalFor = fen;
+  let score = evalCache.get(fen);
+  if (score === undefined) {
+    if (c.isCheckmate()) score = { mate: -1 };
+    else if (!c.moves().length) score = { cp: 0 };
+    else {
+      try { const r = await api('analyse', { fen, depth: 12, movetime: 400 }); score = r.lines[0] ? r.lines[0].score : { cp: 0 }; }
+      catch (e) { return; }
+    }
+    evalCache.set(fen, score);
+    if (evalFor !== fen) return;   // the board moved on while we waited
+  }
+  const white = whiteShare(score, c.turn);
+  const fromWhite = c.turn === 'w' ? score : Object.fromEntries(Object.entries(score).map(([k, v]) => [k, -v]));
+  const label = 'mate' in fromWhite ? (fromWhite.mate === 0 ? '#' : 'M' + Math.abs(fromWhite.mate))
+    : (Math.abs(fromWhite.cp) / 100).toFixed(1);
+  bar.querySelector('i').style.height = white + '%';
+  const sp = bar.querySelector('span');
+  sp.textContent = label;
+  sp.className = (('mate' in fromWhite ? fromWhite.mate > 0 : fromWhite.cp >= 0) ? 'w' : 'b');
+  bar.title = `Evaluation: ${'mate' in fromWhite ? (fromWhite.mate > 0 ? 'White' : 'Black') + ' can force mate' : (fromWhite.cp >= 0 ? '+' : '−') + label + ' for ' + (fromWhite.cp >= 0 ? 'White' : 'Black')}`;
 }
 
 function renderPanel(status) {
@@ -311,7 +377,7 @@ function renderPanel(status) {
     <div class="muted small">${g.coach ? 'Coach is on: it pauses after mistakes.' : 'Coach is off: you’ll see how you did after the game.'} <a href="#" id="toggle">${g.coach ? 'Turn off' : 'Turn on'}</a></div>`;
   p.querySelector('#hint').onclick = hint;
   p.querySelector('#back').onclick = takeBack;
-  p.querySelector('#flip').onclick = () => board.flip();
+  p.querySelector('#flip').onclick = () => { board.flip(); updateEval(board.chess); };
   p.querySelector('#toggle').onclick = e => { e.preventDefault(); g.coach = !g.coach; save(); if (!g.coach && waiting) continueAfterMistake(); else renderPanel(); };
   if (g.over) p.querySelector('#new').onclick = () => { epoch++; localStorage.removeItem(KEY); g = null; viewPly = null; setup(); };
   else p.querySelector('#resign').onclick = resign;
@@ -507,6 +573,7 @@ function walkTo(i) {
   // and an arrow showing what comes next.
   const c = new Chess(step ? step.fen : j.fen);
   board.set(c, { lastMove: step ? step.move : null, movable: null });
+  updateEval(c);
   const next = steps[walking.i + 1];
   board.arrows(next ? [{ from: next.move.from, to: next.move.to, kind: walking.tab === 'best' ? 'best' : next.mine ? 'line' : 'bad' }] : []);
   board.setMarks(walking.tab === 'bad' && ex.target !== null && walking.i <= 0 ? { [ex.target]: 'bad' } : {});

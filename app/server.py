@@ -284,7 +284,7 @@ def init_db():
 
 
 def get_settings(con):
-    s = {"chesscom_user": "", "level": 5, "theme": "light", "color": "white", "coach": True, "board": "wood"}
+    s = {"chesscom_user": "", "level": 5, "theme": "light", "color": "white", "coach": True, "board": "wood", "sound": True, "show_eval": False}
     for row in con.execute("select key, value from settings"):
         s[row["key"]] = json.loads(row["value"])
     return s
@@ -497,7 +497,7 @@ def api_settings(q):
 def api_settings_save(b):
     with db() as con:
         for k, v in b.items():
-            if k in ("chesscom_user", "level", "theme", "color", "coach", "board"):
+            if k in ("chesscom_user", "level", "theme", "color", "coach", "board", "sound", "show_eval"):
                 con.execute("insert or replace into settings (key, value) values (?, ?)", (k, json.dumps(v)))
     return api_settings(None)
 

@@ -1,5 +1,6 @@
 // The chessboard on screen: pieces, click or drag to move, highlights, arrows.
 import { sqName, sqIndex, colorOfPiece } from './chess.js';
+import { play as playSound } from './sounds.js';
 
 // The pieces: simple drawings in a 100×100 box. `d` paths are filled with the
 // piece colour; `x` paths are details drawn in the opposite colour.
@@ -47,11 +48,46 @@ export class Board {
   }
 
   set(chess, { lastMove = this.lastMove, movable = this.movable } = {}) {
+    const prev = this.shown;          // the position on screen before this one
     this.chess = chess;
     this.lastMove = lastMove;
     this.movable = movable;
     this.selected = -1;
     this.render();
+    // Remember what's on screen only here (redraws for marks or arrows don't count),
+    // so the next position can be compared with it.
+    this.shown = chess.board.slice();
+    // A new move was just made on this board: slide the piece and play its sound.
+    const m = lastMove, now = chess.board;
+    if (!prev || !m || m.from === undefined) return;
+    const piece = now[m.to], before = prev[m.from];
+    const fresh = piece && before && !now[m.from] && prev[m.to] !== piece && colorOfPiece(before) === colorOfPiece(piece);
+    if (!fresh) return;
+    const captured = !!prev[m.to] || prev.filter(Boolean).length > now.filter(Boolean).length;
+    const castle = before.toLowerCase() === 'k' && Math.abs((m.to % 8) - (m.from % 8)) === 2;
+    playSound(chess.inCheck() ? 'check' : captured ? 'capture' : castle ? 'castle' : 'move');
+    if (Date.now() - (this.droppedAt || 0) < 300) return;   // you dragged it there yourself
+    this.slide(m.from, m.to);
+    if (castle) {
+      const kingside = m.to % 8 === 6;
+      this.slide(kingside ? m.to + 1 : m.to - 2, kingside ? m.to - 1 : m.to + 1);
+    }
+  }
+
+  /** Animate the piece now on `to` from the square `from`. */
+  slide(from, to) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const el = this.sq.querySelector(`[data-s="${to}"] .pc`);
+    if (!el) return;
+    const size = this.sq.clientWidth / 8;
+    const [x1, y1] = this.center(from), [x2, y2] = this.center(to);
+    el.style.transition = 'none';
+    el.style.transform = `translate(${(x1 - x2) / 100 * size}px, ${(y1 - y2) / 100 * size}px)`;
+    el.style.zIndex = '4';
+    el.getBoundingClientRect();       // apply the start position before animating
+    el.style.transition = 'transform 170ms cubic-bezier(.2, 0, 0, 1)';
+    el.style.transform = '';
+    el.addEventListener('transitionend', () => { el.style.zIndex = ''; el.style.transition = ''; }, { once: true });
   }
 
   setOrientation(o) { this.orientation = o; this.render(); }
@@ -153,7 +189,7 @@ export class Board {
         ghost.remove();
         piece.style.opacity = '';
         const to = this.squareAt(ev.clientX, ev.clientY);
-        if (to >= 0 && to !== s) this.tryMove(s, to);
+        if (to >= 0 && to !== s) { this.droppedAt = Date.now(); this.tryMove(s, to); }
         else if (to === s) this.render();
         else { this.selected = -1; this.render(); }
       } else if (wasSelected) { this.selected = -1; this.render(); }

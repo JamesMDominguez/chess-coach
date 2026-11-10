@@ -579,3 +579,28 @@ label.field .muted { font-weight: 400; }
 .sheet button svg.i.after, .btn svg.i.after { margin: -2px -4px -2px 0; }
 .sheet button#first svg.i { margin: -2px -6px; }
 .sheet button.step svg.i { display: none; }
+
+/* Who's to move: a small amber dot before the name. */
+.who.to-move > span:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 8px; vertical-align: 1px; }
+.thinking-pill { display: inline-flex; align-items: center; gap: 8px; margin-left: 4px; padding: 3px 10px 3px 8px; border-radius: var(--md-sys-shape-corner-full);
+  background: var(--accent-soft); color: var(--accent-text); font-size: var(--md-sys-typescale-label-medium); font-weight: 600; }
+/* Pieces each side has taken, and who's ahead in material. */
+.captured { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; }
+.captured .cgroup { display: inline-flex; }
+.captured .cgroup .pc { width: 18px; height: 20px; }
+.captured .cgroup .pc + .pc { margin-left: -9px; }
+.captured .pc svg { width: 100%; height: 100%; filter: none; }
+.captured .pc path { stroke-width: 4; }
+.captured b { font-size: var(--md-sys-typescale-label-medium); color: var(--muted); font-weight: 700; }
+/* The evaluation bar, just left of the board (white's share from the bottom). */
+.boardwrap { position: relative; }
+.evalbar { position: absolute; left: -22px; top: 0; bottom: 0; width: 12px; border-radius: 6px; overflow: hidden; background: #2a2723; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+.evalbar[hidden] { display: none; }
+.evalbar i { position: absolute; left: 0; right: 0; bottom: 0; background: #f4efe6; transition: height 400ms var(--md-sys-motion-easing-emphasized-decelerate); }
+.evalbar.flipped i { bottom: auto; top: 0; }
+.evalbar span { position: absolute; left: 50%; transform: translateX(-50%) rotate(-90deg); font-size: 9px; font-weight: 700; white-space: nowrap; }
+.evalbar span.w { bottom: 14px; color: #2a2723; }
+.evalbar span.b { top: 14px; color: #f4efe6; }
+.evalbar.flipped span.w { bottom: auto; top: 14px; }
+.evalbar.flipped span.b { top: auto; bottom: 14px; }
+.captured .pc.b path { stroke: var(--md-sys-color-outline); }

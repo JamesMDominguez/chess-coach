@@ -5,6 +5,7 @@ import * as puzzles from './puzzles.js';
 import * as openings from './openings.js';
 import * as settingsPage from './settings.js';
 import { watch as watchDropdowns } from './dropdown.js';
+import { sound } from './sounds.js';
 
 const VIEWS = { home, play, puzzles, openings, settings: settingsPage };
 
@@ -43,6 +44,7 @@ function applyLook() {
   const theme = THEMES[s.theme] ? s.theme : 'light';
   root.dataset.theme = theme;          // the stylesheet handles 'auto' with the Mac's setting
   root.dataset.board = s.board || 'wood';
+  sound.on = s.sound !== false;
   try { localStorage.setItem('theme', theme); } catch (e) { /* ignore */ }
   const order = Object.keys(THEMES), next = order[(order.indexOf(theme) + 1) % order.length];
   const btn = document.getElementById('theme-btn');

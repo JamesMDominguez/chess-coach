@@ -17,10 +17,15 @@ export async function show(el) {
       <label class="field">Board
         <div class="seg" id="board">${[['wood', 'Wood'], ['green', 'Green'], ['blue', 'Blue'], ['gray', 'Grey']].map(([k, n]) =>
           `<button data-k="${k}" class="${(s.board || 'wood') === k ? 'on' : ''}">${n}</button>`).join('')}</div></label>
+      <label class="switch-row"><input type="checkbox" id="sound" ${s.sound !== false ? 'checked' : ''}> Move sounds</label>
+      <label class="switch-row"><input type="checkbox" id="show_eval" ${s.show_eval ? 'checked' : ''}> Show the evaluation bar while playing <span class="muted small" style="font-weight:400">(it always shows when you look back at a game)</span></label>
       <div><button class="primary" id="save">${ic('check')}Save</button></div>
     </div>
     <p class="muted small" style="margin-top:14px">Analysis by Stockfish 19 (GPL v3), running on this Mac.</p>
   </div>`;
+  for (const id of ['sound', 'show_eval']) {
+    el.querySelector('#' + id).onchange = e => saveSettings({ [id]: e.target.checked });
+  }
   for (const id of ['theme', 'board']) {
     el.querySelectorAll(`#${id} button`).forEach(b => b.onclick = async () => {
       el.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle('on', x === b));
