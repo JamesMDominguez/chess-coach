@@ -912,49 +912,64 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .sq.peek::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 5px var(--accent); background: color-mix(in srgb, var(--accent) 25%, transparent); z-index: 3; pointer-events: none; }
 
 /* ------------------------------------------------------------------ the skill path
-   A winding trail (an SVG behind the steps: done part solid, the rest dotted),
-   and beside it a card for the step you're on. */
-.path-layout { display: grid; grid-template-columns: minmax(400px, 1fr) minmax(300px, 380px); gap: 24px; align-items: start; }
-.path { position: relative; width: 400px; margin: 0 auto; }
-.path-trail { position: absolute; inset: 0 auto auto 0; overflow: visible; }
-.path-trail path { fill: none; stroke-linecap: round; }
-.path-trail .todo { stroke: var(--line); stroke-width: 4; stroke-dasharray: 0.1 11; }
-.path-trail .done { stroke: var(--accent); stroke-width: 5; opacity: .75; }
-.path-step { position: absolute; z-index: 1; width: 180px; margin-left: -90px; display: flex; flex-direction: column; align-items: center; gap: 5px; text-decoration: none; color: var(--ink); }
-.path-node { position: relative; width: 86px; height: 86px; border-radius: 50%; background: var(--card); display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0,0,0,.22);
-  transition: transform var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard); }
-.path-step:hover .path-node { transform: translateY(-3px); }
-.path-node > svg { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); transform: rotate(-90deg); }
-.path-node circle { fill: none; stroke-width: 2.6; }
-.path-node .track { stroke: color-mix(in srgb, var(--accent) 18%, transparent); }
-.path-node .fill { stroke: var(--accent); stroke-linecap: round; }
-.path-icon { font-size: 34px; line-height: 1; }
-.node-badge { position: absolute; right: -6px; bottom: -4px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--card); color: var(--muted); box-shadow: 0 0 0 3px var(--sheet); }
-.node-badge svg.i { width: 15px; height: 15px; stroke-width: 2.4; }
-.path-name { font-weight: 700; font-size: var(--md-sys-typescale-body-medium); text-align: center; margin-top: 4px; }
-.path-level { color: var(--muted); font-size: var(--md-sys-typescale-label-medium); }
+   A dashed road zig-zagging edge to edge (SVG), medallions sitting on it, stars
+   for levels above each, and a reward at the end. Each step is a 0×0 anchor at
+   its spot on the road; its parts are placed around that point. */
+.path-layout { display: grid; grid-template-columns: minmax(440px, 1fr) minmax(300px, 380px); gap: 24px; align-items: start; }
+.path-col { width: 440px; margin: 0 auto; }
+.path { position: relative; width: 440px; }
+.path-road { position: absolute; inset: 0 auto auto 0; overflow: visible; }
+.path-road path.todo, .path-road path.done { fill: none; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 15 13; }
+.path-road .todo { stroke: color-mix(in srgb, var(--ink) 13%, transparent); }
+.path-road .done { stroke: var(--accent); }
+.path-road .sparkle { fill: var(--accent); opacity: .35; }
+.road-lock { position: absolute; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 12px; display: grid; place-items: center;
+  background: var(--md-ref-palette-neutral60, #8a847b); color: #fff; box-shadow: 0 0 0 5px var(--sheet); z-index: 1; }
+.road-lock svg.i { width: 18px; height: 18px; stroke-width: 2.4; }
+
+.path-step { position: absolute; width: 0; height: 0; z-index: 2; text-decoration: none; color: var(--ink); }
+.path-step > * { position: absolute; left: 0; transform: translateX(-50%); white-space: nowrap; }
+.step-tag { top: -108px; font: 800 11px/1 var(--sans); letter-spacing: .09em; text-transform: uppercase; color: var(--accent-text); }
+.path-step.current .step-tag { background: var(--accent); color: var(--accent-ink); padding: 5px 11px; border-radius: 99px; top: -114px; box-shadow: 0 3px 10px rgba(0,0,0,.18); animation: bob 1.8s ease-in-out infinite; }
+.path-step.locked .step-tag, .path-step.empty .step-tag, .path-step.ready .step-tag, .path-step.reward.ahead .step-tag { color: var(--muted); }
+.star-arc { top: -92px; width: 130px; height: 46px; overflow: visible; }
+.star-arc path { fill: color-mix(in srgb, var(--ink) 14%, transparent); }
+.star-arc path.on { fill: #f2b33d; filter: drop-shadow(0 1px 0 #b87414); }
+.medal { top: -52px; width: 96px; height: 104px; transition: transform var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard); filter: drop-shadow(0 8px 10px rgba(0,0,0,.18)); }
+.path-step:hover .medal { transform: translateX(-50%) translateY(-4px); }
+.medal > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.medal polygon { stroke-linejoin: round; stroke-width: 12; }
+.medal .m-shine { fill: none; stroke: rgba(255,255,255,.35); stroke-width: 1.5; }
+.medal-icon { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); display: grid; place-items: center; }
+.medal-icon svg.i { width: 36px; height: 36px; stroke-width: 2.1; }
+/* medallion colours: silver ahead, amber in progress, green mastered, gold/bronze reward */
+.m-silver .m-depth { fill: #8f897f; stroke: #8f897f; }  .m-silver .m-rim { fill: #d9d4cb; stroke: #d9d4cb; }  .m-silver .m-face { fill: #eeeae3; stroke: #eeeae3; }  .m-silver .medal-icon { color: #6d665c; }
+.m-amber .m-depth { fill: #9a5a10; stroke: #9a5a10; }   .m-amber .m-rim { fill: #e39a32; stroke: #e39a32; }   .m-amber .m-face { fill: #fbc768; stroke: #fbc768; }   .m-amber .medal-icon { color: #5a3305; }
+.m-green .m-depth { fill: #2c6a2a; stroke: #2c6a2a; }   .m-green .m-rim { fill: #4f9c4b; stroke: #4f9c4b; }   .m-green .m-face { fill: #86c97e; stroke: #86c97e; }   .m-green .medal-icon { color: #133d12; }
+.m-gold .m-depth { fill: #8a4a0e; stroke: #8a4a0e; }    .m-gold .m-rim { fill: #d97c22; stroke: #d97c22; }    .m-gold .m-face { fill: #ffbe5c; stroke: #ffbe5c; }    .m-gold .medal-icon { color: #5a2c04; }
+.m-bronze .m-depth { fill: #7a5a44; stroke: #7a5a44; }  .m-bronze .m-rim { fill: #b98d6b; stroke: #b98d6b; }  .m-bronze .m-face { fill: #d8b598; stroke: #d8b598; }  .m-bronze .medal-icon { color: #5e4330; }
+.path-step.locked .medal, .path-step.empty .medal { opacity: .72; }
+.path-step.current .medal::before { content: ""; position: absolute; inset: -14px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 45%, transparent), transparent);
+  animation: glow-pulse 2.2s ease-in-out infinite; z-index: -1; }
+.node-badge { position: absolute; right: 2px; bottom: 6px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #6d665c; color: #fff; box-shadow: 0 0 0 3px var(--sheet); }
+.node-badge.good { background: var(--q-good); }
+.node-badge svg.i { width: 15px; height: 15px; stroke-width: 2.6; }
+.path-name { top: 62px; font-weight: 700; font-size: var(--md-sys-typescale-body-medium); }
+.path-step.current .path-name { font-size: var(--md-sys-typescale-body-large); }
+.path-step.locked .path-name { color: var(--muted); }
+.path-sub { top: 84px; font-size: var(--md-sys-typescale-label-medium); color: var(--muted); }
 .pips { display: flex; gap: 4px; }
 .pips i { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .pips i.on { background: var(--accent); }
 .pips.big i { width: 11px; height: 11px; }
-/* states */
-.path-step.current .path-node { width: 104px; height: 104px; margin-top: -9px; background: var(--accent-soft); animation: path-pulse 2.2s ease-in-out infinite; }
-.path-step.current .path-icon { font-size: 40px; }
-.path-step.current .path-name { font-size: var(--md-sys-typescale-body-large); }
-.path-step.done .path-node { background: var(--accent); color: var(--accent-ink); }
-.path-step.done .path-icon { color: var(--accent-ink); }
-.path-step.done .node-badge { background: var(--q-good); color: #fff; }
-.path-step.locked .path-node { box-shadow: none; background: color-mix(in srgb, var(--card) 70%, transparent); }
-.path-step.locked .path-icon { color: var(--muted); opacity: .55; }
-.path-step.locked .path-name { color: var(--muted); }
-.path-step.empty .path-node { opacity: .65; }
-.path-bubble { position: absolute; top: -44px; z-index: 2; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 12px; padding: 4px 12px; border-radius: 99px; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.2); animation: bob 1.8s ease-in-out infinite; }
-.path-step.current .path-bubble { top: -52px; }
-.path-bubble::after { content: ""; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%) rotate(45deg); width: 10px; height: 10px; background: var(--accent); }
-@keyframes path-pulse { 50% { box-shadow: 0 6px 18px rgba(0,0,0,.22), 0 0 0 12px color-mix(in srgb, var(--accent) 16%, transparent); } }
-@keyframes bob { 50% { transform: translateY(-4px); } }
-@media (prefers-reduced-motion: reduce) { .path-step.current .path-node, .path-bubble { animation: none; } }
+@keyframes glow-pulse { 50% { opacity: .35; transform: scale(1.08); } }
+@keyframes bob { 50% { translate: 0 -4px; } }
+@media (prefers-reduced-motion: reduce) { .path-step.current .medal::before, .path-step.current .step-tag { animation: none; } }
+/* the whole path's progress, above it */
+.path-progress { display: flex; align-items: center; gap: 14px; padding: 14px 18px; margin-bottom: 8px; }
+.path-progress .bar { height: 10px; margin-top: 8px; }
+.level-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px; }
+.level-pill svg { width: 14px; height: 14px; fill: currentColor; }
 /* the card beside it */
 .path-side { position: sticky; top: 16px; }
 .path-card h2 { margin: 0; }
@@ -1039,7 +1054,3 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .path-rating { font: 600 var(--md-sys-typescale-label-small)/1 var(--sans); color: var(--muted); background: var(--sheet); padding: 3px 8px; border-radius: var(--md-sys-shape-corner-full); }
 .coachcard .title:has(.diff-chip) { flex-wrap: wrap; row-gap: 6px; }
 .diff-chip, .concept-chip { white-space: nowrap; }
-/* The trail passes behind a step's name and level dots. */
-.path-name, .path-step .pips, .path-level { background: var(--sheet); border-radius: var(--md-sys-shape-corner-full); padding: 2px 8px; }
-.path-step .pips { padding: 4px 8px; }
-.path-name { margin-top: 2px; }

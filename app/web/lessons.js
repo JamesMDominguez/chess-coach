@@ -91,46 +91,106 @@ export function pathState(mk, lib = { solved: {}, available: {} }) {
   return steps;
 }
 
-/** The path for the Puzzles home page: a winding trail of steps (done part solid, the rest dotted). */
-const ROW = 158, TOP = 54, MID = 200, XS = [0, 70, 100, 70, 0, -70, -100, -70];
-const pips = (level, cls = '') => `<span class="pips ${cls}">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= level ? 'on' : ''}"></i>`).join('')}</span>`;
+/**
+ * The path for the Puzzles home page: a dashed road that zig-zags edge to edge,
+ * with a medallion per step sitting on it (silver ahead, amber in progress,
+ * green mastered), stars for levels above each, and a reward at the end.
+ */
+const ROW = 178, TOP = 120, XL = 130, XR = 310, EL = 36, ER = 404, RAD = 30, W = 440;
+const nodeX = i => (i % 2 ? XL : XR), nodeY = i => TOP + i * ROW;
+
+/** The road from step i to step i+1: out to the edge, down, and back in. */
+function roadSeg(i) {
+  const x1 = nodeX(i), y1 = nodeY(i), x2 = nodeX(i + 1), y2 = nodeY(i + 1);
+  const e = i % 2 ? ER : EL, s = i % 2 ? -1 : 1;   // which edge, and which way the corner turns
+  return `M${x1} ${y1}H${e + s * RAD}Q${e} ${y1} ${e} ${y1 + RAD}V${y2 - RAD}Q${e} ${y2} ${e + s * RAD} ${y2}H${x2}`;
+}
+
+const HEX = '50,8 88,30 88,74 50,96 12,74 12,30';
+const STAR = 'M0-1L.29-.4.95-.31.48.15.59.81 0 .5-.59.81-.48.15-.95-.31-.29-.4Z';
+/** A medallion: a rounded hexagon with a rim, a darker edge below for depth, and the icon. */
+function medal(kind, icon, badge = '') {
+  return `<span class="medal m-${kind}"><svg viewBox="0 0 100 108" aria-hidden="true">
+      <polygon class="m-depth" points="${HEX}" transform="translate(0 7)"/>
+      <polygon class="m-rim" points="${HEX}"/>
+      <polygon class="m-face" points="${HEX}" transform="translate(50 52) scale(.78) translate(-50 -52)"/>
+      <polygon class="m-shine" points="${HEX}" transform="translate(50 52) scale(.66) translate(-50 -52)"/>
+    </svg><span class="medal-icon">${icon}</span>${badge}</span>`;
+}
+/** Five stars on an arc above a medallion: one per level earned. */
+function starArc(level) {
+  return `<svg class="star-arc" viewBox="0 0 130 46" aria-hidden="true">${[-52, -26, 0, 26, 52].map((a, i) => {
+    const r = a * Math.PI / 180, x = 65 + 64 * Math.sin(r), y = 78 - 64 * Math.cos(r), sz = a ? 8 : 9.5;
+    return `<path class="${i < level ? 'on' : ''}" d="${STAR}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${sz})"/>`;
+  }).join('')}</svg>`;
+}
 
 export function pathHTML(mk, lib) {
   const steps = pathState(mk, lib);
-  const pt = i => [MID + XS[i % XS.length], TOP + i * ROW + 43];
+  const n = steps.length;                     // steps 0..n-1, then the reward at n
   const reached = st => !st.locked && (st.level > 0 || st.current);
   let done = '', todo = '';
-  for (let i = 0; i < steps.length - 1; i++) {
-    const [x1, y1] = pt(i), [x2, y2] = pt(i + 1);
-    const seg = `M${x1} ${y1}C${x1} ${y1 + ROW / 2} ${x2} ${y2 - ROW / 2} ${x2} ${y2}`;
-    if (steps[i].level >= 1 && reached(steps[i + 1])) done += seg; else todo += seg;
+  for (let i = 0; i < n; i++) {
+    const on = i < n - 1 ? steps[i].level >= 1 && reached(steps[i + 1]) : steps.every(s => s.level >= 5);
+    if (on) done += roadSeg(i); else todo += roadSeg(i);
   }
-  const h = TOP + (steps.length - 1) * ROW + 130;
+  const firstLocked = steps.findIndex(s => s.locked);
+  // A lock on the road where it closes off: the edge it runs down before the first locked step.
+  const lockAt = firstLocked > 0 ? [(firstLocked - 1) % 2 ? ER : EL, (nodeY(firstLocked - 1) + nodeY(firstLocked)) / 2] : null;
+  const h = nodeY(n) + 100;
+  const sparkles = [[60, 40], [400, 300], [30, 620], [420, 860], [70, 1180], [410, 1420], [40, 1660]].filter(([, y]) => y < h - 60);
+
+  const stepsHTML = steps.map((st, i) => {
+    const c = CONCEPTS[st.key];
+    const state = st.locked ? 'locked' : st.level >= 5 ? 'done' : st.current ? 'current' : st.level > 0 ? 'open' : st.total ? 'ready' : 'empty';
+    const kind = state === 'done' ? 'green' : state === 'current' || state === 'open' ? 'amber' : 'silver';
+    const hint = st.locked ? `Locked: reach level 1 in ${CONCEPTS[PATH[i - 1]].name} first`
+      : !st.total ? 'No puzzles yet' : st.level >= 5 ? 'Mastered'
+      : `Level ${st.level} of 5 · ${st.next} more right answer${st.next > 1 ? 's' : ''} to level ${st.level + 1}`;
+    const r = rt(lib, st.key);
+    const badge = st.locked ? `<span class="node-badge">${ic('lock')}</span>` : st.level >= 5 ? `<span class="node-badge good">${ic('check')}</span>` : '';
+    const sub = st.locked ? 'Locked' : !st.total ? 'No puzzles yet' : r.tries ? `rating ${r.rating}` : '';
+    return `<a class="path-step ${state}" href="#puzzles/lesson/${st.key}" style="left:${nodeX(i)}px;top:${nodeY(i)}px" title="${esc(c.name)} — ${esc(hint)}">
+      <span class="step-tag">${st.current ? (st.level ? 'Continue' : 'Start here') : 'Step ' + (i + 1)}</span>
+      ${starArc(st.locked ? 0 : st.level)}
+      ${medal(kind, c.icon, badge)}
+      <span class="path-name">${esc(c.name)}</span>
+      ${sub ? `<span class="path-sub">${esc(sub)}</span>` : ''}
+    </a>`;
+  }).join('');
+  const all = steps.every(s => s.level >= 5);
+  const reward = `<a class="path-step reward ${all ? 'done' : 'ahead'}" href="#home/badges" style="left:${nodeX(n)}px;top:${nodeY(n)}px"
+      title="${all ? 'Path complete: you earned the Whole path badge' : 'Master all 8 steps to earn the Whole path badge'}">
+      <span class="step-tag">Reward</span>
+      ${medal(all ? 'gold' : 'bronze', ic('crown'))}
+      <span class="path-name">Path master</span>
+      <span class="path-sub">${all ? 'earned!' : 'master every step'}</span>
+    </a>`;
+
   return `<div class="path" style="height:${h}px">
-    <svg class="path-trail" viewBox="0 0 ${MID * 2} ${h}" width="${MID * 2}" height="${h}" aria-hidden="true">
-      <path class="todo" d="${todo}"/><path class="done" d="${done}"/></svg>
-    ${steps.map((st, i) => {
-      const c = CONCEPTS[st.key], [x, y] = pt(i);
-      const state = st.locked ? 'locked' : st.level >= 5 ? 'done' : st.current ? 'current' : st.total ? 'open' : 'empty';
-      const pct = st.level >= 5 ? 100 : Math.round(100 * st.level / 5);
-      const hint = st.locked ? `Locked: reach level 1 in ${CONCEPTS[PATH[i - 1]].name} first`
-        : !st.total ? 'No puzzles yet' : st.level >= 5 ? 'Mastered'
-        : `Level ${st.level} of 5 · ${st.next} more right answer${st.next > 1 ? 's' : ''} to level ${st.level + 1}`;
-      const r = rt(lib, st.key);
-      return `<a class="path-step ${state}" href="#puzzles/lesson/${st.key}" style="left:${x}px;top:${y - 43}px" title="${esc(c.name)} — ${esc(hint)}">
-        ${st.current ? `<span class="path-bubble">${st.level ? 'Continue' : 'Start here'}</span>` : ''}
-        <span class="path-node">
-          <svg viewBox="0 0 36 36"><circle class="track" cx="18" cy="18" r="16"/>${pct ? `<circle class="fill" cx="18" cy="18" r="16" pathLength="100" stroke-dasharray="${pct} 100"/>` : ''}</svg>
-          <span class="path-icon">${c.icon}</span>
-          ${st.locked ? `<span class="node-badge">${ic('lock')}</span>` : st.level >= 5 ? `<span class="node-badge">${ic('check')}</span>` : ''}
-        </span>
-        <span class="path-name">${esc(c.name)}</span>
-        ${st.locked ? '<span class="path-level">Locked</span>' : st.total ? pips(st.level) : '<span class="path-level">No puzzles yet</span>'}
-        ${!st.locked && r.tries ? `<span class="path-rating" title="Your puzzle rating for this step">${r.rating}</span>` : ''}
-      </a>`;
-    }).join('')}
+    <svg class="path-road" viewBox="0 0 ${W} ${h}" width="${W}" height="${h}" aria-hidden="true">
+      ${sparkles.map(([x, y], i) => `<path class="sparkle" d="M0-1Q.1-.1 1 0Q.1.1 0 1Q-.1.1-1 0Q-.1-.1 0-1Z" transform="translate(${x} ${y}) scale(${i % 2 ? 7 : 10})"/>`).join('')}
+      <path class="todo" d="${todo}"/><path class="done" d="${done}"/>
+    </svg>
+    ${lockAt ? `<span class="road-lock" style="left:${lockAt[0]}px;top:${lockAt[1]}px" title="The path opens as you level up">${ic('lock')}</span>` : ''}
+    ${stepsHTML}${reward}
   </div>`;
 }
+
+/** Above the path: how far along the whole path you are (levels out of 40). */
+export function pathProgressHTML(mk, lib) {
+  const steps = pathState(mk, lib);
+  const levels = steps.reduce((a, s) => a + Math.min(5, s.level), 0), max = steps.length * 5;
+  const mastered = steps.filter(s => s.level >= 5).length;
+  return `<div class="card path-progress">
+    <span class="tb-tile">${ic('coach')}</span>
+    <div class="grow"><b>Path progress</b> <span class="muted small">· ${mastered} of ${steps.length} steps mastered</span>
+      <div class="bar"><i style="width:${Math.round(100 * levels / max)}%"></i></div></div>
+    <span class="level-pill"><svg viewBox="-1.2 -1.2 2.4 2.4"><path d="${STAR}"/></svg>${levels} / ${max}</span>
+  </div>`;
+}
+
+const pips = (level, cls = '') => `<span class="pips ${cls}">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= level ? 'on' : ''}"></i>`).join('')}</span>`;
 
 /** Beside the path: the step you're on, what it's about, how close the next level is, and Practise. */
 export function pathCardHTML(mk, lib) {
