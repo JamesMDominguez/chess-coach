@@ -322,7 +322,6 @@ watchDropdowns(document.getElementById('view'));   // custom dropdowns for every
 loadSettings().then(route).then(() => {
   // In the background: work out puzzle labels now, so Puzzles and Today open instantly.
   api('mistakes').then(r => warmLabels(r.mistakes)).catch(() => {});
-  openings.warm();
 }).catch(e => {
   document.getElementById('view').innerHTML = `<div class="empty">Couldn't reach Chess Coach's engine: ${esc(e.message)}</div>`;
 });

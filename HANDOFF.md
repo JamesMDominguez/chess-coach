@@ -15,7 +15,7 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
   - A wrong try is explained ("why not"); Space tries again, H gives a hint, S shows what happens.
   - Has a catalog (`#puzzles/all`) and a skill path: 8 steps with 5 levels each, levels at 1/3/6/10/15 right-first-time solves.
   - The path (`pathHTML` in `lessons.js`, drawn by `renderPath` in `puzzles.js`) is a snake like a game level map: one row per idea (its hex medallion, then 5 level coins), rows alternating direction with U-turns, a Path master reward at the end. Any coin or medallion of an open idea starts `#puzzles/path/<key>`; locked ones say why. Old step-page links (`#puzzles/lesson/<key>`) go to the path.
-- **Openings trainer:** lines with spaced repetition (Leitner boxes 0,1,3,7,14,30,60 days).
+- **Openings trainer:** lines with spaced repetition (Leitner boxes 0,1,3,7,14,30,60 days). Its page matches Puzzles: stat cards, then the repertoire as a snake (a medallion per opening, a coin per line: silver new, amber learning, gold known at box 3+, a play button when due).
 - **Gamification:** XP, a daily goal (20/50/100), a streak with freezes (1 per 7 goal days, max 2), and Daily practice.
 - **Badges:** 24 milestones (`BADGES` in `server.py`), worked out from existing data, stored in the `badges` table. Every XP `state` carries `new_badges`; `announceBadges` in `app.js` shows a snackbar and posts `/api/badges/seen`. There's a card on Today and a full shelf at `#home/badges`.
 - **The ladder:** on the Play page under New game. A rung is cleared by beating that level or any level above it (`ladder_state` in `server.py`, `GET /api/ladder`). Challenge starts a game at the next rung; a new rung gives +50 XP and a note in the game review.
@@ -33,6 +33,7 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
   - `coach.js`: explanations, `whyNot`, `walk`, puzzle concepts, `libraryConcept` / `defendKind`
   - `puzzles.js`: hub, sessions, path steps, daily practice
   - `lessons.js`: the skill path (`pathState(mk, lib)`, `pathHTML`, `pathProgressHTML`)
+  - `snake.js`: the snake road and hex medallions shared by Puzzles' path and Openings' repertoire
   - `catalog.js`, `play.js`, `openings.js`, `home.js`, `board.js`, `sounds.js`, `icons.js`, `dropdown.js`, `settings.js`, `style.css`
 - `desktop/` holds the Swift WKWebView wrapper.
   - `desktop/build.sh` builds `desktop/build/Chess Coach.app` (bundle id `coach.chess.mac`).

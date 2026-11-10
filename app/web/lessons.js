@@ -3,6 +3,7 @@
 import { esc } from './app.js';
 import { CONCEPTS, conceptKey } from './coach.js';
 import { ic } from './icons.js';
+import { medal, snakeHTML, STAR } from './snake.js';
 
 export const PATH = ['hanging', 'save', 'threat', 'fork', 'pin', 'mate', 'win', 'plan'];
 export const LEVELS = [1, 3, 6, 10, 15];
@@ -33,100 +34,40 @@ export function pathState(mk, lib = { solved: {}, available: {} }) {
 }
 
 /**
- * The path for the Puzzles home page: a snake of rows, one per idea (see snake below).
- * Every coin of an open idea starts its practice; a locked one says why.
+ * The path for the Puzzles home page: a snake of rows (snake.js), one per idea:
+ * its medallion, then 5 level coins. Every coin of an open idea starts its
+ * practice; a locked one says why.
  */
-const HEX = '50,8 88,30 88,74 50,96 12,74 12,30';
-const STAR = 'M0-1L.29-.4.95-.31.48.15.59.81 0 .5-.59.81-.48.15-.95-.31-.29-.4Z';
-/** A medallion: a rounded hexagon with a rim, a darker edge below for depth, and the icon. */
-function medal(kind, icon, badge = '') {
-  return `<span class="medal m-${kind}"><svg viewBox="0 0 100 108" aria-hidden="true">
-      <polygon class="m-depth" points="${HEX}" transform="translate(0 7)"/>
-      <polygon class="m-rim" points="${HEX}"/>
-      <polygon class="m-face" points="${HEX}" transform="translate(50 52) scale(.78) translate(-50 -52)"/>
-      <polygon class="m-shine" points="${HEX}" transform="translate(50 52) scale(.66) translate(-50 -52)"/>
-    </svg><span class="medal-icon">${icon}</span>${badge}</span>`;
-}
-
-/**
- * The snake: one row per idea, alternating direction (like a game's level map).
- * Each row is the idea's medallion and then its 5 level coins; the road
- * U-turns at the end of each row into the next. A reward ends the road.
- */
-const RH = 128, TOPY = 70, EDGE = 64;
-function snake(width, rows) {
-  const span = width - 2 * EDGE - 70, step = span / 5;
-  const pts = [];
-  for (let r = 0; r < rows; r++) {
-    const y = TOPY + r * RH;
-    for (let k = 0; k < 6; k++) {
-      const x = EDGE + 35 + k * step;
-      pts.push([Math.round(r % 2 ? width - x : x), y]);
-    }
-  }
-  pts.push([Math.round(rows % 2 ? width - EDGE - 35 : EDGE + 35), TOPY + rows * RH]);   // the reward
-  return pts;
-}
-/** The road through the points: straight along a row, a half-circle U-turn between rows. */
-function snakeRoad(pts, width, doneTo) {
-  const R = RH / 2;
-  let done = '', todo = '';
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
-    let d;
-    if (y1 === y2) d = `M${x1} ${y1}H${x2}`;
-    else {   // the U-turn, out past the row's end
-      const right = x1 > width / 2, e = right ? width - EDGE + 6 : EDGE - 6;
-      d = `M${x1} ${y1}H${e}A${R} ${R} 0 0 ${right ? 1 : 0} ${e} ${y2}H${x2}`;
-    }
-    if (i < doneTo) done += d; else todo += d;
-  }
-  return `<path class="todo" d="${todo}"/><path class="done" d="${done}"/>`;
-}
-
 export function pathHTML(mk, lib, opts = {}) {
-  const steps = pathState(mk, lib), W = Math.min(opts.width || 760, 900), n = steps.length;
-  const pts = snake(W, n), h = pts[pts.length - 1][1] + 80;
+  const steps = pathState(mk, lib);
   // How far the amber part of the road goes: through every level done, to the next one.
   let doneTo = 0;
   steps.forEach((st, i) => { if (!st.locked && (st.level > 0 || st.current)) doneTo = i * 6 + Math.min(st.level, 5) + 1; });
   const all = steps.every(s => s.level >= 5);
-
-  const items = steps.map((st, i) => {
+  const rows = steps.map((st, i) => {
     const c = CONCEPTS[st.key], open = !st.locked && st.total > 0;
     const why = st.locked ? `Locked: reach level 1 in ${CONCEPTS[PATH[i - 1]].name} first` : 'No puzzles here yet: they come from your games';
-    const go = open ? `href="#puzzles/path/${st.key}"` : `href="#puzzles" data-why="${esc(why)}"`;
-    const [mx, my] = pts[i * 6];
+    const go = open ? { href: `#puzzles/path/${st.key}` } : { href: '#puzzles', why };
     const kind = st.level >= 5 ? 'green' : st.level > 0 || st.current ? 'amber' : 'silver';
     const r = rt(lib, st.key);
-    const head = `<a class="snake-idea ${st.locked ? 'locked' : ''}" ${go} style="left:${mx}px;top:${my}px"
-        title="${esc(c.name)} — ${esc(st.locked ? why : st.level >= 5 ? 'Mastered' : `Level ${st.level} of 5`)}">
-        ${medal(kind, c.icon, st.level >= 5 ? `<span class="node-badge good">${ic('check')}</span>` : st.locked ? `<span class="node-badge">${ic('lock')}</span>` : '')}
+    const head = { ...go, cls: st.locked ? 'locked' : '', title: `${c.name} — ${st.locked ? why : st.level >= 5 ? 'Mastered' : `Level ${st.level} of 5`}`,
+      html: `${medal(kind, c.icon, st.level >= 5 ? `<span class="node-badge good">${ic('check')}</span>` : st.locked ? `<span class="node-badge">${ic('lock')}</span>` : '')}
         <span class="snake-name">${esc(c.name)}</span>
-        ${r.tries && !st.locked ? `<span class="snake-sub">rating ${r.rating}</span>` : ''}
-      </a>`;
+        ${r.tries && !st.locked ? `<span class="snake-sub">rating ${r.rating}</span>` : ''}` };
     const coins = [1, 2, 3, 4, 5].map(k => {
-      const [x, y] = pts[i * 6 + k];
       const done = st.level >= k, here = open && st.level === k - 1;
       const left = LEVELS[k - 1] - st.right;
       const hint = !open ? why : done ? `Level ${k} done. Practise again` : here ? `Level ${k}: ${left} more right answer${left > 1 ? 's' : ''}` : `Level ${k}`;
       const kind2 = done ? 'gold' : here ? 'amber' : 'silver';   // the next level of any open idea is amber; the one you're on has the play button
-      return `<a class="coin ${done ? 'done' : here ? 'here' : 'ahead'} ${open ? '' : 'locked'}" ${go} style="left:${x}px;top:${y}px" title="${esc(c.name)} — ${esc(hint)}">
-        ${here && st.current ? `<span class="coin-bubble">${st.level ? 'Continue' : 'Start'}</span>` : ''}
-        ${medal(kind2, done ? ic('check') : here && st.current ? ic('play') : `<b>${k}</b>`)}
-      </a>`;
-    }).join('');
-    return head + coins;
-  }).join('');
-  const [rx, ry] = pts[pts.length - 1];
-  const reward = `<a class="snake-idea reward" href="#home/badges" style="left:${rx}px;top:${ry}px"
-      title="${all ? 'Path complete: you earned the Whole path badge' : 'Master all 8 ideas to earn the Whole path badge'}">
-      ${medal(all ? 'gold' : 'bronze', ic('crown'))}<span class="snake-name">Path master</span></a>`;
-
-  return `<div class="path snake" style="width:${W}px;height:${h}px">
-    <svg class="path-road" viewBox="0 0 ${W} ${h}" width="${W}" height="${h}" aria-hidden="true">${snakeRoad(pts, W, doneTo)}</svg>
-    ${items}${reward}
-  </div>`;
+      return { ...go, cls: `${done ? 'done' : here ? 'here' : 'ahead'} ${open ? '' : 'locked'}`, title: `${c.name} — ${hint}`,
+        html: `${here && st.current ? `<span class="coin-bubble">${st.level ? 'Continue' : 'Start'}</span>` : ''}
+          ${medal(kind2, done ? ic('check') : here && st.current ? ic('play') : `<b>${k}</b>`)}` };
+    });
+    return { head, coins };
+  });
+  const reward = { href: '#home/badges', title: all ? 'Path complete: you earned the Whole path badge' : 'Master all 8 ideas to earn the Whole path badge',
+    html: `${medal(all ? 'gold' : 'bronze', ic('crown'))}<span class="snake-name">Path master</span>` };
+  return snakeHTML({ width: opts.width, rows, reward, done: i => i < doneTo });
 }
 
 /** Above the path: how far along the whole path you are (levels out of 40). */

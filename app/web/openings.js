@@ -1,9 +1,10 @@
 // Openings trainer: learn a line move by move, then drill it from memory.
 import { Chess } from './chess.js';
-import { Board, miniBoard } from './board.js';
+import { Board } from './board.js';
 import { api, esc, inTime, topbar, titlePill, showXp, learnSwitch } from './app.js';
 import { OPENINGS, ALL_LINES } from './openings-data.js';
 import { ic } from './icons.js';
+import { medal, snakeHTML, STAR } from './snake.js';
 
 let el, board, progress = {}, line, sans, ply, mode, slips, practice = [], epoch = 0, keyHandler = null;
 
@@ -28,45 +29,93 @@ const now = () => Date.now() / 1000;
 const isDue = l => progress[l.id] && progress[l.id].due <= now();
 const dueLines = () => ALL_LINES.filter(isDue);
 
-function status(l) {
-  const p = progress[l.id];
-  if (!p) return '<span class="muted small">New</span>';
-  if (p.due <= now()) return '<span class="tag mistake">Due</span>';
-  return `<span class="muted small">Next ${inTime(p.due)}</span>`;
-}
-
-function boxes(l) {
-  const b = progress[l.id] ? progress[l.id].box : 0;
-  return `<span class="boxes" title="${b} of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= b ? 'on' : ''}"></i>`).join('')}</span>`;
-}
-
 // ---------------------------------------------------------------- the list
+//
+// Like Puzzles: stat cards, then your repertoire as a snake road (snake.js):
+// one row per opening (its medallion), then a coin per line. New lines are
+// silver, lines you're learning amber, known ones (remembered a week later)
+// gold, and due ones have a play button. A coin opens the line: Learn when
+// it's new, Drill after that.
+
+const known = l => progress[l.id] && progress[l.id].box >= 3 && !isDue(l);
+const started = l => !!progress[l.id];
+const shortName = l => l.name.split(':')[0];
 
 function list() {
   const due = dueLines();
   topbar({ left: titlePill({ icon: ic('coach'), title: 'Learn', sub: `${due.length} line${due.length === 1 ? '' : 's'} due` }), mid: learnSwitch('openings') });
-  const group = color => OPENINGS.filter(o => o.color === color).map(o => `
-    <div class="card">
-      <h2>${esc(o.name)}</h2>
-      <p class="muted">${esc(o.about)}</p>
-      <div class="list">${o.lines.map(l => `
-        <div class="item">${miniBoard(finalPosition(l), o.color)}<div class="grow"><b>${esc(l.name)}</b><div class="muted small">${esc(l.moves.split(' ').slice(0, 6).join(' '))}…</div>
-            <div class="row" style="margin-top:6px">${boxes(l)} ${status(l)}</div></div>
-          <div class="line-actions">
-            <a class="btn" href="#openings/${l.id}/learn">${ic('book')}Learn</a>
-            <a class="btn ${isDue(l) ? 'primary' : ''}" href="#openings/${l.id}/drill">${ic('target')}Drill</a></div></div>`).join('')}
-      </div>
-    </div>`).join('');
+  const total = ALL_LINES.length, learned = ALL_LINES.filter(known).length;
+  const learning = ALL_LINES.filter(l => started(l) && !known(l)).length, fresh = total - learned - learning;
+  const next = ALL_LINES.filter(l => !isDue(l) && started(l)).map(l => progress[l.id].due).sort((a, b) => a - b)[0];
+  const firstNew = ALL_LINES.find(l => !started(l));
   el.innerHTML = `<div class="page">
     <div class="head"><div class="grow"><h1>Openings</h1>
-      <p class="muted">Pick one opening for White and one for Black, learn their lines, then drill them. Lines you know come back less and less often.</p></div>
-      ${due.length ? `<a class="btn primary" href="#openings/practice">${ic('target')}Practise ${due.length} due line${due.length > 1 ? 's' : ''}</a>` : ''}</div>
-    <h2 style="margin-top:6px">As White</h2>
-    <div class="grid two">${group('w')}</div>
-    <h2 style="margin-top:22px">As Black</h2>
-    <div class="grid two">${group('b')}</div>
+      <p>Learn a few solid openings for White and Black, then drill them. Lines you know come back less and less often (1, 3, 7, 14 days…); slip up and they come back tomorrow.</p></div></div>
+    <div class="grid three hub-top">
+      <div class="card">
+        <h3>Due today</h3>
+        <div class="stat">${due.length}</div>
+        <p class="muted">${due.length ? `line${due.length > 1 ? 's' : ''} to review` : learned || learning ? (next ? 'all caught up — next ' + inTime(next) : 'all caught up') : 'nothing yet: learn your first line'}</p>
+        ${due.length ? `<a class="btn primary" href="#openings/practice">${ic('target')}Review them</a>`
+          : firstNew ? `<a class="btn" href="#openings/${firstNew.id}/learn">${ic('book')}Learn a new line</a>` : ''}
+      </div>
+      <div class="card">
+        <h3>Your repertoire</h3>
+        <div class="stat">${learned}<span class="small"> / ${total}</span></div>
+        <p class="muted">lines known · ${learning} learning · ${fresh} new</p>
+        ${firstNew ? `<a class="btn" href="#openings/${firstNew.id}/learn">${ic('play')}Next: ${esc(shortName(firstNew))}</a>` : ''}
+      </div>
+      <div class="card">
+        <h2>Learn, then drill</h2>
+        <p class="muted small">Learn walks you through a line move by move, with why each move is played. Drill asks you to play it from memory. A line counts as known once you still remember it after a few days.</p>
+      </div>
+    </div>
+    <h2 class="hub-h">Your repertoire</h2>
+    <p class="muted" style="margin:-4px 0 14px">One row per opening, one coin per line. New lines open in Learn; after that, a coin drills the line.</p>
+    <div class="card path-progress">
+      <span class="tb-tile">${ic('book')}</span>
+      <div class="grow"><b>Repertoire progress</b> <span class="muted small">· ${learned} of ${total} lines known${learning ? ` · ${learning} learning` : ''}</span>
+        <div class="bar"><i style="width:${Math.round(100 * learned / total)}%"></i></div></div>
+      <span class="level-pill"><svg viewBox="-1.2 -1.2 2.4 2.4"><path d="${STAR}"/></svg>${learned} / ${total}</span>
+    </div>
+    <div id="rep-area"></div>
   </div>`;
+  renderRepertoire();
 }
+
+function renderRepertoire() {
+  const box = el.querySelector('#rep-area');
+  if (!box) return;
+  const flags = [];   // started or not, for each point on the road (heads, coins, the reward)
+  const firstDue = ALL_LINES.find(isDue), firstNew = ALL_LINES.find(l => !started(l));
+  const flagged = firstDue || firstNew;   // the one coin with a bubble: what to do next
+  const rows = OPENINGS.map(o => {
+    const any = o.lines.some(started), all = o.lines.every(known);
+    flags.push(any);
+    const head = { href: `#openings/${o.lines[0].id}/${started(o.lines[0]) ? 'drill' : 'learn'}`, title: `${o.name} — ${o.about}`,
+      html: `${medal(all ? 'green' : any ? 'amber' : 'silver', ic('pawn'), all ? `<span class="node-badge good">${ic('check')}</span>` : '')}
+        <span class="snake-name">${esc(o.name)}</span><span class="snake-sub">as ${o.color === 'w' ? 'White' : 'Black'}</span>`,
+      cls: o.color === 'b' ? 'as-black' : '' };
+    const coins = o.lines.map((l, k) => {
+      flags.push(started(l));
+      const d = isDue(l), kn = known(l), st = started(l);
+      const state = d ? 'Due for review' : kn ? `Known · next ${inTime(progress[l.id].due)}` : st ? `Learning · next ${inTime(progress[l.id].due)}` : 'New: learn it';
+      return { href: `#openings/${l.id}/${st ? 'drill' : 'learn'}`, cls: d ? 'here' : kn ? 'done' : 'ahead', title: `${l.name} — ${state}\n${l.moves.split(' ').slice(0, 8).join(' ')}…`,
+        html: `${flagged && l.id === flagged.id ? `<span class="coin-bubble">${d ? 'Review' : 'Next'}</span>` : ''}
+          ${medal(d ? 'amber' : kn ? 'gold' : st ? 'amber' : 'silver', d ? ic('play') : kn ? ic('check') : `<b>${k + 1}</b>`)}
+          <span class="coin-label">${esc(shortName(l))}</span>` };
+    });
+    return { head, coins };
+  });
+  const all = ALL_LINES.every(known);
+  flags.push(all);
+  const reward = { href: due() ? '#openings/practice' : '#openings', title: all ? 'Every line known: your repertoire is complete' : 'Know every line to complete your repertoire',
+    html: `${medal(all ? 'gold' : 'bronze', ic('crown'))}<span class="snake-name">Repertoire</span>` };
+  box.innerHTML = snakeHTML({ width: Math.max(440, Math.min(900, box.clientWidth)), rows, reward, done: i => flags[i] && flags[i + 1] });
+}
+const due = () => dueLines().length;
+let repTimer;
+window.addEventListener('resize', () => { clearTimeout(repTimer); repTimer = setTimeout(() => { if (el && el.querySelector('#rep-area')) renderRepertoire(); }, 150); });
 
 // ---------------------------------------------------------------- one line
 
@@ -248,23 +297,4 @@ function nextPractice() {
   const id = practice.shift();
   if (!id) { location.hash = '#openings'; return; }
   openLine(id, 'drill');
-}
-
-/** Where a line ends (for the list's small board pictures). */
-const finals = new Map();   // line id → its final position (they never change)
-function finalPosition(l) {
-  if (!finals.has(l.id)) {
-    const c = new Chess();
-    for (const m of l.moves.split(' ')) c.move(m);
-    finals.set(l.id, c.fen());
-  }
-  return new Chess(finals.get(l.id));
-}
-
-/** Work out the list's board pictures in the background, so Openings opens instantly. */
-export function warm() {
-  const todo = ALL_LINES.slice();
-  const idle = window.requestIdleCallback || (f => setTimeout(() => f(null), 30));
-  const step = d => { while (todo.length && (!d || d.timeRemaining() > 4)) finalPosition(todo.shift()); if (todo.length) idle(step); };
-  idle(step);
 }
