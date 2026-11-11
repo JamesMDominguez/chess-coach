@@ -31,7 +31,7 @@ export function pieceHTML(p) {
  * overlap doesn't show through. A knight's move bends once, along its longer
  * side first, with a rounded turn.
  */
-export function arrowSVG(kind, [x1, y1], [x2, y2], { w = 13, headLen = 38, headW = 26, round = 7, edge = 2.4, from = 22, short = 8 } = {}) {
+export function arrowSVG(kind, [x1, y1], [x2, y2], { w = 13, headLen = 38, headW = 26, round = 7, edge = 2.4, from = 22, short = 8, piece = null, rim = 3.6 } = {}) {
   const dx = x2 - x1, dy = y2 - y1, f = n => n.toFixed(1);
   const knight = (Math.abs(dx) === 100 && Math.abs(dy) === 200) || (Math.abs(dx) === 200 && Math.abs(dy) === 100);
   const corner = knight ? (Math.abs(dy) > Math.abs(dx) ? [x1, y2] : [x2, y1]) : null;
@@ -57,7 +57,13 @@ export function arrowSVG(kind, [x1, y1], [x2, y2], { w = 13, headLen = 38, headW
     shaft += `L${f(corner[0] - ax * r)} ${f(corner[1] - ay * r)}Q${f(corner[0])} ${f(corner[1])} ${f(corner[0] + ux * r)} ${f(corner[1] + uy * r)}`;
   }
   shaft += `L${f(end[0])} ${f(end[1])}`;
-  const layer = (cls, extra) => `<path class="${cls}" d="${shaft}" stroke-width="${f(w + extra)}"/><path class="${cls} ar-head" d="${head}" stroke-width="${f(round + extra)}"/>`;
+  // Optionally the piece the arrow starts from, traced a little larger in the
+  // arrow's colour; drawn under the piece, it shows as an outline round it.
+  // (A piece's drawing is 92% of the square, centred; its own stroke is 3.2.)
+  const traced = piece ? SHAPES[piece.toLowerCase()].d : [];
+  const outline = (cls, extra) => traced.length ? `<g transform="translate(${f(x1 - 46)} ${f(y1 - 46)}) scale(.92)">${traced.map(d =>
+    `<path class="${cls} ar-head" d="${d}" stroke-width="${f(3.2 + (2 * rim + extra) / .92)}"/>`).join('')}</g>` : '';
+  const layer = (cls, extra) => `${outline(cls, extra)}<path class="${cls}" d="${shaft}" stroke-width="${f(w + extra)}"/><path class="${cls} ar-head" d="${head}" stroke-width="${f(round + extra)}"/>`;
   return `<g class="ar ar-${kind}">${layer('ar-edge', edge)}${layer('ar-body', 0)}</g>`;
 }
 
@@ -177,9 +183,10 @@ export class Board {
     this.arrowList.forEach((a, n) => {
       const from = typeof a.from === 'string' ? sqIndex(a.from) : a.from, to = typeof a.to === 'string' ? sqIndex(a.to) : a.to;
       const [cx, cy] = this.center(from), id = `ac${this.uid}-${n}`;
-      const art = arrowSVG(a.kind || 'hint', this.center(from), [...this.center(to)], { from: 6 });
+      const kind = a.kind || 'hint', piece = this.chess && this.chess.board[from];
+      const art = arrowSVG(kind, this.center(from), this.center(to), { from: 6 });
       const box = `M${cx - 50} ${cy - 50}h100v100h-100z`;
-      under += `<clipPath id="${id}u"><path d="${box}"/></clipPath><g clip-path="url(#${id}u)">${art}</g>`;
+      under += `<clipPath id="${id}u"><path d="${box}"/></clipPath><g clip-path="url(#${id}u)">${arrowSVG(kind, this.center(from), this.center(to), { from: 6, piece })}</g>`;
       over += `<clipPath id="${id}o"><path clip-rule="evenodd" d="M-50 -50H850V850H-50z${box}"/></clipPath><g clip-path="url(#${id}o)">${art}</g>`;
     });
     this.svgUnder.innerHTML = under;
