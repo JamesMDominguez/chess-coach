@@ -479,6 +479,7 @@ label.field .muted { font-weight: 400; }
 .pc.b path.x { stroke: #d9d0c2; stroke-width: 2.6; }
 .pc.ghost { position: fixed; z-index: 100; pointer-events: none; }
 .board .arrows { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.board .arrows.under { z-index: 0; }   /* above the square tints, below the pieces (z-index 1) */
 .board .arrows, .mini .mini-arrow { overflow: visible; }
 /* An arrow (arrowSVG in board.js): a round-capped shaft and a softly rounded head,
    a thin darker edge so it reads on light and dark squares and over marks, one

@@ -78,9 +78,14 @@ export class Board {
     this.movable = null;
     Board.active = this;   // the board that squares named in explanations point at (app.js)
     el.classList.add('board');
-    el.innerHTML = `<div class="squares"></div><svg class="arrows" viewBox="0 0 800 800"></svg><div class="promo" hidden></div>`;
+    el.innerHTML = `<div class="squares"></div><svg class="arrows under" viewBox="0 0 800 800"></svg><svg class="arrows" viewBox="0 0 800 800"></svg><div class="promo" hidden></div>`;
     this.sq = el.querySelector('.squares');
-    this.svg = el.querySelector('.arrows');
+    // Arrows are drawn twice and split at the edge of the starting square: that
+    // part sits under the pieces (the arrow comes out from under the piece that
+    // moves), the rest lies over them.
+    this.svgUnder = el.querySelector('.arrows.under');
+    this.svg = el.querySelector('.arrows:not(.under)');
+    this.uid = Board.count = (Board.count || 0) + 1;
     this.promo = el.querySelector('.promo');
     this.sq.addEventListener('pointerdown', e => this.down(e));
   }
@@ -168,10 +173,17 @@ export class Board {
   }
 
   drawArrows() {
-    this.svg.innerHTML = this.arrowList.map(a => {
+    let under = '', over = '';
+    this.arrowList.forEach((a, n) => {
       const from = typeof a.from === 'string' ? sqIndex(a.from) : a.from, to = typeof a.to === 'string' ? sqIndex(a.to) : a.to;
-      return arrowSVG(a.kind || 'hint', this.center(from), this.center(to));
-    }).join('');
+      const [cx, cy] = this.center(from), id = `ac${this.uid}-${n}`;
+      const art = arrowSVG(a.kind || 'hint', this.center(from), [...this.center(to)], { from: 6 });
+      const box = `M${cx - 50} ${cy - 50}h100v100h-100z`;
+      under += `<clipPath id="${id}u"><path d="${box}"/></clipPath><g clip-path="url(#${id}u)">${art}</g>`;
+      over += `<clipPath id="${id}o"><path clip-rule="evenodd" d="M-50 -50H850V850H-50z${box}"/></clipPath><g clip-path="url(#${id}o)">${art}</g>`;
+    });
+    this.svgUnder.innerHTML = under;
+    this.svg.innerHTML = over;
   }
 
   squareAt(x, y) {
