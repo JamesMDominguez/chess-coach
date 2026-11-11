@@ -12,7 +12,7 @@
   <use href="#b" fill="#000" opacity=".35" transform="translate(0 2.5)"/>
   <use href="#b" fill="url(#bubble)"/>
   <path d="M30 18.5h40a13.5 13.5 0 0 1 13.5 13.5" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.2" stroke-linecap="round"/>
-  <g transform="translate(20 12.55) scale(.6)" fill="#231f1c">
+  <g transform="translate(20 13.9) scale(.6)" fill="#231f1c">
     <path d="M25 78h50a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H25a4 4 0 0 1-4-4v-4a4 4 0 0 1 4-4z"/>
     <path d="M71 78H33c0-12 6-19 15-26-6 1-11 3-16 7-5 3-11 0-10-6 2-8 12-18 19-25l-2-10 8 6c3-2 6-3 9-3 13 2 21 17 19 35-1 9-3 16-4 22z"/>
     <circle cx="45" cy="33" r="3.4" fill="#f3c977"/>
