@@ -4,7 +4,7 @@ import { Board, pieceHTML } from './board.js';
 import { api, state, saveSettings, esc, sqText, toast, topbar, titlePill, showXp } from './app.js';
 import { explain, hintText, hintQuestion, walk, THEMES, whiteShare, themeOf, winChance, whyNot } from './coach.js';
 import { ic } from './icons.js';
-import { autoSay } from './speech.js';
+import { autoSay, say, narrate, prefetch, stop as stopSpeech } from './speech.js';
 
 const KEY = 'cc-game';
 let g = null;          // the game: {id, startFen, moves, userColor, level, coach, judgments, over, saved}
@@ -711,17 +711,70 @@ function startWalk(j, uci) {
     j, uci, tab: 'bad', i: 0,
     steps: {
       bad: walk(j.fen, [uci, ...(j.reply_pv || []).slice(0, 5)], me),
-      best: walk(j.fen, (j.best_pv || []).slice(0, 6), me),
+      best: walk(j.fen, (j.best_pv || []).slice(0, 6), me, 8, true),
     },
   };
   // Your move's own note: why it was a problem before the answer even comes.
   const ex = explain(j.fen, uci, j), first = walking.steps.bad[0];
   const why = ex.reasons.find(r => /attacked|castling|second time|queen out|edge|nothing defends/.test(r));
-  if (first) first.note = `You play ${ex.played}.${why ? ' ' + why : ''}`;
-  walkTo(0);
+  if (first) {
+    first.note = `You play ${ex.played}.${why ? ' ' + why : ''}`;
+    first.say = `Let’s see what goes wrong. You played ${ex.played}.${why ? ' ' + why : ''}${walking.steps.bad.storyEnd === 0 && walking.steps.bad.result ? ' ' + walking.steps.bad.result : ''}`;
+  }
+  showWalk(0);
+  if (state.settings.speech_auto) walkPlay();   // with the voice on, it tells the story by itself
 }
 
+/** What the coach says at the current step of the walk-through. */
+function walkLine() {
+  const w = walking, step = w.steps[w.tab][w.i];
+  if (step) return step.say;
+  const ex = explain(w.j.fen, w.uci, w.j);
+  return w.tab === 'bad' ? `Here’s the position before you played ${ex.played}.` : `Now the better move: ${ex.best}. Here’s how it goes.`;
+}
+
+/** Go to a step by hand: stops any narration and says just that step. */
 function walkTo(i) {
+  if (!walking) return;
+  walking.auto = false;
+  walking.run = (walking.run || 0) + 1;
+  showWalk(i);
+  if (state.settings.speech_auto) say(walkLine()); else stopSpeech();
+}
+
+/** Narrate: what goes wrong, then the better move, moving the board as each line is said. */
+async function walkPlay() {
+  const w = walking;
+  if (!w) return;
+  const run = w.run = (w.run || 0) + 1, at = location.hash;
+  const live = () => walking === w && w.run === run && location.hash === at;
+  const end = () => w.steps[w.tab].storyEnd;
+  w.auto = true;
+  showWalk(w.i >= end() ? (w.tab === 'bad' ? 0 : -1) : w.i);
+  for (;;) {
+    const next = w.steps[w.tab][w.i + 1];
+    if (next) prefetch(next.say);
+    await narrate(walkLine());
+    if (!live()) return;
+    await new Promise(r => setTimeout(r, 400));
+    if (!live()) return;
+    if (w.i < end()) showWalk(w.i + 1);
+    else if (w.tab === 'bad' && w.steps.best.length) { w.tab = 'best'; showWalk(-1); }
+    else break;
+  }
+  w.auto = false;
+  showWalk(w.i);
+}
+
+function walkPause() {
+  if (!walking) return;
+  walking.auto = false;
+  walking.run++;
+  stopSpeech();
+  showWalk(walking.i);
+}
+
+function showWalk(i) {
   if (!walking) return;
   const steps = walking.steps[walking.tab];
   walking.i = Math.max(-1, Math.min(steps.length - 1, i));
@@ -755,6 +808,7 @@ function walkTo(i) {
     <div class="row" style="margin-top:12px">
       <button id="wprev" ${walking.i <= -1 ? 'disabled' : ''}>${ic('prev')}Back</button>
       <button class="primary" id="wnext" ${walking.i >= steps.length - 1 ? 'disabled' : ''}>Next${ic('next', true)}</button>
+      <button class="tonal" id="wplay">${ic(walking.auto ? 'pause' : 'play')}${walking.auto ? 'Pause' : 'Narrate'}</button>
       <span class="spacer"></span>
       <span class="muted small">← → keys</span>
       <button class="ghost" id="wdone">${ic('check')}Done</button>
@@ -763,11 +817,15 @@ function walkTo(i) {
   card.querySelectorAll('.step').forEach(b => b.onclick = () => walkTo(+b.dataset.i));
   card.querySelector('#wprev').onclick = () => walkTo(walking.i - 1);
   card.querySelector('#wnext').onclick = () => walkTo(walking.i + 1);
+  card.querySelector('#wplay').onclick = () => (walking.auto ? walkPause() : walkPlay());
   card.querySelector('#wdone').onclick = endWalk;
+  card.dataset.say = walkLine();
 }
 
 function endWalk() {
   if (!walking) return;
+  walking.run = (walking.run || 0) + 1;
+  stopSpeech();
   board.arrows([]);
   board.setMarks({});
   render();

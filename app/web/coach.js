@@ -175,19 +175,69 @@ function describe(before, m, me) {
   return bits[0] + bits.slice(1).map(b => (/^(—|and)/.test(b) ? ' ' : ', ') + b).join('') + '.';
 }
 
+/** One move of a walk-through as the coach says it: short, "you" and "they", what it does. */
+function sayMove(before, uci, me, prev) {
+  const after = new Chess(before.fen()), inCheck = before.inCheck(), mv = after.move(uci);
+  if (!mv) return '';
+  const mine = colorOfPiece(mv.piece) === me, t = typeOf(mv.piece);
+  const who = mine ? 'You' : 'They', whose = mine ? 'Your' : 'Their', foe = mine ? 'their' : 'your';
+  const to = sqName(mv.to);
+  let line;
+  if (mv.castle) line = `${who} castle.`;
+  else if (mv.captured && prev && prev.captured && prev.to === mv.to) line = `${who} take back${t === 'p' ? '' : ` with the ${NAME[t]}`}.`;
+  else if (mv.captured) line = `${who} take ${foe} ${NAME[typeOf(mv.captured)]}.`;
+  else if (mv.promotion) line = `${whose} pawn becomes a ${NAME[mv.promotion]}.`;
+  else if (inCheck && t === 'k') line = `${whose} king has to step to ${to}.`;
+  else if (inCheck) line = `${who} block with the ${NAME[t]}.`;
+  else line = `${whose} ${NAME[t]} ${pick(mine ? ['goes to', 'moves to', 'heads to'] : ['comes to', 'moves to', 'goes to'], uci)} ${to}.`;
+  if (after.isCheckmate()) return `${line} Checkmate!`;
+  const names = threatsFrom(after, mv.to).map(s => typeOf(after.board[s])).filter(x => x !== 'k' && x !== 'p');
+  names.sort((a, b) => VALUE[b] - VALUE[a]);
+  if (after.inCheck()) return `${line} Check${names.length ? `, and it hits ${foe} ${NAME[names[0]]} too` : ''}.`;
+  if (names.length >= 2) return `${line} That hits ${foe} ${NAME[names[0]]} and ${NAME[names[1]]} at once.`;
+  if (names.length) return `${line} It attacks ${foe} ${NAME[names[0]]}.`;
+  const pin = pinFrom(after, mv.to);
+  return pin && 'kq'.includes(typeOf(after.board[pin.behind])) ? `${line} Now ${foe} ${NAME[typeOf(after.board[pin.pinned])]} is pinned.` : line;
+}
+
+/** Where the story of a line ends: its last capture, check or threat (engine lines drift after that). */
+function storyEnd(steps) {
+  for (let i = steps.length - 1; i >= 0; i--) if (steps[i].move.captured || /[+#]/.test(steps[i].san) || / (hits|attacks|pinned)/.test(steps[i].say)) return i;
+  return Math.min(2, steps.length - 1);
+}
+
+/** "You come out a rook ahead.", or '' for an even line, a mate, or one that stops mid-exchange. */
+function sayResult(steps, me, end, good) {
+  const last = steps[end];
+  if (!last || last.san.includes('#') || !(last.move.captured || last.san.includes('+'))) return '';   // ending on a threat: nothing's settled yet
+  if (last.move.captured && new Chess(last.fen).attacked(last.move.to, other(colorOfPiece(last.move.piece)))) return '';
+  const net = swing(steps.slice(0, end + 1).map(s => s.move), me), n = Math.abs(net);
+  if (!n || (good && net < 0)) return '';   // a good line that's behind for now is a sacrifice, not a loss
+  const size = { 1: 'a pawn', 2: 'two pawns', 3: 'a piece', 4: 'a piece and a pawn', 5: 'a rook', 6: 'a rook and a pawn', 9: 'a queen' }[n];
+  if (!size) return net > 0 ? 'You come out with a lot more material.' : 'You lose a lot of material.';
+  return net > 0 ? `You come out ${size} ahead.` : `You end up ${size} down.`;
+}
+
 /**
- * The steps of a line from fen, each with the position after it and a note.
- * [{fen, move, san, note, mine}]
+ * The steps of a line from fen, each with the position after it, a note to read
+ * and a line to hear: [{fen, move, san, note, say, mine}]. The array also carries
+ * storyEnd (the step a narration stops at) and result (said at that step).
+ * good: this is the right line, so being behind at the end isn't called a loss.
  */
-export function walk(fen, ucis, me, max = 8) {
+export function walk(fen, ucis, me, max = 8, good = false) {
   const c = new Chess(fen), steps = [];
+  let prev = null;
   for (const u of (ucis || []).slice(0, max)) {
-    const note = describe(c, u, me);
+    const note = describe(c, u, me), say = sayMove(c, u, me, prev);
     const n = c.full, white = c.turn === 'w';
     const m = c.move(u);
     if (!m) break;
-    steps.push({ fen: c.fen(), move: m, san: m.san, label: `${n}${white ? '.' : '…'} ${m.san}`, note, mine: colorOfPiece(m.piece) === me });
+    prev = m;
+    steps.push({ fen: c.fen(), move: m, san: m.san, label: `${n}${white ? '.' : '…'} ${m.san}`, note, say, mine: colorOfPiece(m.piece) === me });
   }
+  steps.storyEnd = storyEnd(steps);
+  steps.result = sayResult(steps, me, steps.storyEnd, good);
+  if (steps.result) steps[steps.storyEnd].say += ' ' + steps.result;
   return steps;
 }
 

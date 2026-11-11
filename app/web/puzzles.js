@@ -5,7 +5,7 @@ import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, top
 import { pick, explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, hintQuestion, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
 import { ic } from './icons.js';
 import * as catalog from './catalog.js';
-import { autoSay, prefetch } from './speech.js';
+import { autoSay, prefetch, say, narrate } from './speech.js';
 import { pathHTML, pathProgressHTML, pathState, PATH } from './lessons.js';
 import { ALL_LINES } from './openings-data.js';
 
@@ -414,7 +414,7 @@ function renderSide(result) {
   if (phase === 'solved' || phase === 'shown') {
     s.querySelector('#next').onclick = () => { refreshBadge(); next(); };
     s.querySelector('#replay').onclick = replay;
-    s.querySelectorAll('.steps-list li').forEach(li => li.onclick = () => showStep(+li.dataset.k));
+    s.querySelectorAll('.steps-list li').forEach(li => li.onclick = () => { replayRun++; showStep(+li.dataset.k); if (state.settings.speech_auto) say(lineSteps()[+li.dataset.k].say); });
     s.querySelector('#like').onclick = anotherLikeThis;
     if (!cur.lib) s.querySelector('#hide').onclick = async () => {
       const p = cur;
@@ -701,7 +701,7 @@ function showLine() {
 
 /** The best line as readable steps: each move with a plain note. Click one to see it on the board. */
 function lineSteps() {
-  return walk(cur.fen, (cur.best_pv || []).slice(0, 6), new Chess(cur.fen).turn);
+  return walk(cur.fen, (cur.best_pv || []).slice(0, 6), new Chess(cur.fen).turn, 8, true);
 }
 
 function stepsHTML() {
@@ -720,18 +720,25 @@ function showStep(k) {
   el.querySelectorAll('.steps-list li').forEach(li => li.classList.toggle('cur', +li.dataset.k === k));
 }
 
+/** Play through the line, the coach saying each move as it happens. */
+let replayRun = 0;
 async function replay() {
-  const id = epoch;
+  const id = epoch, run = ++replayRun, live = () => id === epoch && run === replayRun;
   const start = new Chess(cur.fen);
   board.arrows([]);
   board.setMarks({});
   board.set(start, { lastMove: null, movable: null });
   el.querySelectorAll('.steps-list li').forEach(li => li.classList.remove('cur'));
-  const steps = lineSteps();
-  for (let k = 0; k < steps.length; k++) {
-    await new Promise(r => setTimeout(r, 900));
-    if (id !== epoch) return;
+  const steps = lineSteps(), voice = state.settings.speech_auto;
+  const last = voice ? steps.storyEnd : steps.length - 1;
+  for (let k = 0; k <= last; k++) {
+    await new Promise(r => setTimeout(r, voice ? 450 : 900));
+    if (!live()) return;
     showStep(k);
+    if (!voice) continue;
+    if (steps[k + 1]) prefetch(steps[k + 1].say);
+    await narrate(steps[k].say);
+    if (!live()) return;
   }
 }
 

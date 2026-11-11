@@ -134,7 +134,29 @@ export function stop() {
   spoke();
 }
 
-function spoke() { if (speakingBtn) speakingBtn.classList.remove('on'); speakingBtn = null; }
+function spoke() {
+  if (speakingBtn) speakingBtn.classList.remove('on');
+  speakingBtn = null;
+  if (waiter) waiter();
+}
+
+/**
+ * Say a line of a narration and resolve when it's over (or was cut off). With the
+ * voice off it just waits about as long as reading it takes, so a walk-through
+ * still plays at a pace you can follow.
+ */
+let waiter = null, waitStart = 0;
+export function narrate(text) {
+  const words = speakable(text), read = 1200 + words.length * 45;
+  if (!(state.settings || {}).speech_auto || !words) return new Promise(r => setTimeout(r, read));
+  say(text);
+  return new Promise(res => {
+    const done = () => { clearTimeout(t); if (waiter === done) waiter = null; res(); };
+    const t = setTimeout(done, read * 3 + 5000);   // never hang on a voice that doesn't report back
+    waiter = done;
+    waitStart = performance.now();
+  });
+}
 
 /**
  * What to say for a card: its own spoken line (data-say: a quick coach's line,
@@ -173,7 +195,8 @@ function macVoices() {
 
 // The Mac app calls this when speaking ends.
 window.cc = window.cc || {};
-window.cc.spoke = spoke;
+// (A line cut off just before this one reports late: that isn't this one ending.)
+window.cc.spoke = () => { if (!(waiter && performance.now() - waitStart < 300)) spoke(); };
 
 // A speaker button on every explanation: puzzle and game coach cards, opening notes.
 const SPOTS = '.coachcard > .title, .learn-note > .learn-move';
