@@ -165,10 +165,14 @@ function randomPosition(extra) {
   }
 }
 
-async function endgames(eng) {
-  const rows = [];
-  const want = { q: ENDGAMES * 0.5, r: ENDGAMES * 0.5, p: ENDGAMES };
-  const got = { q: 0, r: 0, p: 0 };
+/** Endgame positions, found by every engine at once (they share the counts and the list). */
+async function endgames() {
+  const rows = [], want = { q: ENDGAMES * 0.5, r: ENDGAMES * 0.5, p: ENDGAMES }, got = { q: 0, r: 0, p: 0 };
+  await Promise.all(engines.map(eng => endgameWorker(eng, rows, want, got)));
+  return rows;
+}
+
+async function endgameWorker(eng, rows, want, got) {
   let tries = 0;
   while ((got.q < want.q || got.r < want.r || got.p < want.p) && tries++ < 20000) {
     const kind = got.q < want.q ? 'q' : got.r < want.r ? 'r' : 'p';
@@ -177,7 +181,7 @@ async function endgames(eng) {
       const [l] = await eng.analyse(fen, 18);
       const m = l && l.score.mate;
       const [lo, hi] = kind === 'q' ? [6, 10] : [11, 17];
-      if (!m || m < lo || m > hi) continue;
+      if (!m || m < lo || m > hi || got[kind] >= want[kind]) continue;
       got[kind]++;
       rows.push({ fen: got[kind] % 2 ? fen : swapColours(fen), concept: 'basicmate', idea: null, good: [], playout: true, mate: m,
         rating: kind === 'q' ? 760 + (m - lo) * 30 : 980 + (m - lo) * 25 });
@@ -198,14 +202,13 @@ async function endgames(eng) {
         const won = mine.mate > 0 || mine.cp >= 500;
         if (won) wins++; else if (m.piece === 'K') losesWithKing = true;
       }
-      if (!losesWithKing || wins > 3) continue;
+      if (!losesWithKing || wins > 3 || got.p >= want.p) continue;
       got.p++;
       rows.push({ fen: got.p % 2 ? fen : swapColours(fen), concept: 'kpawn', idea: null, good: [], playout: true,
         rating: 900 + (3 - wins) * 110 });
     }
     process.stdout.write(`\rendgames: queen ${got.q} · rook ${got.r} · pawn ${got.p}   `);
   }
-  return rows;
 }
 
 // ---------------------------------------------------------------- run
@@ -219,7 +222,7 @@ await Promise.all(engines.map(async eng => {
   }
 }));
 console.log();
-const eg = ONLY === 'quiet' ? [] : await endgames(engines[0]);
+const eg = ONLY === 'quiet' ? [] : await endgames();
 console.log();
 engines.forEach(e => e.quit());
 
