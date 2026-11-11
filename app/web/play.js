@@ -1,8 +1,8 @@
 // Play against the coach: the computer at your level, with feedback on every move.
-import { Chess, START, sqIndex } from './chess.js';
+import { Chess, START, sqIndex, sqName } from './chess.js';
 import { Board, pieceHTML } from './board.js';
 import { api, state, saveSettings, esc, sqText, toast, topbar, titlePill, showXp } from './app.js';
-import { explain, hintText, walk, THEMES, whiteShare, themeOf, winChance, whyNot } from './coach.js';
+import { explain, hintText, hintQuestion, walk, THEMES, whiteShare, themeOf, winChance, whyNot } from './coach.js';
 import { ic } from './icons.js';
 import { autoSay } from './speech.js';
 
@@ -312,7 +312,11 @@ async function hint() {
   }
   hintStep++;
   const from = sqIndex(hintMove.slice(0, 2));
-  if (hintStep === 1) { board.setMarks({ [from]: 'hint' }); renderCoach({ hint: hintText(chess.fen(), hintMove) }); }
+  if (hintStep === 1) {
+    // A question first; the piece and the move only if you ask again.
+    const h = chess.history[chess.history.length - 1];
+    renderCoach({ hint: hintQuestion(chess.fen(), hintMove, h ? sqName(h.move.from) + sqName(h.move.to) : null) });
+  } else if (hintStep === 2) { board.setMarks({ [from]: 'hint' }); renderCoach({ hint: hintText(chess.fen(), hintMove) }); }
   else { board.arrows([{ from: hintMove.slice(0, 2), to: hintMove.slice(2, 4), kind: 'hint' }]); renderCoach({ hint: 'The coach would play this move.' }); }
 }
 
@@ -507,7 +511,7 @@ function renderMoves() {
 function renderCoach({ status, hint } = {}) {
   const c = el.querySelector('#coach');
   c.className = 'card coachcard';
-  if (hint) { c.innerHTML = `<div class="title">Hint</div><p>${esc(hint)}</p>`; return; }
+  if (hint) { c.innerHTML = `<div class="title">Hint</div><p>${esc(hint)}</p>`; c.dataset.say = hint; queueMicrotask(() => autoSay(c)); return; }
   if (status) { c.innerHTML = `<div class="title"><span class="thinking"><i></i><i></i><i></i></span> ${esc(status)}</div>`; return; }
   if (g.over && viewPly === null) return finishCard(c);
   if (viewPly !== null) {

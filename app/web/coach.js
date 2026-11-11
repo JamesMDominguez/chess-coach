@@ -410,6 +410,59 @@ export function hintText(fen, uci) {
   return `Your ${t} on ${sqName(m.from)} is the piece to move.`;
 }
 
+/** How many squares the side not to move has for its king (the king isn't in check here). */
+function kingRoom(c) {
+  const me = c.turn, them = me === 'w' ? 'b' : 'w', k = c.board.findIndex(p => p === (them === 'w' ? 'K' : 'k'));
+  if (k < 0) return 8;
+  let n = 0;
+  for (let dr = -1; dr <= 1; dr++) for (let df = -1; df <= 1; df++) {
+    const f = k % 8 + df, r = Math.floor(k / 8) + dr, s = r * 8 + f;
+    if ((!df && !dr) || f < 0 || f > 7 || r < 0 || r > 7) continue;
+    if (c.board[s] && colorOfPiece(c.board[s]) === them) continue;
+    if (!c.attacked(s, me)) n++;
+  }
+  return n;
+}
+
+/**
+ * The first rung of a hint: a question that points you at the right part of the
+ * board without naming the piece or the move. key is the puzzle's concept; in a
+ * game there isn't one, so it's worked out from the best move.
+ */
+export function hintQuestion(fen, uci, prevUci, key = null, target = null) {
+  const c = new Chess(fen), m = c.find(uci);
+  if (!m) return 'What changed with their last move?';
+  const san = c.san(m), after = new Chess(fen);
+  after.move(uci);
+  const file = m.to % 8, where = file <= 2 ? 'on the queenside' : file >= 5 ? 'on the kingside' : 'in the centre';
+  const lastTo = prevUci ? sqIndex(prevUci.slice(2, 4)) : null, last = lastTo !== null ? c.board[lastTo] : null;
+  const lastHits = last ? threatsFrom(c, lastTo).filter(s => typeOf(c.board[s]) !== 'k') : [];
+  const kind = key || (san.includes('#') ? 'mate' : lastHits.length ? 'threat' : m.captured ? 'hanging' : san.includes('+') ? 'win' : 'plan');
+  if (kind === 'mate') {
+    if (!san.includes('+')) return 'Which squares can their king still run to, and which of your pieces could take them away?';
+    const n = kingRoom(c);
+    return n === 0 ? 'Their king has nowhere to step right now. What happens if you give a check it can’t block or capture?'
+      : n === 1 ? 'Their king has only one square to step to. Can you give check and cover that square too?'
+      : 'Which squares can their king still run to? Which check takes them away?';
+  }
+  if (kind === 'fork') {
+    const rank = t => (t === 'k' ? 100 : VALUE[t]);
+    const hits = threatsFrom(after, m.to).map(s => typeOf(after.board[s])).sort((a, b) => rank(b) - rank(a));
+    if (hits.length < 2) return 'Which two of their pieces could you attack at the same time?';
+    const [a, b] = hits.map(t => NAME[t]);
+    return `${a === b ? `Their two ${a}s` : `Their ${a} and ${b}`} are within reach. Is there one square that attacks both?`;
+  }
+  if (kind === 'pin') return `Look ${where}. Follow the line to their king or queen: which piece is stuck in the way?`;
+  if (kind === 'hanging') return `Look ${where}. Which of their pieces has nobody guarding it?`;
+  if (kind === 'save') {
+    if (target === null || target === undefined || !c.board[target]) return 'Which of your pieces is in danger, and what are your ways to keep it?';
+    return `What’s attacking your ${NAME[typeOf(c.board[target])]}? If it moves, which squares are actually safe?`;
+  }
+  if (kind === 'threat') return last ? `Their ${NAME[typeOf(last)]} just went to ${sqName(lastTo)}. If they could move again, what would it do?` : 'If it were their move right now, what would they play?';
+  if (kind === 'win') return `What checks and captures do you have ${where}? Which one forces a reply?`;
+  return 'Which of your pieces is doing the least right now? Where would it be happier?';
+}
+
 /** The kinds of mistake the coach keeps count of, with a tip for each. */
 export const THEMES = {
   hanging: { name: 'Leaving things undefended', short: 'Undefended pieces',

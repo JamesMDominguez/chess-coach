@@ -13,6 +13,7 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
 - **Puzzles:** made from your own mistakes (coach games and imported Chess.com games), plus 1,800 Lichess puzzles.
   - Every puzzle teaches a concept: free piece, save your piece, stop the threat, fork, pin, mate, win material, plan.
   - A wrong try is explained ("why not"); Space tries again, H gives a hint, S shows what happens.
+  - Hints are a ladder (`hintQuestion` in `coach.js`): a question first (free, no XP cost), then the idea, then the piece. In games: question, piece, arrow. Each rung is spoken. The app decides the rung, so any future voice model should only be given the current rung, never the answer.
   - Has a catalog (`#puzzles/all`) and a skill path: 8 steps with 5 levels each, levels at 1/3/6/10/15 right-first-time solves.
   - The path (`pathHTML` in `lessons.js`, drawn by `renderPath` in `puzzles.js`) is a snake like a game level map: one row per idea (its hex medallion, then 5 level coins), rows alternating direction with U-turns, a Path master reward at the end. Any coin or medallion of an open idea starts `#puzzles/path/<key>`; locked ones say why. Old step-page links (`#puzzles/lesson/<key>`) go to the path.
 - **Openings trainer:** lines with spaced repetition (Leitner boxes 0,1,3,7,14,30,60 days). Its page matches Puzzles: stat cards, then the repertoire as a snake (a medallion per opening, a coin per line: silver new, amber learning, gold known at box 3+, a play button when due).

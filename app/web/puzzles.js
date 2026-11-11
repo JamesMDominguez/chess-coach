@@ -2,7 +2,7 @@
 import { Chess, parsePGN, sqIndex, NAME } from './chess.js';
 import { Board } from './board.js';
 import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, topbar, titlePill, showXp, learnSwitch } from './app.js';
-import { pick, explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
+import { pick, explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, hintQuestion, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
 import { ic } from './icons.js';
 import * as catalog from './catalog.js';
 import { autoSay, prefetch } from './speech.js';
@@ -11,7 +11,7 @@ import { ALL_LINES } from './openings-data.js';
 
 let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
 let wrong = null;      // your last wrong try: {fen (after it), uci, why, replyPv, lineFen?}
-let hintLevel = 0;      // 0 none, 1 the concept's hint, 2 which piece
+let hintLevel = 0;      // 0 none, 1 a question, 2 the concept's hint, 3 which piece
 let line = null;       // playing out a forcing line: {chess, at (index in best_pv), done, need}
 let session = null;   // this sitting: {total, finished: Set of ids, right, streak, best}
 let ratings = {};     // your puzzle rating per path step: {step: {rating, tries, week_ago}} (library puzzles)
@@ -252,16 +252,23 @@ function again(p) {
 /** The opponent's move just before the puzzle, for the board's highlight. */
 const prevMove = p => p.prev_uci ? { from: sqIndex(p.prev_uci.slice(0, 2)), to: sqIndex(p.prev_uci.slice(2, 4)) } : null;
 
-/** Hints: first the concept's hint, then the piece to move. */
+/** The hint ladder for this move: a question, then the idea, then the piece. */
+function hintLines(concept) {
+  const inLine = phase === 'line';
+  const fen = inLine ? line.chess.fen() : cur.fen, u = inLine ? cur.best_pv[line.at] : cur.best_uci;
+  return [hintQuestion(fen, u, inLine ? cur.best_pv[line.at - 1] : cur.prev_uci, concept.key, inLine ? null : concept.target), concept.hint, hintText(fen, u)];
+}
+
+/** Hints: first a question to think about, then the concept's hint, then the piece to move. */
 function giveHint() {
   if (phase !== 'solve' && phase !== 'line') return;
   if (wrong) tryAgain();
-  hintLevel = Math.min(2, hintLevel + 1);
-  if (hintLevel >= 2) {
+  hintLevel = Math.min(3, hintLevel + 1);
+  if (hintLevel >= 3) {
     const u = phase === 'line' ? cur.best_pv[line.at] : cur.best_uci;
     board.setMarks({ [sqIndex(u.slice(0, 2))]: 'hint' });
   }
-  renderSide();
+  renderSide('hint');
 }
 
 function layout() {
@@ -325,6 +332,7 @@ const doneLine = (p, c, n = 1) => `${pick(['Nice!', 'Yes!', 'Got it!'], String(p
 
 function spokenFor(concept, result) {
   const k = concept.key, seed = String(cur.id) + tries;
+  if (hintLevel && (!result || result === 'hint') && (phase === 'solve' || phase === 'line')) return hintLines(concept)[hintLevel - 1];
   if (phase === 'solve' && !result) return startLine(cur, concept);
   if ((result === 'wrong' || result === 'lineWrong') && wrong) return `${wrong.why.say} Try again.`;
   if (result === 'wrong') return 'Not quite. Try again.';
@@ -363,8 +371,7 @@ function renderSide(result) {
             <div class="row"><button class="primary" id="try-again">${ic('undo')}Try again<kbd>Space</kbd></button>
               <button id="show-what">${ic('play')}Show what happens<kbd>S</kbd></button></div>
           </div>` : ''}
-        ${hintLevel >= 1 ? `<div class="note" style="min-height:0;margin-top:8px">💡 ${esc(concept.hint)}</div>` : ''}
-        ${hintLevel >= 2 ? `<div class="note" style="min-height:0;margin-top:6px">💡 ${esc(hintText(phase === 'line' ? line.chess.fen() : cur.fen, phase === 'line' ? cur.best_pv[line.at] : cur.best_uci))}</div>` : ''}
+        ${hintLevel ? hintLines(concept).slice(0, hintLevel).map(t => `<div class="note" style="min-height:0;margin-top:8px">💡 ${sqText(t)}</div>`).join('') : ''}
         ${phase === 'solve' ? `<p class="small muted origin">${origin}</p>` : ''}
       </div>`;
   } else {
@@ -397,7 +404,7 @@ function renderSide(result) {
       const nx = queue[0];
       if (nx) { try { prefetch(startLine(nx, conceptOf(nx))); } catch (e) { /* fine */ } }
     }
-    if (fresh || ['ok', 'also', 'wrong', 'lineWrong'].includes(result) || phase === 'shown') autoSay(card);
+    if (fresh || ['ok', 'also', 'wrong', 'lineWrong', 'hint'].includes(result) || phase === 'shown') autoSay(card);
   });
   s.innerHTML = body + `<div class="muted small">${practice && practice.single ? '' : practice && (practice.daily || practice.path) ? `${left} to go` : practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
   if (wrong) {
@@ -477,7 +484,7 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   if (cur.lib) {
     // Library puzzles have "only move" solutions (any mate counts), so they're checked here.
     const correct = !giveUp && (uci === cur.best_uci || !!mated);
-    r = await api(`library/${cur.libId}/answer`, { correct, step: conceptKey(cur), hinted: hintLevel > 0, second_try: tries > 1,
+    r = await api(`library/${cur.libId}/answer`, { correct, step: conceptKey(cur), hinted: hintLevel >= 2, second_try: tries > 1,
       uci: giveUp ? null : uci, san: giveUp ? null : sanOf(cur.fen, uci),
       fen: cur.fen, fen_after: fenAfter, mated, prev_uci: cur.prev_uci });
     showXp(r);
@@ -493,7 +500,7 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   } else {
     r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 || (!!practice && !practice.daily && !practice.path) || !!cur.extra, tolerance: conceptKey(cur) === 'plan' ? 9 : 4,
       // XP: 10 right first time, 5 with a hint or when practising, none for second tries.
-      practice: (!!practice && !practice.daily && !practice.path) || !!cur.extra, second_try: tries > 1, hinted: hintLevel > 0 });
+      practice: (!!practice && !practice.daily && !practice.path) || !!cur.extra, second_try: tries > 1, hinted: hintLevel >= 2 });   // the first hint is only a question: it's free
     showXp(r);
     if (session && r.correct && tries === 1) session.xp = (session.xp || 0) + (r.xp || 0);
   }
