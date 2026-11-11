@@ -8,6 +8,7 @@ import * as catalog from './catalog.js';
 import { autoSay, prefetch, say, narrate } from './speech.js';
 import { pathHTML, pathProgressHTML, pathState, PATH } from './lessons.js';
 import { ALL_LINES } from './openings-data.js';
+import { STRATEGY_SAY } from './strategy.js';
 
 let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
 let wrong = null;      // your last wrong try: {fen (after it), uci, why, replyPv, lineFen?}
@@ -15,6 +16,7 @@ let hintLevel = 0;      // 0 none, 1 a question, 2 the concept's hint, 3 which p
 let line = null;       // playing out a forcing line: {chess, at (index in best_pv), done, need}
 let session = null;   // this sitting: {total, finished: Set of ids, right, streak, best}
 let ratings = {};     // your puzzle rating per path step: {step: {rating, tries, week_ago}} (library puzzles)
+let play = null;       // playing out an endgame: {chess, history (positions before your moves), moves, best (your best move now), limit, failed, hinted, busy}
 let practice = null;   // practising one kind: {name, short, tip, back, icon, match(p)} (#puzzles/theme/… or #puzzles/concept/…)
 
 export async function show(root, args = []) {
@@ -62,7 +64,7 @@ function keys(e) {
   if (k === ' ' || k === 'enter') {
     if (wrong) { e.preventDefault(); tryAgain(); return; }
     if (phase === 'solved' || phase === 'shown') click('next');
-  } else if (k === 'h' && (phase === 'solve' || phase === 'line')) { e.preventDefault(); giveHint(); }
+  } else if (k === 'h' && (phase === 'solve' || phase === 'line' || phase === 'play')) { e.preventDefault(); giveHint(); }
   else if (k === 's' && wrong) click('show-what');
 }
 
@@ -142,12 +144,14 @@ function next() {
   hintLevel = 0;
   line = null;
   wrong = null;
+  play = null;
   const c = new Chess(cur.fen);
   board.setOrientation(c.turn);
   board.arrows([]);
   board.setMarks({});
   board.set(c, { lastMove: prevMove(cur), movable: c.turn });
   drawVisuals();
+  if (cur.playout) startPlay();
   renderSide();
 }
 
@@ -172,6 +176,13 @@ function sanOf(fen, uci) {
 
 /** A library (Lichess) row as a puzzle: the opponent's first move is played, the rest is the solution. */
 function libPuzzle(row) {
+  const x = row.extra;
+  if (x) {   // a strategy position: you move first, and any move on its list (or as good) counts
+    const best = x.idea || (x.good || [])[0] || null;
+    return { lib: true, strategy: true, playout: !!x.playout, mate: x.mate || 0, good: x.good || [], id: 'L' + row.id, libId: row.id, fen: row.fen, prev_uci: null,
+      best_uci: best, best_pv: best ? [best] : [], reply_pv: [], played_uci: null, played_san: null, kind: null, source: 'strategy',
+      rating: row.rating, libConcept: row.concept, due: Infinity, box: 0 };
+  }
   const c = new Chess(row.fen), prev = row.moves[0];
   c.move(prev);
   return { lib: true, id: 'L' + row.id, libId: row.id, fen: c.fen(), prev_uci: prev, best_uci: row.moves[1], best_pv: row.moves.slice(1),
@@ -254,6 +265,10 @@ const prevMove = p => p.prev_uci ? { from: sqIndex(p.prev_uci.slice(0, 2)), to: 
 
 /** The hint ladder for this move: a question, then the idea, then the piece. */
 function hintLines(concept) {
+  if (phase === 'play') {
+    const fen = play.chess.fen();
+    return [hintQuestion(fen, play.best || '', null, concept.key), concept.hint, play.best ? hintText(fen, play.best) : concept.hint];
+  }
   const inLine = phase === 'line';
   const fen = inLine ? line.chess.fen() : cur.fen, u = inLine ? cur.best_pv[line.at] : cur.best_uci;
   return [hintQuestion(fen, u, inLine ? cur.best_pv[line.at - 1] : cur.prev_uci, concept.key, inLine ? null : concept.target), concept.hint, hintText(fen, u)];
@@ -261,13 +276,12 @@ function hintLines(concept) {
 
 /** Hints: first a question to think about, then the concept's hint, then the piece to move. */
 function giveHint() {
-  if (phase !== 'solve' && phase !== 'line') return;
+  if (phase !== 'solve' && phase !== 'line' && phase !== 'play') return;
   if (wrong) tryAgain();
   hintLevel = Math.min(3, hintLevel + 1);
-  if (hintLevel >= 3) {
-    const u = phase === 'line' ? cur.best_pv[line.at] : cur.best_uci;
-    board.setMarks({ [sqIndex(u.slice(0, 2))]: 'hint' });
-  }
+  if (phase === 'play' && hintLevel >= 2) play.hinted = true;
+  const u = phase === 'play' ? play.best : phase === 'line' ? cur.best_pv[line.at] : cur.best_uci;
+  if (hintLevel >= 3 && u) board.setMarks({ [sqIndex(u.slice(0, 2))]: 'hint' });
   renderSide('hint');
 }
 
@@ -278,7 +292,7 @@ function layout() {
   board = new Board(body.querySelector('#board'), { onMove });
 }
 
-const SOURCE = { coach: 'a game against the coach', chesscom: 'one of your Chess.com games', lichess: 'a Lichess puzzle' };
+const SOURCE = { coach: 'a game against the coach', chesscom: 'one of your Chess.com games', lichess: 'a Lichess puzzle', strategy: 'a strategy position' };
 
 /**
  * How hard a library puzzle is for you: its Lichess rating, and a word comparing
@@ -288,13 +302,13 @@ function difficultyChip(p) {
   const mine = (ratings[conceptKey(p)] || { rating: 700 }).rating, d = p.rating - mine;
   const [cls, word, tip] = d < -100 ? ['easy', 'Warm-up', 'easier than your rating']
     : d <= 100 ? ['level', 'Your level', 'close to your rating'] : ['hard', 'Stretch', 'harder than your rating'];
-  return `<span class="diff-chip ${cls}" title="Rated ${p.rating} by Lichess players: ${tip} for this step (${mine})."><i></i>${word} · ${p.rating}</span>`;
+  return `<span class="diff-chip ${cls}" title="Rated ${p.rating}${p.strategy ? '' : ' by Lichess players'}: ${tip} for this step (${mine})."><i></i>${word} · ${p.rating}</span>`;
 }
 
 /** After a first try at a library puzzle: your new rating for the step and how it moved. */
 function ratingChangeHTML(rc, name) {
   const d = rc.after - rc.before;
-  return `<p class="rating-change ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">Your ${esc(name.toLowerCase())} rating: <b>${rc.after}</b>
+  return `<p class="rating-change ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">Your rating for ${esc(name)}: <b>${rc.after}</b>
     <span>${d > 0 ? '▲ ' + d : d < 0 ? '▼ ' + -d : 'no change'}</span></p>`;
 }
 
@@ -311,11 +325,15 @@ const SAY_START = {
   win: ['There’s material to win. Start with forcing moves.', 'Checks, captures, attacks. Something wins here.'],
   threat: ['They’re threatening something. Stop it.', 'What’s their threat? Deal with it first.'],
   plan: ['No tactic here. Just improve your position.', 'A quiet move is needed. Make your position better.'],
+  ...STRATEGY_SAY,
 };
 const SAY_DONE = { hanging: 'Free piece, grabbed.', fork: 'That fork wins material.', pin: 'The pin pays off.', mate: 'Checkmate!',
-  win: 'That wins material.', save: 'Piece saved.', threat: 'Threat stopped.', plan: 'Good, solid move.' };
+  win: 'That wins material.', save: 'Piece saved.', threat: 'Threat stopped.', plan: 'Good, solid move.',
+  develop: 'Another piece in the game.', centre: 'The centre is yours.', activate: 'That piece has a real job now.', files: 'Rook on the open file.',
+  trade: 'Good trade. When you’re ahead, simple is best.', basicmate: 'Checkmate! Well done.', kpawn: 'A new queen. That ending is won.' };
 const SAY_SHOWN = { hanging: 'It was a free piece.', fork: 'It was a fork.', pin: 'It was a pin.', mate: 'There was a checkmate.',
-  win: 'There was material to win.', save: 'Your piece needed saving.', threat: 'Their threat needed stopping.', plan: 'This was the best plan.' };
+  win: 'There was material to win.', save: 'Your piece needed saving.', threat: 'Their threat needed stopping.', plan: 'This was the best plan.',
+  develop: 'A piece needed developing.', centre: 'The centre was the place.', activate: 'That piece needed a better square.', files: 'The rook wanted the open file.', trade: 'A trade made it simple.' };
 /** A puzzle's opening line (p: the puzzle, c: its concept). */
 function startLine(p, c) {
   const k = c.key, seed = String(p.id) + 0;
@@ -351,9 +369,10 @@ function renderSide(result) {
   const concept = conceptOf(cur);
   const chip = `<span class="concept-chip">${concept.icon} ${esc(concept.name)}</span>`;
   const diff = cur.lib ? difficultyChip(cur) : '';
-  const origin = cur.lib ? `From the Lichess puzzle collection.` : `In ${SOURCE[cur.source] || 'a game'} you played <b>${esc(cur.played_san || cur.played_uci)}</b> here${cur.move_number ? ' (move ' + cur.move_number + ')' : ''} — a ${esc(cur.kind)}.`;
+  const origin = cur.strategy ? (cur.playout ? 'An endgame to play out: the computer defends as well as it can.' : 'A position from the coach’s strategy set. More than one move can be right.')
+    : cur.lib ? `From the Lichess puzzle collection.` : `In ${SOURCE[cur.source] || 'a game'} you played <b>${esc(cur.played_san || cur.played_uci)}</b> here${cur.move_number ? ' (move ' + cur.move_number + ')' : ''} — a ${esc(cur.kind)}.`;
   let body;
-  if (phase === 'solve' || phase === 'line') {
+  if (phase === 'solve' || phase === 'line' || phase === 'play') {
     const last = phase === 'solve' ? lastMoveNote(cur.fen, cur.prev_uci) : '';
     const togo = phase === 'line' ? line.need - line.done : concept.steps;
     body = `<div class="card coachcard concept">
@@ -364,6 +383,7 @@ function renderSide(result) {
              ${last ? `<p class="lastmove">↳ ${sqText(last)}</p>` : ''}
              ${cur.visuals && cur.visuals.legend ? `<p class="legend"><i class="lg-red"></i>${esc(cur.visuals.legend)}</p>` : ''}
              ${concept.steps > 1 ? `<p class="small muted">This one takes ${concept.steps} moves — play them all.</p>` : ''}
+             ${phase === 'play' ? `<p class="small muted no-say">${result === 'playGood' ? pick(['Good. Keep going.', 'That keeps the win.', 'Yes, carry on.'], cur.id + ':' + play.moves) + ' · ' : ''}Your move ${play.moves + 1}${play.limit ? ` of ${play.limit}` : ''}</p>` : ''}
              ${result === 'wrong' && !wrong ? `<p class="miss" style="color:var(--q-blunder)"><b>Not quite.</b> Have another look${tries > 1 ? ', or take a hint' : ''}.</p>` : ''}`}
         ${wrong ? `<div class="why-not">
             <p class="why-head">${ic('flag')}${esc(wrong.why.headline)}</p>
@@ -384,11 +404,11 @@ function renderSide(result) {
         <p class="idea">${sqText(concept.idea)}</p>
         ${stepsHTML()}
         ${ex ? `<p class="small"><b>What went wrong in your game:</b> ${sqText(ex.reasons[0] || ex.text)}</p>` : ''}
-        <p class="muted small no-say">${cur.lib ? (cur.added ? 'Added to your puzzles — it comes back tomorrow.' : `Lichess puzzle · rated ${cur.rating}.`) : ((practice && !practice.daily) || cur.extra ? '' : good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.')}</p>
+        <p class="muted small no-say">${cur.strategy ? `Strategy position · rated ${cur.rating}.` : cur.lib ? (cur.added ? 'Added to your puzzles — it comes back tomorrow.' : `Lichess puzzle · rated ${cur.rating}.`) : ((practice && !practice.daily) || cur.extra ? '' : good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.')}</p>
       </div>
       <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' + ic('next', true) : ic('check') + 'Finish'}<kbd>Space</kbd></button>
         <button class="tonal" id="like">${ic('repeat')}Another puzzle like this</button>
-        <button id="replay">${ic('play')}Play through the line</button>
+        ${cur.best_pv && cur.best_pv.length ? `<button id="replay">${ic('play')}Play through the line</button>` : ''}
         ${cur.lib ? '' : `<button class="ghost" id="hide" title="Never show this puzzle again">${ic('flag')}Not useful</button>`}</div>`;
   }
   // The voice: a quick prompt when a puzzle appears (once), then a reaction to each answer.
@@ -413,7 +433,7 @@ function renderSide(result) {
   }
   if (phase === 'solved' || phase === 'shown') {
     s.querySelector('#next').onclick = () => { refreshBadge(); next(); };
-    s.querySelector('#replay').onclick = replay;
+    if (s.querySelector('#replay')) s.querySelector('#replay').onclick = replay;
     s.querySelectorAll('.steps-list li').forEach(li => li.onclick = () => { replayRun++; showStep(+li.dataset.k); if (state.settings.speech_auto) say(lineSteps()[+li.dataset.k].say); });
     s.querySelector('#like').onclick = anotherLikeThis;
     if (!cur.lib) s.querySelector('#hide').onclick = async () => {
@@ -433,7 +453,7 @@ function renderSide(result) {
 /** Top bar: Puzzles (or the theme, with a way back), the tools, this sitting's progress, Import. */
 function pageTopbar() {
   const T = practice;
-  const solving = !!cur && (phase === 'solve' || phase === 'line');
+  const solving = !!cur && (phase === 'solve' || phase === 'line' || phase === 'play');
   const due = data ? data.due.length : 0;
   const pill = session && session.total && cur
     ? `<span class="sep"></span><span class="status-pill" data-tone="${session.streak >= 2 ? 'good' : 'go'}" title="Puzzles finished this sitting${session.streak >= 2 ? ', and right first time in a row' : ''}">${session.finished.size} of ${session.total}${session.streak >= 2 ? ` · 🔥 ${session.streak}` : ''}</span>` : '';
@@ -453,6 +473,12 @@ function pageTopbar() {
     $('tb-hint').onclick = giveHint;
     $('tb-give').onclick = () => {
       if (wrong) tryAgain();
+      if (phase === 'play') {   // an endgame: show your best move here
+        if (!play.best) { toast('Still thinking — try again in a second.'); return; }
+        play.hinted = true;
+        board.arrows([{ from: play.best.slice(0, 2), to: play.best.slice(2, 4), kind: 'best' }]);
+        return;
+      }
       if (phase === 'line') {   // mid-line: show the next move of the idea
         const w = new Chess(line.chess.fen()).find(cur.best_pv[line.at]);
         if (w) board.arrows([{ from: w.from, to: w.to, kind: 'best' }]);
@@ -466,6 +492,7 @@ function pageTopbar() {
 
 function onMove(mv) {
   if (wrong) return false;   // your wrong try is on the board: Try again first
+  if (phase === 'play') return playMove(mv);
   board.arrows([]); board.setMarks({});
   if (phase === 'line') return lineMove(mv);
   if (phase !== 'solve') return false;
@@ -483,13 +510,15 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   try {
   if (cur.lib) {
     // Library puzzles have "only move" solutions (any mate counts), so they're checked here.
-    const correct = !giveUp && (uci === cur.best_uci || !!mated);
+    // Strategy positions: any listed move counts; for another move the server asks the engine (null).
+    const correct = giveUp ? false : cur.strategy ? (cur.good.includes(uci) || !!mated ? true : null) : (uci === cur.best_uci || !!mated);
     r = await api(`library/${cur.libId}/answer`, { correct, step: conceptKey(cur), hinted: hintLevel >= 2, second_try: tries > 1,
       uci: giveUp ? null : uci, san: giveUp ? null : sanOf(cur.fen, uci),
       fen: cur.fen, fen_after: fenAfter, mated, prev_uci: cur.prev_uci });
     showXp(r);
     if (session && r.correct && tries === 1) session.xp = (session.xp || 0) + (r.xp || 0);
     if (r.added) cur.added = true;
+    if (cur.strategy && r.correct && uci !== cur.best_uci) r.also_good = true;
     const key = conceptKey(cur);
     if (r.step_rating && tries === 1) {   // only first tries change your rating
       cur.ratingChange = { before: (ratings[key] || { rating: 700 }).rating, after: r.step_rating.rating };
@@ -606,9 +635,136 @@ function tryAgain() {
   const lineFen = wrong && wrong.lineFen;
   wrong = null;
   board.arrows([]); board.setMarks({});
-  if (phase === 'line' && line) board.set(line.chess, { lastMove: null, movable: line.chess.turn });
+  if (phase === 'play' && play) {   // take your move back
+    play.chess = new Chess(play.history.pop() || cur.fen);
+    play.moves = Math.max(0, play.moves - 1);
+    board.set(play.chess, { lastMove: null, movable: play.chess.turn });
+    analyseBest();
+  } else if (phase === 'line' && line) board.set(line.chess, { lastMove: null, movable: line.chess.turn });
   else { const c = new Chess(cur.fen); board.set(c, { lastMove: prevMove(cur), movable: c.turn }); drawVisuals(); }
   renderSide();
+}
+
+// ---------------------------------------------------------------- endgames you play out
+//
+// Basic checkmates and king-and-pawn endings aren't one move: you play until you
+// win, the computer defending as well as it can. After each of your moves the
+// engine checks the win is still there; if it slipped (or it's stalemate, or
+// it's taking far too long), you see why and can take the move back.
+
+const flipScore = sc => Object.fromEntries(Object.entries(sc).map(([k, v]) => [k, -v]));
+
+function startPlay() {
+  // How many moves you get: three times the shortest mate (at least 20), or 40 for a pawn ending.
+  const limit = cur.mate ? Math.max(20, cur.mate * 3) : 40;
+  play = { chess: new Chess(cur.fen), history: [], moves: 0, best: null, limit, failed: false, hinted: false, busy: false };
+  phase = 'play';
+  analyseBest();
+}
+
+/** Your best move in the current position (for hints and "show me"), and how many moves you get. */
+async function analyseBest() {
+  const id = epoch, fen = play.chess.fen();
+  const r = await api('analyse', { fen, depth: 16, movetime: 700 }).catch(() => null);
+  if (id !== epoch || !play || play.chess.fen() !== fen) return;
+  const l = r && r.lines[0];
+  play.best = l ? l.pv[0] : null;
+}
+
+function playMove(mv) {
+  if (play.busy || wrong) return false;
+  const before = play.chess.fen(), c = new Chess(before), m = c.move(mv);
+  if (!m) return false;
+  play.history.push(before);
+  play.chess = c;
+  play.moves++;
+  hintLevel = 0;
+  board.arrows([]); board.setMarks({});
+  board.set(c, { lastMove: m, movable: null });
+  if (c.isCheckmate()) { playDone(); return true; }
+  if (c.isStalemate()) { playMiss(m, 'stalemate'); return true; }
+  play.busy = true;
+  checkPlay(m);
+  return true;
+}
+
+async function checkPlay(m) {
+  const id = epoch, fen = play.chess.fen(), key = conceptKey(cur);
+  let r;
+  try { r = await api('analyse', { fen, depth: 16, movetime: 700 }); } catch (e) {
+    if (id !== epoch || !play) return;
+    play.busy = false;
+    play.chess = new Chess(play.history.pop()); play.moves--;
+    board.set(play.chess, { lastMove: null, movable: play.chess.turn });
+    toast('Couldn’t check that move — the coach isn’t responding. Try again in a moment.');
+    return;
+  }
+  if (id !== epoch || !play) return;
+  play.busy = false;
+  const l = r.lines[0], mine = l ? flipScore(l.score) : { cp: 0 };
+  const winning = mine.mate > 0 || (mine.cp !== undefined && mine.cp >= (key === 'kpawn' ? 400 : 700));
+  if (!winning) return playMiss(m, 'slip', l);
+  if (key === 'kpawn' && m.promotion) return playDone();
+  if (play.moves >= play.limit) return playMiss(m, 'slow', l);
+  setTimeout(() => {   // their reply
+    if (id !== epoch || !play || phase !== 'play') return;
+    const rm = play.chess.move(l.pv[0]);
+    if (!rm) return;
+    play.best = l.pv[1] || null;
+    if (!play.best) analyseBest();
+    board.set(play.chess, { lastMove: rm, movable: play.chess.turn });
+    renderSide('playGood');
+  }, 450);
+}
+
+/** The win slipped: say why, and offer to take the move back. */
+function playMiss(m, how, l) {
+  const key = conceptKey(cur), c = new Chess(play.history[play.history.length - 1]);
+  const san = c.san(c.find(m.uci) || m) || m.uci;
+  const reply = l && l.pv[0] ? play.chess.clone().find(l.pv[0]) : null;
+  const lost = reply && reply.captured ? NAME[reply.captured.toLowerCase()] : '';
+  const why = how === 'stalemate'
+    ? { headline: `Stalemate! After ${san} it’s a draw.`, reasons: ['Their king isn’t in check, but it has no legal move, so the game is drawn. Always leave the king a square until you can deliver mate.'], say: 'Stalemate. That’s a draw. Leave the king a square.' }
+    : how === 'slow'
+    ? { headline: 'That’s taking too long.', reasons: [`You’ve used ${play.moves} moves. ${key === 'kpawn' ? 'Push on: king in front, then the pawn.' : 'Shrink the king’s box every move, and bring your own king closer.'}`], say: 'That’s taking too long. Box the king in faster.' }
+    : lost
+    ? { headline: `Careful! After ${san} they can take your ${lost}.`, reasons: [`Without your ${lost} there’s no win left. Keep it protected, or out of reach of their king.`], say: `That lets them take your ${lost}.` }
+    : key === 'kpawn'
+    ? { headline: `${san} lets the win slip: it’s a draw now.`, reasons: ['Their king can get in front of your pawn, or you lose the standoff between the kings. Keep your king ahead of the pawn, and make their king step aside first.'], say: 'That lets the win slip. Keep your king in front.' }
+    : { headline: `${san} throws the win away.`, reasons: ['Keep shrinking the box the king is in, and don’t leave your piece where it can be taken.'], say: 'That throws the win away.' };
+  wrong = { fen: play.chess.fen(), uci: m.uci, why: { ...why, target: null }, replyPv: l ? l.pv : [] };
+  if (!play.failed) { play.failed = true; playReport(false, false); }
+  showWrong();
+  renderSide('wrong');
+}
+
+async function playDone() {
+  phase = 'solved';
+  flashBoard('good');
+  await playReport(true, play.failed);
+}
+
+/**
+ * Tell the server how it went. Only the first result counts toward your rating,
+ * level and XP (second: you already slipped once and took the move back).
+ */
+async function playReport(ok, second) {
+  const id = epoch, key = conceptKey(cur);
+  tries = second ? 2 : 1;
+  try {
+    const r = await api(`library/${cur.libId}/answer`, { correct: ok, step: key, hinted: play.hinted, second_try: second, fen: cur.fen });
+    if (id !== epoch) return;
+    showXp(r);
+    if (!second) {
+      if (session) {
+        if (ok) { session.right++; session.streak++; session.best = Math.max(session.best, session.streak); session.xp = (session.xp || 0) + (r.xp || 0); }
+        else session.streak = 0;
+      }
+      if (r.step_rating) { cur.ratingChange = { before: (ratings[key] || { rating: 700 }).rating, after: r.step_rating.rating }; ratings[key] = r.step_rating; }
+    }
+    if (!ok) again(cur);
+  } catch (e) { /* the result isn't essential to playing on */ }
+  if (id === epoch && phase === 'solved') { if (session) session.finished.add(cur.id); renderSide('ok'); }
 }
 
 /** The computer's answer in a forcing line, then your turn. */

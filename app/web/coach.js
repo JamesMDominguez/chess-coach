@@ -7,6 +7,7 @@
 // the "Walk me through it" view.
 import { Chess, NAME, VALUE, sqName, sqIndex, colorOfPiece } from './chess.js';
 import { ic } from './icons.js';
+import { STRATEGY, strategyConcept } from './strategy.js';
 
 const SIDE = { w: 'White', b: 'Black' };
 const other = c => (c === 'w' ? 'b' : 'w');
@@ -510,6 +511,13 @@ export function hintQuestion(fen, uci, prevUci, key = null, target = null) {
   }
   if (kind === 'threat') return last ? `Their ${NAME[typeOf(last)]} just went to ${sqName(lastTo)}. If they could move again, what would it do?` : 'If it were their move right now, what would they play?';
   if (kind === 'win') return `What checks and captures do you have ${where}? Which one forces a reply?`;
+  // The strategy part of the path (strategy.js).
+  if (kind === 'develop') return 'Which of your knights and bishops haven’t moved yet? Where would one be useful?';
+  if (kind === 'centre') return 'Which of the four middle squares could one of your pawns claim?';
+  if (kind === 'files') return 'Which file has none of your own pawns on it? Which rook could get there?';
+  if (kind === 'trade') return 'Which of their pieces could you swap off for one of yours of the same value?';
+  if (kind === 'basicmate') return 'Which squares can their king still reach? Which move takes some away, without leaving it none at all?';
+  if (kind === 'kpawn') return 'Where does your king belong: in front of your pawn, or next to it? Whose move is it in the standoff between the kings?';
   return 'Which of your pieces is doing the least right now? Where would it be happier?';
 }
 
@@ -584,6 +592,7 @@ export const CONCEPTS = {
   plan: { name: 'Find a good plan', icon: ic('c-plan'),
     lesson: 'No tactic on the board? Make every move do something: develop a piece, take the centre, get your king safe, put rooks on open files, improve your worst piece.',
     example: { fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', move: 'f1c4', caption: 'Bc4: develops a piece, eyes f7, and prepares to castle.' } },
+  ...STRATEGY,   // the strategy part of the path (strategy.js)
 };
 
 const isForcing = (c, m) => !!m.captured || (() => { const x = new Chess(c.fen()); x.move(m); return x.inCheck(); })();
@@ -756,6 +765,11 @@ const MISSES = {
   save: 'Your piece is still in trouble after that.',
   threat: 'That doesn’t stop what your opponent wants to do.',
   plan: 'It’s playable, but it doesn’t do much for your position.',
+  develop: 'That doesn’t bring a new piece into the game.',
+  centre: 'That leaves the centre to your opponent.',
+  activate: 'Your worst piece is still doing nothing.',
+  files: 'Your rooks still have no open line.',
+  trade: 'That keeps the game complicated when you could make it simple.',
 };
 
 /**
@@ -852,6 +866,7 @@ export function defendKind(fen, firstUci) {
  * Returns the same shape as puzzleConcept().
  */
 export function libraryConcept(fen, solution, key) {
+  if (STRATEGY[key]) return strategyConcept(fen, solution[0], key);
   const start = new Chess(fen), me = start.turn;
   const line = playLine(fen, solution, 7);
   const m0 = line.moves[0], san = line.sans[0] || solution[0];

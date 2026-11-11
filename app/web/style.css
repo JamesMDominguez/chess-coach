@@ -947,6 +947,11 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .node-badge svg.i { width: 14px; height: 14px; stroke-width: 2.6; }
 @keyframes bob { 50% { translate: 0 -4px; } }
 /* the whole path's progress, above it */
+/* The path's two parts (Tactics, Strategy), each with its own snake. */
+.path-part + .path-part { margin-top: 18px; }
+.path-part-h { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 2px; font: italic 600 var(--md-sys-typescale-title-large)/1.2 var(--serif); }
+.path-part-h span { font: 700 var(--md-sys-typescale-label-medium)/1 var(--sans); font-style: normal; text-transform: uppercase; letter-spacing: .06em; color: var(--accent-text); }
+.path-part-sub { margin: 0 0 4px; }
 .path-progress { display: flex; align-items: center; gap: 14px; padding: 14px 18px; margin-bottom: 8px; }
 .path-progress .bar { height: 10px; margin-top: 8px; }
 .level-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px; }

@@ -1,11 +1,17 @@
 // The skill path on the Puzzles home page: one idea at a time, 5 levels each
 // (levels come from right-first-time solves), drawn as a snake like a game's level map.
+// Two parts: tactics (forcing moves) and strategy (quiet positions and endgames,
+// see strategy.js). Each part opens at its first step.
 import { esc } from './app.js';
 import { CONCEPTS, conceptKey } from './coach.js';
 import { ic } from './icons.js';
 import { medal, snakeHTML, STAR } from './snake.js';
+import { STRATEGY_STEPS } from './strategy.js';
 
-export const PATH = ['hanging', 'save', 'threat', 'fork', 'pin', 'mate', 'win', 'plan'];
+export const TACTICS_STEPS = ['hanging', 'save', 'threat', 'fork', 'pin', 'mate', 'win'];
+export const PARTS = [{ name: 'Tactics', sub: 'Spot the forcing move: free pieces, forks, pins, mates.', steps: TACTICS_STEPS },
+  { name: 'Strategy', sub: 'No tactic on the board? Make a plan. Then win the endgame.', steps: STRATEGY_STEPS }];
+export const PATH = [...TACTICS_STEPS, ...STRATEGY_STEPS];
 export const LEVELS = [1, 3, 6, 10, 15];
 
 /**
@@ -19,6 +25,7 @@ export function pathState(mk, lib = { solved: {}, available: {} }) {
   for (const p of mk) (by[conceptKey(p)] = by[conceptKey(p)] || []).push(p);
   let blocked = false, current = null;
   const steps = PATH.map(key => {
+    if (key === STRATEGY_STEPS[0]) { blocked = false; current = null; }   // the strategy part opens on its own
     const mine = by[key] || [];
     const pool = key === 'save' || key === 'threat' ? 'defend' : key;
     const libLeft = (lib.available || {})[pool] || 0;
@@ -39,14 +46,24 @@ export function pathState(mk, lib = { solved: {}, available: {} }) {
  * practice; a locked one says why.
  */
 export function pathHTML(mk, lib, opts = {}) {
-  const steps = pathState(mk, lib);
+  const all = pathState(mk, lib);
+  return PARTS.map((part, n) => {
+    const steps = all.filter(s => part.steps.includes(s.key));
+    return `<div class="path-part"><h3 class="path-part-h"><span>Part ${n + 1}</span>${esc(part.name)}</h3>
+      <p class="muted small path-part-sub">${esc(part.sub)}</p>
+      ${partHTML(steps, lib, opts, n === PARTS.length - 1 ? all : null)}</div>`;
+  }).join('');
+}
+
+/** One part of the path as a snake; the last part ends with the Path master reward. */
+function partHTML(steps, lib, opts, everything) {
   // How far the amber part of the road goes: through every level done, to the next one.
   let doneTo = 0;
   steps.forEach((st, i) => { if (!st.locked && (st.level > 0 || st.current)) doneTo = i * 6 + Math.min(st.level, 5) + 1; });
-  const all = steps.every(s => s.level >= 5);
+  const all = everything && everything.every(s => s.level >= 5);
   const rows = steps.map((st, i) => {
     const c = CONCEPTS[st.key], open = !st.locked && st.total > 0;
-    const why = st.locked ? `Locked: reach level 1 in ${CONCEPTS[PATH[i - 1]].name} first` : 'No puzzles here yet: they come from your games';
+    const why = st.locked ? `Locked: reach level 1 in ${CONCEPTS[steps[i - 1].key].name} first` : 'No puzzles here yet: they come from your games';
     const go = open ? { href: `#puzzles/path/${st.key}` } : { href: '#puzzles', why };
     const kind = st.level >= 5 ? 'green' : st.level > 0 || st.current ? 'amber' : 'silver';
     const r = rt(lib, st.key);
@@ -65,12 +82,12 @@ export function pathHTML(mk, lib, opts = {}) {
     });
     return { head, coins };
   });
-  const reward = { href: '#home/badges', title: all ? 'Path complete: you earned the Whole path badge' : 'Master all 8 ideas to earn the Whole path badge',
+  const reward = everything && { href: '#home/badges', title: all ? 'Path complete: you earned the Whole path badge' : `Master all ${everything.length} steps to earn the Whole path badge`,
     html: `${medal(all ? 'gold' : 'bronze', ic('crown'))}<span class="snake-name">Path master</span>` };
   return snakeHTML({ width: opts.width, rows, reward, done: i => i < doneTo });
 }
 
-/** Above the path: how far along the whole path you are (levels out of 40). */
+/** Above the path: how far along the whole path you are (5 levels per step). */
 export function pathProgressHTML(mk, lib) {
   const steps = pathState(mk, lib);
   const levels = steps.reduce((a, s) => a + Math.min(5, s.level), 0), max = steps.length * 5;

@@ -295,6 +295,9 @@ def init_db():
         # Also later: puzzles you marked "Not useful" are kept but never shown.
         if "hidden" not in cols:
             con.execute("alter table puzzles add column hidden integer default 0")
+        # And later still: strategy positions keep their accepted moves (and more) here.
+        if "extra" not in {r["name"] for r in con.execute("pragma table_info(library)")}:
+            con.execute("alter table library add column extra text")
         backfill_prev_moves(con)
         load_library(con)
         # XP started later: give earlier practice its XP once, so your streak keeps its history.
@@ -309,16 +312,27 @@ def init_db():
 
 
 LIBRARY_FILE = HERE / "data" / "lichess_library.jsonl"
+STRATEGY_FILE = HERE / "data" / "strategy_library.jsonl"   # made by tools/make_strategy.mjs
 
 
 def load_library(con):
-    """The Lichess puzzle selection (data/lichess_library.jsonl, CC0): loaded into the database once."""
-    if not LIBRARY_FILE.exists() or con.execute("select 1 from library limit 1").fetchone():
-        return
-    for line in LIBRARY_FILE.read_text().splitlines():
-        r = json.loads(line)
-        con.execute("insert or ignore into library (id, fen, moves, rating, popularity, themes, concept, step) values (?,?,?,?,?,?,?,?)",
-                    (r["id"], r["fen"], json.dumps(r["moves"]), r["rating"], r["popularity"], r["themes"], r["concept"], r["concept"]))
+    """The puzzle library, loaded into the database: the Lichess selection
+    (data/lichess_library.jsonl, CC0) once, and the strategy positions whenever
+    that file has some the database doesn't (it can be regenerated)."""
+    for path, once in ((LIBRARY_FILE, True), (STRATEGY_FILE, False)):
+        if not path.exists():
+            continue
+        lines = path.read_text().splitlines()
+        theirs = "themes like 'strategy%'" if path == STRATEGY_FILE else "themes not like 'strategy%'"
+        have = con.execute("select count(*) from library where " + theirs).fetchone()[0]
+        if (once and have) or (not once and have >= len(lines)):
+            continue
+        for line in lines:
+            r = json.loads(line)
+            extra = {k: r[k] for k in ("good", "idea", "playout", "mate") if k in r}
+            con.execute("insert or ignore into library (id, fen, moves, rating, popularity, themes, concept, step, extra) values (?,?,?,?,?,?,?,?,?)",
+                        (r["id"], r["fen"], json.dumps(r["moves"]), r["rating"], r["popularity"], r["themes"], r["concept"], r["concept"],
+                         json.dumps(extra) if extra else None))
 
 
 def backfill_prev_moves(con):
@@ -748,6 +762,7 @@ def api_puzzle_hide(b, pid):
 def library_row(r):
     d = dict(r)
     d["moves"] = json.loads(d["moves"])
+    d["extra"] = json.loads(d["extra"]) if d.get("extra") else None
     return d
 
 
@@ -802,8 +817,15 @@ def api_library_answer(b, lid):
         row = con.execute("select * from library where id = ?", (lid,)).fetchone()
         if not row:
             return {"error": "no such puzzle"}
-        ok, first = bool(b.get("correct")), not b.get("second_try")
+        first = not b.get("second_try")
         step = b.get("step") or row["step"]
+        strategy = (row["themes"] or "").startswith("strategy")
+        also = False
+        if b.get("correct") is None and b.get("fen_after"):
+            # A strategy move that isn't on the list: right if it keeps nearly as much as the best move.
+            ok = also = close_to_best(b["fen"], b["fen_after"], b.get("mated", False))
+        else:
+            ok = bool(b.get("correct"))
         if first:
             con.execute("update library set attempts = attempts + 1, solved = solved + ?, last_tried = ?, step = ? where id = ?",
                         (1 if ok else 0, now, step, lid))
@@ -811,19 +833,31 @@ def api_library_answer(b, lid):
         x = {"xp": 0, "goal_reached": False}
         if ok and first:
             x = award(con, "puzzle", 5 if b.get("hinted") else 10, "lichess " + lid)
-        out = {"correct": ok, **x}
+        out = {"correct": ok, "also_good": also, **x}
         if not ok and b.get("fen") and b.get("fen_after") and b.get("uci"):
             j = judge(b["fen"], b["uci"], b["fen_after"], mated_after=b.get("mated", False))
             if j:
                 out["refutation"] = {"after": j["after"], "reply_pv": j["reply_pv"], "win_after": j["win_after"]}
                 out["best"] = j["before"]
-                if first:   # it joins your own puzzles, so it comes back on the spaced schedule
+                if first and not strategy:   # it joins your own puzzles, so it comes back on the spaced schedule
                     add_puzzle(con, None, "lichess", b["fen"], int(b["fen"].split()[5]), b["uci"], b.get("san"), j,
                                prev_uci=b.get("prev_uci"))
                     out["added"] = True
         out["step_rating"] = step_ratings(con).get(step)
         out["state"] = xp_state(con)
     return out
+
+
+def close_to_best(fen, fen_after, mated=False, tol=4):
+    """Is the move that led from fen to fen_after within `tol` points of winning chances of the best move?"""
+    if mated:
+        return True
+    before, after = analyse_cached(fen), analyse_cached(fen_after)
+    if not before:
+        return False
+    best = win_chance(top_score(before))
+    mine = win_chance(flip(top_score(after))) if after else 50.0
+    return mine >= best - tol
 
 
 def api_puzzle_answer(b, pid):
@@ -1012,7 +1046,7 @@ BADGES = [
     ("imported", "Games", "Bring your games", "Import your Chess.com games", "download", "imported", 1),
     ("levelup", "Path", "Level up", "Reach level 1 on a skill path step", "coach", "levelups", 1),
     ("mastered", "Path", "Mastered", "Reach level 5 on a skill path step", "medal", "mastered", 1),
-    ("path_done", "Path", "Whole path", "Master all 8 skill path steps", "crown", "mastered", 8),
+    ("path_done", "Path", "Whole path", "Master all 15 skill path steps", "crown", "mastered", 15),
     ("openings_1", "Openings", "First line", "Learn an opening line (remember it after a week)", "book", "openings", 1),
     ("openings_5", "Openings", "Repertoire", "Learn 5 opening lines", "book", "openings", 5),
 ]
