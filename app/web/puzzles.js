@@ -8,7 +8,10 @@ import * as catalog from './catalog.js';
 import { autoSay, prefetch, say, narrate } from './speech.js';
 import { pathHTML, pathProgressHTML, pathState, PATH } from './lessons.js';
 import { ALL_LINES } from './openings-data.js';
-import { STRATEGY_SAY, strategyConcept, strategyVisuals, strategyAfter } from './strategy.js';
+import { STRATEGY, STRATEGY_SAY, strategyConcept, strategyVisuals, strategyAfter } from './strategy.js';
+
+/** A quiet-move step (no one right answer): find a good plan, or one of the strategy ideas. */
+const quiet = k => k === 'plan' || !!STRATEGY[k];
 
 let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
 let wrong = null;      // your last wrong try: {fen (after it), uci, why, replyPv, lineFen?}
@@ -91,10 +94,10 @@ async function load() {
   if (practice && practice.daily) {
     // Up to 6 due puzzles (tactics first), then 2 from the concept you meet most that isn't mastered.
     const [p, all] = await Promise.all([api('puzzles'), api('mistakes')]);
-    const due = p.due.slice().sort((a, b) => (conceptKey(a) === 'plan') - (conceptKey(b) === 'plan')).slice(0, 6);
+    const due = p.due.slice().sort((a, b) => quiet(conceptKey(a)) - quiet(conceptKey(b))).slice(0, 6);
     const dueIds = new Set(due.map(x => x.id));
     const counts = {};
-    for (const x of all.mistakes) if (conceptKey(x) !== 'plan' && x.box < 4) counts[conceptKey(x)] = (counts[conceptKey(x)] || 0) + 1;
+    for (const x of all.mistakes) if (!quiet(conceptKey(x)) && x.box < 4) counts[conceptKey(x)] = (counts[conceptKey(x)] || 0) + 1;
     const weakest = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
     const extra = weakest ? all.mistakes.filter(x => conceptKey(x) === weakest[0] && !dueIds.has(x.id) && x.box < 4).slice(0, due.length ? 2 : 8) : [];
     extra.forEach(x => { x.extra = true; });
@@ -115,7 +118,7 @@ async function load() {
     data = { due: mk, total: mk.length, boxes: {}, mastered: 0 };
   } else data = await api('puzzles');
   // Real tactics first; "find a good plan" puzzles (no one right answer) at the end.
-  queue = data.due.slice().sort((a, b) => (conceptKey(a) === 'plan') - (conceptKey(b) === 'plan'));
+  queue = data.due.slice().sort((a, b) => quiet(conceptKey(a)) - quiet(conceptKey(b)));
   session = { total: new Set(queue.map(p => p.id)).size, finished: new Set(), right: 0, streak: 0, best: 0 };
   next();
 }
@@ -157,7 +160,7 @@ function next() {
 
 /** The puzzle's picture: attackers/defenders or the last move's threat (see puzzleVisuals). */
 function drawVisuals() {
-  cur.visuals = cur.visuals || (cur.strategy && !cur.playout ? strategyVisuals(cur.fen, conceptKey(cur)) : puzzleVisuals(cur.fen, cur.prev_uci, conceptOf(cur)));
+  cur.visuals = cur.visuals || (STRATEGY[conceptKey(cur)] && !cur.playout ? strategyVisuals(cur.fen, conceptKey(cur)) : puzzleVisuals(cur.fen, cur.prev_uci, conceptOf(cur)));
   board.arrows(cur.visuals.arrows);
   board.setMarks(cur.visuals.marks);
 }
@@ -368,6 +371,7 @@ function renderSide(result) {
   const c = new Chess(cur.fen), side = c.turn === 'w' ? 'White' : 'Black';
   const left = queue.length;
   const s = el.querySelector('#side');
+  if (!s) return;   // you've left the puzzle (a late answer from the server)
   const concept = conceptOf(cur);
   const chip = `<span class="concept-chip">${concept.icon} ${esc(concept.name)}</span>`;
   const diff = cur.lib ? difficultyChip(cur) : '';
@@ -408,7 +412,7 @@ function renderSide(result) {
         ${phase === 'solved' && cur.after && cur.after.legend ? `<p class="legend no-say"><i class="lg-green"></i>${esc(cur.after.legend)}</p>` : ''}
         ${stepsHTML()}
         ${ex ? `<p class="small"><b>What went wrong in your game:</b> ${sqText(ex.reasons[0] || ex.text)}</p>` : ''}
-        <p class="muted small no-say">${cur.strategy ? `Strategy position · rated ${cur.rating}.` : cur.lib ? (cur.added ? 'Added to your puzzles — it comes back tomorrow.' : `Lichess puzzle · rated ${cur.rating}.`) : ((practice && !practice.daily) || cur.extra ? '' : good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.')}</p>
+        <p class="muted small no-say">${cur.strategy && !cur.added ? `Strategy position · rated ${cur.rating}.` : cur.lib ? (cur.added ? 'Added to your puzzles — it comes back tomorrow.' : `Lichess puzzle · rated ${cur.rating}.`) : ((practice && !practice.daily) || cur.extra ? '' : good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.')}</p>
       </div>
       <div class="row"><button class="primary" id="next">${left ? 'Next puzzle' + ic('next', true) : ic('check') + 'Finish'}<kbd>Space</kbd></button>
         <button class="tonal" id="like">${ic('repeat')}Another puzzle like this</button>
@@ -531,7 +535,7 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   } else if (giveUp) {
     r = await api(`puzzles/${cur.id}/answer`, { uci: '-', retry: tries > 1 || (!!practice && !practice.daily && !practice.path) || !!cur.extra });
   } else {
-    r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 || (!!practice && !practice.daily && !practice.path) || !!cur.extra, tolerance: conceptKey(cur) === 'plan' ? 9 : 4,
+    r = await api(`puzzles/${cur.id}/answer`, { uci, fen_after: fenAfter, mated, retry: tries > 1 || (!!practice && !practice.daily && !practice.path) || !!cur.extra, tolerance: quiet(conceptKey(cur)) ? 9 : 4,
       // XP: 10 right first time, 5 with a hint or when practising, none for second tries.
       practice: (!!practice && !practice.daily && !practice.path) || !!cur.extra, second_try: tries > 1, hinted: hintLevel >= 2 });   // the first hint is only a question: it's free
     showXp(r);
@@ -574,7 +578,7 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
     phase = 'solved';
     board.setMarks({ [sqIndex(uci.slice(2, 4))]: 'good' });
     if (!r.also_good) showLine(); else board.set(new Chess(fenAfter), { lastMove: c.find(uci), movable: null });
-    if (cur.strategy && !cur.playout) {   // what your move changed: the squares the piece reaches now
+    if (STRATEGY[conceptKey(cur)] && !cur.playout) {   // what your move changed: the squares the piece reaches now
       cur.after = strategyAfter(cur.fen, uci, conceptKey(cur));
       board.setMarks(cur.after.marks);
     }

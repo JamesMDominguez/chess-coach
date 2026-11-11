@@ -214,3 +214,22 @@ export const STRATEGY_SAY = {
   basicmate: ['Checkmate the lone king. Box it in first.'],
   kpawn: ['Win the ending. King in front of the pawn.'],
 };
+
+/**
+ * A word of praise when a good move in your game follows one of the ideas
+ * ("Good: that develops your knight."). key: the idea (from ideaOf). Returns text.
+ */
+export function strategyPraise(fen, uci, key) {
+  const c = new Chess(fen), me = c.turn, m = uci ? c.find(uci) : null;
+  if (!m) return '';
+  if (key === 'develop') return m.castle ? 'Good: castling gets your king safe and brings a rook toward the middle.'
+    : `Good: that develops your ${name(m.piece)}. One more piece in the game.`;
+  if (key === 'centre') return `Good: a pawn on ${sqName(m.to)} claims the centre.`;
+  if (key === 'activate') {
+    const x = c.clone(); x.make(m);
+    return `Good: your ${name(m.piece)} could reach ${reach(c, m.from)} squares, and now it reaches ${reach(x, m.to)}. That’s improving your worst piece.`;
+  }
+  if (key === 'files') return `Good: your rook takes the ${anyPawnOnFile(c, fileOf(m.to)) ? 'half-open' : 'open'} ${FILE[fileOf(m.to)]}-file.`;
+  if (key === 'trade') return `Good: you’re ${ahead(c, me)} points up, so trading pieces keeps it simple.`;
+  return '';
+}

@@ -873,8 +873,8 @@ def api_library_answer(b, lid):
             if j:
                 out["refutation"] = {"after": j["after"], "reply_pv": j["reply_pv"], "win_after": j["win_after"]}
                 out["best"] = j["before"]
-                if first and not strategy:   # it joins your own puzzles, so it comes back on the spaced schedule
-                    add_puzzle(con, None, "lichess", b["fen"], int(b["fen"].split()[5]), b["uci"], b.get("san"), j,
+                if first:   # it joins your own puzzles, so it comes back on the spaced schedule
+                    add_puzzle(con, None, "strategy" if strategy else "lichess", b["fen"], int(b["fen"].split()[5]), b["uci"], b.get("san"), j,
                                prev_uci=b.get("prev_uci"))
                     out["added"] = True
         out["step_rating"] = step_ratings(con).get(step)

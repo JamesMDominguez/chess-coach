@@ -1,6 +1,7 @@
 // Makes app/data/strategy_library.jsonl: the positions for the Strategy part of
 // the skill path, found with Stockfish instead of picked by hand.
-//   node app/tools/make_strategy.mjs [--per 60] [--endgames 40] [--workers 6] [--only quiet|endgames]
+//   node app/tools/make_strategy.mjs [--per 60] [--endgames 40] [--workers 6] [--minutes 20] [--only quiet|endgames]
+// --minutes: stop looking for quiet positions after this long and keep what was found.
 // --only remakes one half and keeps the other half of the existing file.
 //
 // Quiet positions (develop, centre, activate, files, trade) come from engine
@@ -23,7 +24,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ENGINE = join(HERE, '..', 'engine', 'stockfish');
 const OUT = join(HERE, '..', 'data', 'strategy_library.jsonl');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? +process.argv[i + 1] : d; };
-const PER = arg('per', 60), WORKERS = arg('workers', 6), ENDGAMES = arg('endgames', 40);
+const PER = arg('per', 60), WORKERS = arg('workers', 6), ENDGAMES = arg('endgames', 40), MINUTES = arg('minutes', 20);
+const DEADLINE = Date.now() + MINUTES * 60000;
 const ONLY = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : '';
 const QUIET = ['develop', 'centre', 'activate', 'files', 'trade'];
 
@@ -68,7 +70,7 @@ const pick = a => a[Math.floor(rand() * a.length)];
 // ---------------------------------------------------------------- quiet positions
 const found = Object.fromEntries(QUIET.map(k => [k, []]));
 const seen = new Set();
-const full = () => QUIET.every(k => found[k].length >= PER);
+const full = () => QUIET.every(k => found[k].length >= PER) || Date.now() > DEADLINE;
 
 /** Is this position a good strategy puzzle? Adds it to `found` if so. */
 async function consider(eng, c, ply, lineId, game) {
@@ -120,7 +122,8 @@ let games = 0;
 async function engineGame(eng, line) {
   const game = ++games;
   const c = new Chess(), sans = line.moves.split(' ');
-  const cut = 4 + Math.floor(rand() * Math.max(1, sans.length - 3));
+  // Half the games leave the book early, so there are positions to practise developing and the centre.
+  const cut = rand() < 0.5 ? 2 + Math.floor(rand() * 5) : 4 + Math.floor(rand() * Math.max(1, sans.length - 3));
   let ply = 0;
   for (const s of sans.slice(0, cut)) { if (!c.move(s)) break; ply++; }
   // Some games start a piece up for one side, so there are positions to practise trading when ahead.

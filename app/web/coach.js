@@ -7,7 +7,7 @@
 // the "Walk me through it" view.
 import { Chess, NAME, VALUE, sqName, sqIndex, colorOfPiece } from './chess.js';
 import { ic } from './icons.js';
-import { STRATEGY, strategyConcept } from './strategy.js';
+import { STRATEGY, strategyConcept, ideaOf } from './strategy.js';
 
 const SIDE = { w: 'White', b: 'Black' };
 const other = c => (c === 'w' ? 'b' : 'w');
@@ -679,6 +679,11 @@ export function puzzleConcept(fen, playedUci, j) {
       prompt: j.after && j.after.mate < 0 ? 'Your opponent is threatening checkmate! What’s the threat, and how do you stop it?' : 'Your opponent has something nasty planned. What do they want? Stop it.',
       hint: 'Imagine it’s their move: what checks, captures and attacks would they have?',
       idea: `In the game you allowed ${reply || 'a strong reply'}. ${bestSan} stops it${ex.bestWhy ? ': ' + ex.bestWhy : ''}. Before you move, always ask what your opponent wants.` });
+  } else if (m0 && ideaOf(start, m0, (start.full - 1) * 2 + (me === 'b' ? 1 : 0))) {
+    // No tactic, and the best move follows one of the strategy ideas: the puzzle
+    // belongs to that step of the path (develop, centre, worst piece, open files, trade).
+    const key = ideaOf(start, m0, (start.full - 1) * 2 + (me === 'b' ? 1 : 0));
+    return strategyConcept(fen, m0.uci, key);
   } else {
     Object.assign(out, { key: 'plan', steps: 1,
       prompt: 'No tactic this time. Find a move that makes your position better; more than one move counts.',
@@ -705,7 +710,7 @@ export function lastMoveNote(fen, prevUci) {
 // which adds up with a hundred puzzles on every visit to Puzzles or Today. A
 // puzzle never changes, so both labels are remembered by puzzle id, in memory and
 // in this browser's storage. Bump LABELS_VERSION when the rules above change.
-const LABELS_VERSION = 1, LABELS_KEY = 'cc-puzzle-labels';
+const LABELS_VERSION = 2, LABELS_KEY = 'cc-puzzle-labels';
 let labels = null, saveTimer = null;
 
 function loadLabels() {

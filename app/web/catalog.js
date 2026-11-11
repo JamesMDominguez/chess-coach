@@ -8,7 +8,7 @@ import { CONCEPTS, conceptKey } from './coach.js';
 import { ic } from './icons.js';
 
 const STATUS = { due: 'Due', new: 'New', learning: 'Learning', mastered: 'Mastered', removed: 'Removed' };
-const SOURCES = { coach: 'Coach games', chesscom: 'Chess.com', lichess: 'Lichess puzzles' };
+const SOURCES = { coach: 'Coach games', chesscom: 'Chess.com', lichess: 'Lichess puzzles', strategy: 'Strategy positions' };
 const PAGE = 60;
 let el, all = [], f = { concept: 'all', status: 'all', source: 'all', sort: 'newest' }, shown = PAGE;
 
@@ -115,7 +115,7 @@ function tile(p, now) {
     <div class="ptile-body">
       <div class="row ptile-top"><span class="concept-chip">${p._concept.icon} ${esc(p._concept.name)}</span><span class="pstatus ${st}">${STATUS[st]}</span></div>
       <div class="small"><b>${side} to move</b> · you played <b>${esc(p.played_san || p.played_uci)}</b>${p.move_number ? ` (move ${p.move_number})` : ''}</div>
-      <div class="muted small">${p.source === 'chesscom' ? 'Chess.com' : p.source === 'lichess' ? 'Lichess puzzle' : 'Coach game'} · ${when(p.created)}${next ? ' · ' + next : ''}${p.attempts ? ` · ${p.solved}/${p.attempts} right` : ''}</div>
+      <div class="muted small">${p.source === 'chesscom' ? 'Chess.com' : p.source === 'lichess' ? 'Lichess puzzle' : p.source === 'strategy' ? 'Strategy position' : 'Coach game'} · ${when(p.created)}${next ? ' · ' + next : ''}${p.attempts ? ` · ${p.solved}/${p.attempts} right` : ''}</div>
       ${st === 'removed' ? `<button class="tonal restore" data-id="${p.id}">${ic('undo')}Restore</button>` : ''}
     </div>
   </article>`;

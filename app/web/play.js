@@ -5,6 +5,7 @@ import { api, state, saveSettings, esc, sqText, toast, topbar, titlePill, showXp
 import { pick, explain, hintText, hintQuestion, walk, THEMES, whiteShare, themeOf, winChance, whyNot } from './coach.js';
 import { ic } from './icons.js';
 import { autoSay, say, narrate, prefetch, stop as stopSpeech } from './speech.js';
+import { ideaOf, strategyPraise, STRATEGY } from './strategy.js';
 
 const KEY = 'cc-game';
 let g = null;          // the game: {id, startFen, moves, userColor, level, coach, judgments, over, saved}
@@ -208,7 +209,7 @@ async function afterUserMove(ply, fenBefore, m) {
     return;
   }
 
-  if (j && j.kind !== 'none') { g.judgments[ply] = j; save(); }
+  if (j && j.kind !== 'none') { notePraise(j, ply, fenBefore, m); g.judgments[ply] = j; save(); }
   if (out) { g.over = out; save(); finish(); return; }
   if (g.coach && isBad(j)) {
     // Don't give the answer away: take the move back and let you look again.
@@ -557,6 +558,22 @@ function renderCoach({ status, hint } = {}) {
     : `<div class="title">${g.userColor === 'w' ? 'Your move — you’re White' : 'You’re Black'}</div><p class="muted">Tip: develop your knights and bishops, take the centre, and castle early.</p>`;
 }
 
+/**
+ * A good move that follows one of the strategy ideas (develop, centre, worst
+ * piece, open files, trading when ahead) gets a word of praise on its card, and a
+ * link to practise the idea. Each idea is praised at most twice a game.
+ */
+function notePraise(j, ply, fenBefore, m) {
+  if (j.kind !== 'best' && j.kind !== 'good') return;
+  const c = new Chess(fenBefore), mv = c.find(m.uci);
+  const key = mv ? ideaOf(c, mv, ply) : null;
+  if (!key) return;
+  g.praised = g.praised || {};
+  if ((g.praised[key] || 0) >= 2) return;
+  g.praised[key] = (g.praised[key] || 0) + 1;
+  j.praise = { key, text: strategyPraise(fenBefore, m.uci, key) };
+}
+
 function showJudgment(ply, c = el.querySelector('#coach'), deciding = false) {
   const j = g.judgments[ply];
   if (!j || !j.fen) return;
@@ -571,7 +588,8 @@ function showJudgment(ply, c = el.querySelector('#coach'), deciding = false) {
       ${reasonsHTML(ex.reasons)}
       <p class="better"><span class="tag best">Instead</span> <b>${esc(ex.best)}</b>${ex.bestWhy ? ': ' + esc(ex.bestWhy) : ''}</p>
       ${ex.rule ? `<p class="rule">${ic('hint')}<span><b>Remember:</b> ${esc(ex.rule)}</span></p>` : ''}`
-    : `<p>${esc(ex.text)}</p>`}
+    : `<p>${esc(ex.text)}</p>
+      ${j.praise && j.praise.text ? `<p class="praise">${STRATEGY[j.praise.key].icon}<span>${sqText(j.praise.text)} <a class="no-say" href="#puzzles/path/${j.praise.key}" title="${esc(STRATEGY[j.praise.key].name)}">Practise this idea</a></span></p>` : ''}`}
     ${j.saved ? '<p class="muted small no-say">Saved to your puzzles, so you can practise it later.</p>' : ''}
     <div class="row" style="margin-top:12px">
       ${bad ? '<button class="tonal" id="walk">' + ic('play') + 'Walk me through it</button>' : ''}
