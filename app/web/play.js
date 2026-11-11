@@ -2,7 +2,7 @@
 import { Chess, START, sqIndex, sqName } from './chess.js';
 import { Board, pieceHTML } from './board.js';
 import { api, state, saveSettings, esc, sqText, toast, topbar, titlePill, showXp } from './app.js';
-import { explain, hintText, hintQuestion, walk, THEMES, whiteShare, themeOf, winChance, whyNot } from './coach.js';
+import { pick, explain, hintText, hintQuestion, walk, THEMES, whiteShare, themeOf, winChance, whyNot } from './coach.js';
 import { ic } from './icons.js';
 import { autoSay, say, narrate, prefetch, stop as stopSpeech } from './speech.js';
 
@@ -508,6 +508,15 @@ function renderMoves() {
   };
 }
 
+/** Give a card its spoken line, and say it the first time that moment appears (cards are redrawn often). */
+let saidKey = null;
+function speakCard(c, key, line) {
+  c.dataset.say = line;
+  if (key === saidKey) return;
+  saidKey = key;
+  queueMicrotask(() => autoSay(c));
+}
+
 function renderCoach({ status, hint } = {}) {
   const c = el.querySelector('#coach');
   c.className = 'card coachcard';
@@ -515,7 +524,7 @@ function renderCoach({ status, hint } = {}) {
   if (status) { c.innerHTML = `<div class="title"><span class="thinking"><i></i><i></i><i></i></span> ${esc(status)}</div>`; return; }
   if (g.over && viewPly === null) return finishCard(c);
   if (viewPly !== null) {
-    if (g.judgments[viewPly]) showJudgment(viewPly, c);
+    if (g.judgments[viewPly]) { showJudgment(viewPly, c); speakCard(c, 'j' + viewPly, c.dataset.say); }
     else c.innerHTML = `<div class="title">Looking back</div><p class="muted">The position after move ${Math.floor(viewPly / 2) + 1}.</p>`;
     const b = document.createElement('div');
     b.className = 'row'; b.style.marginTop = '10px';
@@ -632,12 +641,15 @@ function retryCard(c) {
     c.querySelector('#playbest').onclick = () => playAfterRetry(j.best_uci);
     c.querySelector('#walk').onclick = () => startWalk(j, r.uci);
     c.querySelector('#keep').onclick = () => playAfterRetry(r.uci);
+    speakCard(c, `retry-shown|${g.moves.length}|${r.uci}`, `Here’s the answer. The better move is ${ex.best}. Walk through it if you want to see why.`);
     return;
   }
   // Still looking: say what kind of problem it is, offer clues, keep the answer back.
   const clues = [];
   if (r.clue >= 1) {
-    const here = ex.target !== null ? new Chess(j.fen).board[ex.target] : null;
+    // (After a capture the square still holds their piece in this position, so only name it if it's yours.)
+    const onSq = ex.target !== null ? new Chess(j.fen).board[ex.target] : null;
+    const here = onSq && (onSq === onSq.toUpperCase()) === (g.userColor === 'w') ? onSq : null;
     let clue;
     if (ex.target !== null && here) clue = `Look at your ${({ p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' })[here.toLowerCase()]} on ${'abcdefgh'[ex.target % 8]}${8 - Math.floor(ex.target / 8)}. Count how many pieces attack it and how many defend it.`;
     else if (ex.target !== null) clue = `Where you put your piece, it can be taken. Find a safer move.`;
@@ -671,18 +683,27 @@ function retryCard(c) {
   if (st) st.onclick = () => showTry(r.last);
   c.querySelector('#reveal').onclick = () => { r.revealed = true; save(); render(); };
   c.querySelector('#keep').onclick = () => playAfterRetry(r.uci);
+  // The voice: why it's been taken back, then each clue, or why the next try failed too.
+  const newClue = r.clue > (r.saidClue || 0);
+  r.saidClue = r.clue;
+  const line = newClue ? clues[clues.length - 1]
+    : r.last ? `${(r.last.why && (r.last.why.say || r.last.why.headline)) || `Not quite, ${r.last.san} isn’t it either.`} One more try.`
+    : `${TEASER[ex.theme] || TEASER.position} I’ve taken it back. Can you find a better move?`;
+  speakCard(c, `retry|${g.moves.length}|${r.uci}|${r.clue}|${r.last ? r.last.uci : ''}`, line);
 }
 
 /** Play your wrong try and the opponent's answer on the board, then put the position back. */
 async function showTry(last) {
-  const id = epoch, x = new Chess(last.fen);
+  const id = epoch, x = new Chess(last.fen), line = [last.uci, ...(last.replyPv || []).slice(0, 3)];
+  const steps = walk(last.fen, line, g.userColor);
   busy = true;
   board.arrows([]); board.setMarks({});
-  for (const u of [last.uci, ...(last.replyPv || []).slice(0, 3)]) {
-    const m = x.move(u);
+  for (let k = 0; k < line.length; k++) {
+    const m = x.move(line[k]);
     if (!m) break;
     board.set(x, { lastMove: m, movable: null });
-    await new Promise(res => setTimeout(res, 800));
+    if (state.settings.speech_auto && steps[k]) await narrate(steps[k].say);
+    else await new Promise(res => setTimeout(res, 800));
     if (id !== epoch) return;
   }
   await new Promise(res => setTimeout(res, 600));
@@ -701,6 +722,7 @@ function foundCard(ply, c) {
     <p class="muted small">Your first try, ${esc(f.san)}, ${({ blunder: 'was a blunder', mistake: 'was a mistake' })[f.kind] || 'wasn’t the best'}: ${esc(ex.reasons[0] || '')}</p>
     <div class="row" style="margin-top:10px"><button class="tonal" id="walk">${ic('play')}Why was ${esc(f.san)} bad?</button></div>`;
   c.querySelector('#walk').onclick = () => startWalk(f, f.uci);
+  speakCard(c, 'j' + ply, j.shown ? 'Good. That’s the better move.' : pick(['Well spotted!', 'That’s it, much better.', 'Yes, you found it.'], f.uci));
 }
 
 // ---------------------------------------------------------------- walk me through it
