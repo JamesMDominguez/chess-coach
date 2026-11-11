@@ -458,6 +458,11 @@ label.field .muted { font-weight: 400; }
 .sq.mark-bad { --hl: color-mix(in srgb, var(--b-bad) 22%, transparent); --ring: color-mix(in srgb, var(--b-bad) 80%, transparent); --ring-w: .45cqw; }
 .sq.mark-good { --hl: color-mix(in srgb, var(--b-good) 24%, transparent); --ring: color-mix(in srgb, var(--b-good) 80%, transparent); --ring-w: .45cqw; }
 .sq.mark-hint { --hl: color-mix(in srgb, var(--b-hint) 20%, transparent); --ring: color-mix(in srgb, var(--b-hint) 78%, transparent); --ring-w: .45cqw; }
+/* Strategy pictures (strategy.js): a soft tinted area with no ring (the centre, an
+   open file), and the squares a piece reaches, as a small green dot. */
+.sq.mark-area { --hl: color-mix(in srgb, var(--b-hint) 16%, transparent); }
+.sq.mark-reach::after { content: ""; position: absolute; width: 2.6cqw; height: 2.6cqw; border-radius: 50%; z-index: 2; pointer-events: none;
+  background: color-mix(in srgb, var(--b-good) 75%, transparent); box-shadow: 0 0 0 .25cqw color-mix(in srgb, #fff 55%, transparent); }
 .sq.check { --hl: color-mix(in srgb, var(--b-bad) 26%, transparent); --ring: color-mix(in srgb, var(--b-bad) 88%, transparent); --ring-w: .55cqw; }
 .sq.sel { --hl: var(--sel); }
 /* Where you can move: a small dot, or a thin ring round a piece you can take. */
@@ -905,6 +910,9 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .steps-list li.theirs b, .steps-list li.theirs span { color: color-mix(in srgb, var(--ink) 78%, transparent); }
 .coachcard .legend { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: var(--md-sys-typescale-body-small); color: var(--muted); }
 .coachcard .legend .lg-red { width: 18px; height: 4px; border-radius: 2px; background: #c8402f; flex: none; }
+.coachcard .legend .lg-hint { width: 12px; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--b-hint) 45%, transparent); box-shadow: inset 0 0 0 1.5px var(--b-hint); flex: none; }
+.coachcard .legend .lg-green { width: 8px; height: 8px; border-radius: 50%; background: var(--b-good); flex: none; margin: 0 2px; }
+.coachcard .idea.contrast { color: var(--muted); }
 /* Square names in explanations: hover to light the square up on the board. */
 .sq-link { font-weight: 650; border-bottom: 1.5px dotted color-mix(in srgb, var(--accent) 70%, transparent); cursor: help; }
 .sq-link:hover { color: var(--accent-text); border-bottom-style: solid; }

@@ -5,9 +5,10 @@
 //
 // Quiet positions (develop, centre, activate, files, trade) come from engine
 // games that start from the app's opening lines and continue with a little
-// randomness. A position is kept when a deeper look finds that a move following
-// the idea (web/strategy.js's ideaOf) is among the best, and that not every move
-// is equally good. Every move within a few points of the best counts as right.
+// randomness. A position is kept when a deeper look finds a move that follows an
+// idea (web/strategy.js's ideaOf) among the best, at least half the moves about as
+// good follow it too, and the strongest move that doesn't (kept as the "tempting" alternative, for the explanation)
+// is clearly worse. Every move within a few points of the best counts as right.
 // Endgames (basicmate, kpawn) are random positions the engine confirms are won
 // and, for king and pawn, where at least one natural move throws the win away.
 import { spawn } from 'node:child_process';
@@ -70,39 +71,54 @@ const seen = new Set();
 const full = () => QUIET.every(k => found[k].length >= PER);
 
 /** Is this position a good strategy puzzle? Adds it to `found` if so. */
-async function consider(eng, c, ply, lineId) {
+async function consider(eng, c, ply, lineId, game) {
   const key = c.key();
   if (seen.has(key) || c.inCheck()) return;
   seen.add(key);
   const legal = c.moves();
   const ideas = new Set(legal.map(m => ideaOf(c, m, ply)).filter(Boolean));
-  if (![...ideas].some(k => found[k].length < PER)) return;
-  const lines = await eng.analyse(c.fen(), 14, 6);
-  if (lines.length < 4 || lines.some(l => l.score.mate !== undefined)) return;
-  const best = lines[0], cp = best.score.cp;
-  const wb = winChance(best.score);
-  const good = lines.filter(l => winChance(l.score) >= wb - 4).map(l => l.uci);
+  // Ideas this position could still add (not full, and not already taken from this game).
+  const open = [...ideas].filter(k => found[k].length < PER && !found[k].some(r => r.game === game));
+  if (!open.length) return;
+  const lines = await eng.analyse(c.fen(), 14, 7);
+  if (lines.length < 5 || lines.some(l => l.score.mate !== undefined)) return;
+  const best = lines[0], cp = best.score.cp, wb = winChance(best.score);
   const bm = c.find(best.uci), tb = c.clone(); tb.make(bm);
   if (tb.inCheck()) return;                                // a checking move is tactics, not strategy
-  const topic = ideaOf(c, bm, ply);
-  let ideaUci = topic ? best.uci : null, k = topic;
-  if (!k) {   // the best move isn't on an idea: a good move that is will do (not for activate)
-    for (const u of good.slice(1)) { const t = ideaOf(c, c.find(u), ply); if (t) { k = t; ideaUci = u; break; } }
+  // The idea move: the best move if it follows an idea, otherwise a move about as good that does.
+  const good = lines.filter(l => winChance(l.score) >= wb - 4);
+  let k = ideaOf(c, bm, ply), idea = best;
+  if (!k || !open.includes(k)) {
+    k = null;
+    for (const l of good.slice(1)) { const t = ideaOf(c, c.find(l.uci), ply); if (t && open.includes(t)) { k = t; idea = l; break; } }
   }
-  if (!k || found[k].length >= PER) return;
+  if (!k) return;
   if (k !== 'trade' && bm.captured) return;                // a capture as the best move: probably tactics
   if (k === 'trade' ? (cp < 150 || cp > 800 || ahead(c, c.turn) < 2) : (cp < -120 || cp > 250)) return;
-  const onIdea = good.filter(u => ideaOf(c, c.find(u), ply) === k).length;
-  if (good.length > 4 && onIdea < good.length) return;     // nearly anything works: not much of a lesson
-  if (found[k].filter(r => r.line === lineId).length >= Math.ceil(PER / 8)) return;   // keep it varied
+  // The idea has to matter: at least half the moves about as good as the best follow
+  // it, and the strongest move that doesn't follow it and isn't about as good (the
+  // tempting alternative, for the explanation) is clearly worse.
+  const onIdea = l => ideaOf(c, c.find(l.uci), ply) === k;
+  if (good.filter(onIdea).length * 2 < good.length) return;
+  const tempt = lines.find(l => !onIdea(l) && winChance(l.score) <= wb - 5);
+  if (!tempt) return;
+  const gap = wb - winChance(tempt.score);
+  // Keep it varied: one position per game for each idea, a few per opening line,
+  // and no single answer (castling, say) for more than about one in seven.
+  if (found[k].some(r => r.game === game)) return;
+  if (found[k].filter(r => r.line === lineId).length >= Math.ceil(PER / 8)) return;
+  const san = c.san(c.find(idea.uci));
+  if (found[k].filter(r => r.san === san).length >= Math.max(2, Math.ceil(PER / 7))) return;
   const rating = Math.round(Math.max(700, Math.min(1500,
-    800 + { develop: 0, centre: 60, files: 160, trade: 120, activate: 260 }[k] + (4 - good.length) * 60 + (ideaUci === best.uci ? 0 : 40))));
-  found[k].push({ fen: c.fen(), good, idea: ideaUci, rating, line: lineId, cp });
+    800 + { develop: 0, centre: 60, files: 160, trade: 120, activate: 260 }[k] + (4 - good.length) * 50 + (gap < 9 ? 60 : 0) + (idea === best ? 0 : 40))));
+  found[k].push({ fen: c.fen(), good: good.map(l => l.uci), idea: idea.uci, tempt: tempt.uci, drop: cp - tempt.score.cp, rating, line: lineId, cp, game, san });
   process.stdout.write(`\r${QUIET.map(q => `${q} ${found[q].length}`).join(' · ')}   `);
 }
 
 /** One engine game from an opening line: a few opening moves, then near-best moves with some randomness. */
+let games = 0;
 async function engineGame(eng, line) {
+  const game = ++games;
   const c = new Chess(), sans = line.moves.split(' ');
   const cut = 4 + Math.floor(rand() * Math.max(1, sans.length - 3));
   let ply = 0;
@@ -119,7 +135,7 @@ async function engineGame(eng, line) {
     }
   }
   while (ply < 90 && !full() && !c.outcome()) {
-    await consider(eng, c, ply, line.id);
+    await consider(eng, c, ply, line.id, game);
     const lines = await eng.analyse(c.fen(), 8, 3);
     if (!lines.length) break;
     const wb = winChance(lines[0].score);
@@ -216,7 +232,7 @@ const engines = Array.from({ length: WORKERS }, () => new Engine());
 const lines = ALL_LINES.slice();
 let next = 0;
 await Promise.all(engines.map(async eng => {
-  while (ONLY !== 'endgames' && !full() && next < lines.length * 12) {
+  while (ONLY !== 'endgames' && !full() && next < lines.length * 40) {
     const line = lines[next++ % lines.length];
     await engineGame(eng, line);
   }
@@ -228,7 +244,7 @@ engines.forEach(e => e.quit());
 
 const id = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return 'S' + (h >>> 0).toString(36); };
 const out = [];
-for (const k of QUIET) for (const r of found[k]) out.push({ id: id(r.fen), fen: r.fen, moves: [], good: r.good, idea: r.idea, rating: r.rating, popularity: 0, themes: 'strategy ' + k, concept: k });
+for (const k of QUIET) for (const r of found[k]) out.push({ id: id(r.fen), fen: r.fen, moves: [], good: r.good, idea: r.idea, tempt: r.tempt, drop: r.drop, rating: r.rating, popularity: 0, themes: 'strategy ' + k, concept: k });
 for (const r of eg) out.push({ id: id(r.fen), fen: r.fen, moves: [], good: r.good, idea: r.idea, rating: r.rating, popularity: 0, themes: 'strategy ' + r.concept, concept: r.concept, playout: true, ...(r.mate ? { mate: r.mate } : {}) });
 if (ONLY && existsSync(OUT)) {   // keep the other half of what's there
   const keep = readFileSync(OUT, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(r => (ONLY === 'endgames') !== !!r.playout);

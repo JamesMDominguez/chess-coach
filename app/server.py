@@ -7,6 +7,7 @@ this server runs the engine, judges moves, keeps your puzzles and progress in
 SQLite and fetches your Chess.com games. Python 3.9 standard library only.
 """
 import json
+import random
 import math
 import os
 import queue
@@ -322,15 +323,24 @@ def load_library(con):
     for path, once in ((LIBRARY_FILE, True), (STRATEGY_FILE, False)):
         if not path.exists():
             continue
-        lines = path.read_text().splitlines()
+        lines = [l for l in path.read_text().splitlines() if l.strip()]
         theirs = "themes like 'strategy%'" if path == STRATEGY_FILE else "themes not like 'strategy%'"
-        have = con.execute("select count(*) from library where " + theirs).fetchone()[0]
-        if (once and have) or (not once and have >= len(lines)):
+        have = {r[0] for r in con.execute("select id from library where " + theirs)}
+        if once and have:
             continue
+        if not once:
+            ids = {json.loads(l)["id"] for l in lines}
+            if ids <= have:
+                continue
+            # The file was remade: drop old positions you never tried (tried ones keep your history).
+            for old in have - ids:
+                con.execute("delete from library where id = ? and attempts = 0", (old,))
         for line in lines:
             r = json.loads(line)
-            extra = {k: r[k] for k in ("good", "idea", "playout", "mate") if k in r}
-            con.execute("insert or ignore into library (id, fen, moves, rating, popularity, themes, concept, step, extra) values (?,?,?,?,?,?,?,?,?)",
+            extra = {k: r[k] for k in ("good", "idea", "tempt", "drop", "playout", "mate") if k in r}
+            # A remade strategy position you'd already tried keeps your history but takes the new details.
+            con.execute("insert into library (id, fen, moves, rating, popularity, themes, concept, step, extra) values (?,?,?,?,?,?,?,?,?)"
+                        + ("" if once else " on conflict(id) do update set extra = excluded.extra, rating = excluded.rating") + (" on conflict do nothing" if once else ""),
                         (r["id"], r["fen"], json.dumps(r["moves"]), r["rating"], r["popularity"], r["themes"], r["concept"], r["concept"],
                          json.dumps(extra) if extra else None))
 
@@ -795,8 +805,32 @@ def api_library_pick(q):
         mine = step_ratings(con).get(step, {"rating": 700})["rating"]
         target = max(650, min(1550, mine + 40))
         rows = con.execute("""select * from library where concept = ? and solved = 0 and attempts < 2
-                              order by abs(rating - ?), popularity desc limit ?""", (pool, target, n)).fetchall()
+                              order by attempts, abs(rating - ?), popularity desc limit ?""",
+                           (pool, target, n * 4 if pool in STRATEGY_POOLS else n)).fetchall()
+    if pool in STRATEGY_POOLS:
+        rows = varied(rows, n)
     return {"puzzles": [library_row(r) for r in rows], "target": target, "rating": mine}
+
+
+STRATEGY_POOLS = {"develop", "centre", "activate", "files", "trade", "basicmate", "kpawn"}
+
+
+def varied(rows, n):
+    """A few strategy positions from a wider pool near your level, shuffled, and not
+    the same answer twice (strategy steps have many positions with the same idea move)."""
+    rows = list(rows)
+    random.shuffle(rows)
+    rows.sort(key=lambda r: r["attempts"])   # ones you haven't seen first (the sort keeps the shuffle otherwise)
+    out, answers = [], set()
+    for r in rows:
+        idea = (json.loads(r["extra"]) if r["extra"] else {}).get("idea")
+        if idea and idea in answers:
+            continue
+        answers.add(idea)
+        out.append(r)
+        if len(out) == n:
+            break
+    return out
 
 
 def api_library_progress(q):

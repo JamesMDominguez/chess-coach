@@ -8,7 +8,7 @@ import * as catalog from './catalog.js';
 import { autoSay, prefetch, say, narrate } from './speech.js';
 import { pathHTML, pathProgressHTML, pathState, PATH } from './lessons.js';
 import { ALL_LINES } from './openings-data.js';
-import { STRATEGY_SAY } from './strategy.js';
+import { STRATEGY_SAY, strategyConcept, strategyVisuals, strategyAfter } from './strategy.js';
 
 let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
 let wrong = null;      // your last wrong try: {fen (after it), uci, why, replyPv, lineFen?}
@@ -157,13 +157,15 @@ function next() {
 
 /** The puzzle's picture: attackers/defenders or the last move's threat (see puzzleVisuals). */
 function drawVisuals() {
-  cur.visuals = cur.visuals || puzzleVisuals(cur.fen, cur.prev_uci, conceptOf(cur));
+  cur.visuals = cur.visuals || (cur.strategy && !cur.playout ? strategyVisuals(cur.fen, conceptKey(cur)) : puzzleVisuals(cur.fen, cur.prev_uci, conceptOf(cur)));
   board.arrows(cur.visuals.arrows);
   board.setMarks(cur.visuals.marks);
 }
 
 /** The puzzle's idea (computed once per puzzle). */
-const conceptOf = p => p.concept || (p.concept = p.lib
+const conceptOf = p => p.concept || (p.concept = p.strategy
+  ? strategyConcept(p.fen, p.best_uci, p.libConcept, p.tempt, p.drop)
+  : p.lib
   ? libraryConcept(p.fen, p.best_pv, p.libConcept === 'defend' ? defendKind(p.fen, p.best_uci).key : p.libConcept)
   : puzzleConcept(p.fen, p.played_uci, puzzleJudgment(p)));
 /** A puzzle's step key: library puzzles from their concept, your own from the remembered labels. */
@@ -179,7 +181,7 @@ function libPuzzle(row) {
   const x = row.extra;
   if (x) {   // a strategy position: you move first, and any move on its list (or as good) counts
     const best = x.idea || (x.good || [])[0] || null;
-    return { lib: true, strategy: true, playout: !!x.playout, mate: x.mate || 0, good: x.good || [], id: 'L' + row.id, libId: row.id, fen: row.fen, prev_uci: null,
+    return { lib: true, strategy: true, playout: !!x.playout, mate: x.mate || 0, good: x.good || [], tempt: x.tempt || null, drop: x.drop || 0, id: 'L' + row.id, libId: row.id, fen: row.fen, prev_uci: null,
       best_uci: best, best_pv: best ? [best] : [], reply_pv: [], played_uci: null, played_san: null, kind: null, source: 'strategy',
       rating: row.rating, libConcept: row.concept, due: Infinity, box: 0 };
   }
@@ -381,7 +383,7 @@ function renderSide(result) {
           ? `<p class="prompt"><b>${result === 'lineWrong' ? 'Not that one.' : pick(['Good! Keep going.', 'Yes! Keep it up.', 'That’s it, keep going.'], cur.id + ':' + line.done)}</b> ${togo} more move${togo > 1 ? 's' : ''} to finish the idea.</p>`
           : `<p class="prompt">${sqText(concept.prompt)}</p>
              ${last ? `<p class="lastmove">↳ ${sqText(last)}</p>` : ''}
-             ${cur.visuals && cur.visuals.legend ? `<p class="legend"><i class="lg-red"></i>${esc(cur.visuals.legend)}</p>` : ''}
+             ${cur.visuals && cur.visuals.legend ? `<p class="legend"><i class="lg-${cur.visuals.tone || 'red'}"></i>${esc(cur.visuals.legend)}</p>` : ''}
              ${concept.steps > 1 ? `<p class="small muted">This one takes ${concept.steps} moves — play them all.</p>` : ''}
              ${phase === 'play' ? `<p class="small muted no-say">${result === 'playGood' ? pick(['Good. Keep going.', 'That keeps the win.', 'Yes, carry on.'], cur.id + ':' + play.moves) + ' · ' : ''}Your move ${play.moves + 1}${play.limit ? ` of ${play.limit}` : ''}</p>` : ''}
              ${result === 'wrong' && !wrong ? `<p class="miss" style="color:var(--q-blunder)"><b>Not quite.</b> Have another look${tries > 1 ? ', or take a hint' : ''}.</p>` : ''}`}
@@ -402,6 +404,8 @@ function renderSide(result) {
         ${cur.lib && cur.ratingChange ? ratingChangeHTML(cur.ratingChange, concept.name) : ''}
         <h3 class="idea-h">The idea</h3>
         <p class="idea">${sqText(concept.idea)}</p>
+        ${concept.contrast ? `<p class="idea contrast">${sqText(concept.contrast)}</p>` : ''}
+        ${phase === 'solved' && cur.after && cur.after.legend ? `<p class="legend no-say"><i class="lg-green"></i>${esc(cur.after.legend)}</p>` : ''}
         ${stepsHTML()}
         ${ex ? `<p class="small"><b>What went wrong in your game:</b> ${sqText(ex.reasons[0] || ex.text)}</p>` : ''}
         <p class="muted small no-say">${cur.strategy ? `Strategy position · rated ${cur.rating}.` : cur.lib ? (cur.added ? 'Added to your puzzles — it comes back tomorrow.' : `Lichess puzzle · rated ${cur.rating}.`) : ((practice && !practice.daily) || cur.extra ? '' : good && tries === 1 ? 'Comes back ' + inTime(cur.due) + '.' : 'Comes back tomorrow.')}</p>
@@ -570,6 +574,10 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
     phase = 'solved';
     board.setMarks({ [sqIndex(uci.slice(2, 4))]: 'good' });
     if (!r.also_good) showLine(); else board.set(new Chess(fenAfter), { lastMove: c.find(uci), movable: null });
+    if (cur.strategy && !cur.playout) {   // what your move changed: the squares the piece reaches now
+      cur.after = strategyAfter(cur.fen, uci, conceptKey(cur));
+      board.setMarks(cur.after.marks);
+    }
     renderSide(r.also_good ? 'also' : 'ok');
   } else if (giveUp) {
     phase = 'shown';

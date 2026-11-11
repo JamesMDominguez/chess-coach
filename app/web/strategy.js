@@ -85,16 +85,19 @@ const name = p => NAME[typeOf(p)];
 
 /**
  * The words for a strategy puzzle (same shape as coach.js's puzzle concepts).
- * fen: the position; uci: the move that shows the idea; key: the step.
+ * fen: the position; uci: the move that shows the idea; key: the step;
+ * tempt/drop: the best move that doesn't follow the idea, and how much worse it
+ * is (centipawns), for "X looks natural too, but…".
  */
-export function strategyConcept(fen, uci, key) {
+export function strategyConcept(fen, uci, key, tempt = null, drop = 0) {
   const c = new Chess(fen), me = c.turn, m = uci ? c.find(uci) : null;
   const san = m ? c.san(m) : '';
   const out = { key, steps: 1, bestSan: san, prompt: '', hint: '', idea: '' };
   if (key === 'develop') {
     const left = homeMinors(c, me).length;
     Object.assign(out, {
-      prompt: `${left > 1 ? `${left} of your pieces are` : 'One of your pieces is'} still at home. Get your army into the game.`,
+      prompt: left ? `${left > 1 ? `${left} of your pieces are` : 'One of your pieces is'} still at home. Get your army into the game.`
+        : 'Your knights and bishops are out, but your king is still in the middle. Finish your development.',
       hint: 'Knights and bishops first, then castle. Which piece hasn’t moved yet?',
       idea: m && m.castle ? `${san} tucks your king away and brings a rook toward the middle. Castle early, then get the rest of your pieces out.`
         : m ? `${san} brings your ${name(m.piece)} out to ${sqName(m.to)}, where it controls more of the board. ${c.full <= 12 ? 'In the opening, every move should bring a new piece into play.' : 'A piece still on its starting square can’t help you.'}` : '' });
@@ -135,7 +138,70 @@ export function strategyConcept(fen, uci, key) {
       hint: 'Your king leads the way, in front of the pawn. Face their king with one square between you, and make them move first.',
       idea: 'That’s how it’s won: when their king can catch the pawn, your king leads the way in front of it, and wins the standoff between the kings (the opposition). Then the pawn walks through.' });
   }
+  const t = tempt && m ? c.find(tempt) : null;
+  if (t) {
+    const left = homeMinors(c, me).length;
+    const why = {
+      develop: m.castle ? 'your king stays in the middle' : `it leaves ${left > 1 ? `${left} pieces` : 'a piece'} at home`,
+      centre: 'it leaves the centre to your opponent',
+      activate: `your ${name(m.piece)} stays stuck on ${sqName(m.from)}`,
+      files: 'your rook stays behind its own pawns',
+      trade: 'it keeps more pieces on the board, and more chances for your opponent',
+    }[key];
+    if (why) {
+      const worse = drop >= 150 ? 'well over a pawn' : drop >= 80 ? 'about a pawn' : 'about half a pawn';
+      out.contrast = `${c.san(t)} looks natural too, but ${why}. The engine rates it ${worse} worse.`;
+    }
+  }
   return Object.assign(out, STRATEGY[key] || {});
+}
+
+/**
+ * What to show on the board when a strategy puzzle starts, so the idea has a
+ * picture without giving the answer away: your pieces still at home, the
+ * centre squares, the files with none of your pawns.
+ * Returns {arrows, marks, legend, tone} (tone: the legend swatch's colour).
+ */
+export function strategyVisuals(fen, key) {
+  const c = new Chess(fen), me = c.turn, marks = {};
+  let legend = '';
+  if (key === 'develop') {
+    for (const s of homeMinors(c, me)) marks[s] = 'hint';
+    if (Object.keys(marks).length) legend = 'marked: your pieces still at home';
+    else { marks[c.kingSquare(me)] = 'hint'; legend = 'marked: your king, still in the middle'; }
+  } else if (key === 'centre') {
+    for (const s of CENTRE) marks[s] = 'area';
+    legend = 'shaded: the four centre squares';
+  } else if (key === 'files') {
+    const rooks = c.board.map((p, s) => (p === (me === 'w' ? 'R' : 'r') ? s : -1)).filter(s => s >= 0);
+    for (let f = 0; f < 8; f++) {
+      if (ownPawnOnFile(c, me, f) || rooks.some(r => fileOf(r) === f)) continue;
+      for (let r = 0; r < 8; r++) marks[r * 8 + f] = 'area';
+    }
+    if (Object.keys(marks).length) legend = 'shaded: files with none of your pawns';
+  }
+  return { arrows: [], marks, legend, tone: 'hint' };
+}
+
+/**
+ * After a strategy puzzle: what your move changed. Green dots on every square
+ * the moved piece now reaches (or the squares a centre pawn controls).
+ * Returns {marks, legend}.
+ */
+export function strategyAfter(fen, uci, key) {
+  const c = new Chess(fen), m = uci ? c.find(uci) : null;
+  if (!m || m.castle || key === 'trade') return { marks: m ? { [m.to]: 'good' } : {}, legend: '' };
+  const x = c.clone(); x.make(m);
+  const marks = {};
+  const t = typeOf(m.piece);
+  const squares = t === 'p' ? x.pseudo(m.to, true).map(v => v.to) : x.pseudo(m.to).map(v => v.to);
+  for (const s of squares) marks[s] = 'reach';
+  if (key === 'centre') for (const s of CENTRE) if (!marks[s]) marks[s] = 'area';
+  marks[m.to] = 'good';
+  const before = t === 'p' ? 0 : reach(c, m.from);
+  const legend = t === 'p' ? `green dots: the squares your pawn on ${sqName(m.to)} controls`
+    : `green dots: where your ${NAME[t]} reaches now (${squares.length} squares${before ? `, up from ${before}` : ''})`;
+  return { marks, legend };
 }
 
 /** The voice's first line for a strategy puzzle. */
