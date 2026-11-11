@@ -828,7 +828,9 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .goal-ring .track { stroke: color-mix(in srgb, var(--accent) 22%, transparent); }
 .goal-ring .fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 600ms var(--md-sys-motion-easing-emphasized-decelerate); }
 .goal.done .goal-ring .fill { stroke: var(--q-good); }
-.goal-flame { position: absolute; left: 13px; font-size: 14px; filter: grayscale(.8) opacity(.6); }
+.goal-badge { display: grid; place-items: center; width: 32px; height: 32px; }
+.goal-badge > * { grid-area: 1 / 1; }
+.goal-flame { font-size: 14px; line-height: 1; filter: grayscale(.8) opacity(.6); }
 .goal.done .goal-flame { filter: none; }
 .goal.bump { animation: goal-bump 500ms var(--md-sys-motion-spring-fast-spatial); }
 @keyframes goal-bump { 40% { transform: scale(1.12); } }
