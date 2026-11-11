@@ -24,6 +24,43 @@ export function pieceHTML(p) {
   return `<span class="pc ${white ? 'w' : 'b'}" data-t="${t}"><svg viewBox="0 0 100 100">${sh.d.map(d => `<path d="${d}"/>`).join('')}${(sh.x || []).map(d => `<path class="x" d="${d}"/>`).join('')}</svg></span>`;
 }
 
+/**
+ * A move arrow as SVG, in board units (a square is 100). It's drawn smooth: a
+ * round-capped shaft and a head with softly rounded corners, each painted twice
+ * (a slightly wider darker edge, then the colour), inside one group so the
+ * overlap doesn't show through. A knight's move bends once, along its longer
+ * side first, with a rounded turn.
+ */
+export function arrowSVG(kind, [x1, y1], [x2, y2], { w = 13, headLen = 38, headW = 26, round = 7, edge = 2.4, from = 22, short = 8 } = {}) {
+  const dx = x2 - x1, dy = y2 - y1, f = n => n.toFixed(1);
+  const knight = (Math.abs(dx) === 100 && Math.abs(dy) === 200) || (Math.abs(dx) === 200 && Math.abs(dy) === 100);
+  const corner = knight ? (Math.abs(dy) > Math.abs(dx) ? [x1, y2] : [x2, y1]) : null;
+  const unit = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [(q[0] - p[0]) / l, (q[1] - p[1]) / l, l]; };
+  const [ax, ay, firstLen] = unit([x1, y1], corner || [x2, y2]);
+  const [ux, uy, lastLen] = corner ? unit(corner, [x2, y2]) : [ax, ay, firstLen];
+  const nx = -uy, ny = ux;
+  // The head: a triangle pulled in by half the rounding, so its rounded outline keeps the full size.
+  const hl = Math.min(headLen, lastLen * 0.45), hw = Math.min(headW, hl * 0.7);
+  const tipOut = [x2 - ux * short, y2 - uy * short];
+  const inset = (round / 2) * Math.hypot(hl, hw) / hw;   // how far a rounded corner sits back from a sharp one
+  const tip = [tipOut[0] - ux * inset, tipOut[1] - uy * inset];
+  const neck = [tipOut[0] - ux * hl, tipOut[1] - uy * hl];
+  const b1 = [neck[0] + ux * round / 2 + nx * (hw - round / 2), neck[1] + uy * round / 2 + ny * (hw - round / 2)];
+  const b2 = [neck[0] + ux * round / 2 - nx * (hw - round / 2), neck[1] + uy * round / 2 - ny * (hw - round / 2)];
+  const head = `M${f(tip[0])} ${f(tip[1])}L${f(b1[0])} ${f(b1[1])}L${f(b2[0])} ${f(b2[1])}Z`;
+  // The shaft: from just off the piece's centre into the head, so there's no gap.
+  const lead = Math.min(from, firstLen * 0.2);
+  const start = [x1 + ax * lead, y1 + ay * lead], end = [neck[0] + ux * (round + 2), neck[1] + uy * (round + 2)];
+  let shaft = `M${f(start[0])} ${f(start[1])}`;
+  if (corner) {
+    const r = 30;
+    shaft += `L${f(corner[0] - ax * r)} ${f(corner[1] - ay * r)}Q${f(corner[0])} ${f(corner[1])} ${f(corner[0] + ux * r)} ${f(corner[1] + uy * r)}`;
+  }
+  shaft += `L${f(end[0])} ${f(end[1])}`;
+  const layer = (cls, extra) => `<path class="${cls}" d="${shaft}" stroke-width="${f(w + extra)}"/><path class="${cls} ar-head" d="${head}" stroke-width="${f(round + extra)}"/>`;
+  return `<g class="ar ar-${kind}">${layer('ar-edge', edge)}${layer('ar-body', 0)}</g>`;
+}
+
 export class Board {
   /**
    * opts.onMove({from, to, promotion}) → true if the move was accepted.
@@ -131,22 +168,10 @@ export class Board {
   }
 
   drawArrows() {
-    // Arrowheads sit after the line's end (refX 0) and are a fixed size, so a
-    // one-square arrow is a short shaft with a normal head, not a stub.
-    const HEAD = 2.3, W = 15, L = HEAD * W;   // head length in board units (a square is 100)
-    const defs = `<defs>${['hint', 'best', 'bad', 'line'].map(k =>
-      `<marker id="ah-${k}" class="ah-${k}" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="${HEAD}" markerHeight="${HEAD}" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker>`).join('')}</defs>`;
-    const lines = this.arrowList.map(a => {
+    this.svg.innerHTML = this.arrowList.map(a => {
       const from = typeof a.from === 'string' ? sqIndex(a.from) : a.from, to = typeof a.to === 'string' ? sqIndex(a.to) : a.to;
-      const [x1, y1] = this.center(from), [x2, y2] = this.center(to);
-      const len = Math.hypot(x2 - x1, y2 - y1);
-      // Start a little off the piece's centre; stop so the tip lands just short of the target's centre.
-      const start = Math.min(18, len * 0.15), end = len - L - 14;
-      const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
-      const kind = a.kind || 'hint';
-      return `<line class="ar ar-${kind}" x1="${x1 + ux * start}" y1="${y1 + uy * start}" x2="${x1 + ux * end}" y2="${y1 + uy * end}" marker-end="url(#ah-${kind})"/>`;
+      return arrowSVG(a.kind || 'hint', this.center(from), this.center(to));
     }).join('');
-    this.svg.innerHTML = defs + lines;
   }
 
   squareAt(x, y) {
@@ -259,10 +284,7 @@ export function miniBoard(chess, orientation = 'w', arrow = null) {
   let svg = '';
   if (arrow) {
     const c = s => { const i = order.indexOf(s); return [(i % 8) * 100 + 50, Math.floor(i / 8) * 100 + 50]; };
-    const [x1, y1] = c(arrow.from), [x2, y2] = c(arrow.to), len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
-    const end = len - 48;
-    svg = `<svg class="mini-arrow" viewBox="0 0 800 800"><defs><marker id="mh" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
-      <line x1="${x1 + ux * 14}" y1="${y1 + uy * 14}" x2="${x1 + ux * end}" y2="${y1 + uy * end}" marker-end="url(#mh)"/></svg>`;
+    svg = `<svg class="mini-arrow" viewBox="0 0 800 800">${arrowSVG('best', c(arrow.from), c(arrow.to), { w: 16, headLen: 42, headW: 30 })}</svg>`;
   }
   return `<div class="mini" aria-hidden="true">${order.map(s => {
     const p = chess.board[s], dark = (s % 8 + Math.floor(s / 8)) % 2;

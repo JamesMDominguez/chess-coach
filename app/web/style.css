@@ -288,7 +288,14 @@
   --q-blunder: var(--md-sys-color-error);
   /* Board squares (Settings › Board). */
   --light: #f0e4cc; --dark: #b88b5e;
-  --last: rgba(255, 196, 70, .42); --sel: rgba(255, 196, 70, .62);
+  --last: rgba(255, 196, 70, .40); --sel: rgba(255, 196, 70, .58);
+  /* Colours drawn on the board (marks, arrows, check). The squares look the same
+     in both themes, so these use fixed palette tones, not the theme's roles. */
+  --b-good: var(--md-ref-palette-success47);
+  --b-bad: var(--md-ref-palette-error40);
+  --b-hint: var(--md-ref-palette-info45);
+  --b-line: var(--md-ref-palette-primary49);
+  --b-amber: color-mix(in srgb, var(--md-ref-palette-primary49) 55%, var(--md-ref-palette-primary80));
 }
 :root[data-board="green"] { --light: #eeeed2; --dark: #769656; }
 :root[data-board="blue"] { --light: #dee3e6; --dark: #8ca2ad; }
@@ -439,21 +446,24 @@ label.field .muted { font-weight: 400; }
 }
 
 /* ------------------------------------------------------------------ the board */
-.board { position: relative; width: 100%; aspect-ratio: 1; user-select: none; -webkit-user-select: none; touch-action: none; }
+.board { position: relative; width: 100%; aspect-ratio: 1; container-type: inline-size; user-select: none; -webkit-user-select: none; touch-action: none; }
 .board .squares { position: absolute; inset: 0; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); border-radius: var(--md-sys-shape-corner-large); overflow: hidden; }
 .sq { position: relative; display: flex; align-items: center; justify-content: center; }
 .sq.light { background: var(--light); }
 .sq.dark { background: var(--dark); }
-.sq.last::before, .sq.sel::before, .sq[class*="mark-"]::before { content: ""; position: absolute; inset: 0; }
-.sq.last::before { background: var(--last); }
-.sq.sel::before { background: var(--sel); }
-.sq.mark-bad::before { background: rgba(200, 50, 40, .5); }
-.sq.mark-good::before { background: rgba(60, 150, 90, .5); }
-.sq.mark-hint::before { background: rgba(40, 120, 190, .42); }
-.sq.check { background: radial-gradient(circle, rgba(225, 40, 30, .9) 0%, rgba(225, 40, 30, .5) 40%, transparent 72%), var(--light); }
-.sq.dark.check { background: radial-gradient(circle, rgba(225, 40, 30, .9) 0%, rgba(225, 40, 30, .5) 40%, transparent 72%), var(--dark); }
-.sq.dot::after { content: ""; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: rgba(30, 20, 10, .22); z-index: 2; pointer-events: none; }
-.sq.cap::after { content: ""; position: absolute; inset: 4%; border-radius: 50%; border: 6px solid rgba(30, 20, 10, .22); z-index: 2; pointer-events: none; }
+/* One overlay per square, clipped to it: a flat tint (--hl) and a crisp inset
+   ring (--ring). Sizes use cqw (1cqw = 1% of the board), so they scale with it. */
+.sq::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--hl, transparent); box-shadow: inset 0 0 0 var(--ring-w, 0) var(--ring, transparent); }
+.sq.last { --hl: var(--last); }
+.sq.mark-bad { --hl: color-mix(in srgb, var(--b-bad) 22%, transparent); --ring: color-mix(in srgb, var(--b-bad) 80%, transparent); --ring-w: .45cqw; }
+.sq.mark-good { --hl: color-mix(in srgb, var(--b-good) 24%, transparent); --ring: color-mix(in srgb, var(--b-good) 80%, transparent); --ring-w: .45cqw; }
+.sq.mark-hint { --hl: color-mix(in srgb, var(--b-hint) 20%, transparent); --ring: color-mix(in srgb, var(--b-hint) 78%, transparent); --ring-w: .45cqw; }
+.sq.check { --hl: color-mix(in srgb, var(--b-bad) 26%, transparent); --ring: color-mix(in srgb, var(--b-bad) 88%, transparent); --ring-w: .55cqw; }
+.sq.sel { --hl: var(--sel); }
+/* Where you can move: a small dot, or a thin ring round a piece you can take. */
+.sq.dot::after, .sq.cap::after { content: ""; position: absolute; border-radius: 50%; z-index: 2; pointer-events: none; }
+.sq.dot::after { width: 3.3cqw; height: 3.3cqw; background: rgba(28, 20, 12, .2); }
+.sq.cap::after { inset: 5%; border: .7cqw solid rgba(28, 20, 12, .2); }
 .sq em { position: absolute; font-style: normal; font-weight: 700; font-size: 11px; z-index: 1; pointer-events: none; }
 .sq.light em { color: var(--dark); }
 .sq.dark em { color: var(--light); }
@@ -469,11 +479,18 @@ label.field .muted { font-weight: 400; }
 .pc.b path.x { stroke: #d9d0c2; stroke-width: 2.6; }
 .pc.ghost { position: fixed; z-index: 100; pointer-events: none; }
 .board .arrows { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
-.ar { stroke-width: 15; stroke-linecap: butt; opacity: .85; }
-.ar-hint { stroke: #2f7fc0; } .ah-hint { fill: #2f7fc0; }
-.ar-best { stroke: #3a9a5b; } .ah-best { fill: #3a9a5b; }
-.ar-bad { stroke: #c8402f; } .ah-bad { fill: #c8402f; }
-.ar-line { stroke: var(--md-ref-palette-primary49); opacity: .7; } .ah-line { fill: var(--md-ref-palette-primary49); }
+.board .arrows, .mini .mini-arrow { overflow: visible; }
+/* An arrow (arrowSVG in board.js): a round-capped shaft and a softly rounded head,
+   a thin darker edge so it reads on light and dark squares and over marks, one
+   opacity for the whole group, and a faint shadow. */
+.ar { --c: var(--b-hint); opacity: .88; filter: drop-shadow(0 .2cqw .3cqw rgba(0, 0, 0, .25)); }
+.ar path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.ar .ar-head { fill: currentColor; }
+.ar-body { color: var(--c); stroke: var(--c); }
+.ar-edge { color: color-mix(in srgb, var(--c) 60%, #000); stroke: color-mix(in srgb, var(--c) 60%, #000); }
+.ar-best { --c: var(--b-good); }
+.ar-bad { --c: var(--b-bad); }
+.ar-line { --c: var(--b-line); opacity: .8; }
 .promo { position: absolute; width: 12.5%; height: 50%; z-index: 20; display: flex; flex-direction: column; background: var(--md-sys-color-surface-container-lowest); border-radius: var(--md-sys-shape-corner-medium); box-shadow: 0 6px 24px rgba(0,0,0,.35); overflow: hidden; }
 .promo[hidden] { display: none; }
 .promo button { flex: 1; border: 0; border-radius: 0; padding: 0; background: transparent; display: grid; place-items: center; }
@@ -607,10 +624,10 @@ label.field .muted { font-weight: 400; }
 .session { display: flex; align-items: center; gap: 12px; }
 .session .bar { flex: 1; margin: 0; }
 .session .streak { font-size: var(--md-sys-typescale-label-medium); font-weight: 700; color: var(--accent-text); background: var(--accent-soft); border-radius: var(--md-sys-shape-corner-full); padding: 2px 10px; }
-.board.flash-good::after, .board.flash-bad::after { content: ""; position: absolute; inset: -5px; border-radius: 20px; pointer-events: none; z-index: 6; animation: glow 900ms ease-out forwards; }
-.board.flash-good::after { box-shadow: 0 0 0 5px var(--q-good), 0 0 28px 4px color-mix(in srgb, var(--q-good) 60%, transparent); }
-.board.flash-bad::after { box-shadow: 0 0 0 5px var(--q-blunder), 0 0 28px 4px color-mix(in srgb, var(--q-blunder) 60%, transparent); }
-@keyframes glow { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
+.board.flash-good::after, .board.flash-bad::after { content: ""; position: absolute; inset: -7px; border: 3px solid var(--flash); border-radius: calc(var(--md-sys-shape-corner-large) + 7px); pointer-events: none; z-index: 6; animation: glow 1100ms cubic-bezier(.2, 0, 0, 1) forwards; }
+.board.flash-good::after { --flash: var(--q-good); }
+.board.flash-bad::after { --flash: var(--q-blunder); }
+@keyframes glow { 0% { opacity: 0; transform: scale(.995); } 12% { opacity: 1; transform: none; } 60% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .board.flash-good::after, .board.flash-bad::after { animation-duration: 1ms; } }
 
 /* Small board pictures (Openings list). */
@@ -742,8 +759,6 @@ label.field .muted { font-weight: 400; }
 .mini { position: relative; }
 .mini i.hl { box-shadow: inset 0 0 0 100px var(--last); }
 .mini .mini-arrow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.mini .mini-arrow line { stroke: #3a9a5b; stroke-width: 15; opacity: .85; }
-.mini .mini-arrow path { fill: #3a9a5b; }
 
 /* A concept's icon tile (end of a path session) */
 .lesson-icon { width: 46px; height: 46px; font-size: 22px; }
@@ -892,7 +907,7 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 /* Square names in explanations: hover to light the square up on the board. */
 .sq-link { font-weight: 650; border-bottom: 1.5px dotted color-mix(in srgb, var(--accent) 70%, transparent); cursor: help; }
 .sq-link:hover { color: var(--accent-text); border-bottom-style: solid; }
-.sq.peek::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 5px var(--accent); background: color-mix(in srgb, var(--accent) 25%, transparent); z-index: 3; pointer-events: none; }
+.sq.peek::after { content: ""; position: absolute; inset: 0; width: auto; height: auto; border: 0; border-radius: 0; box-shadow: inset 0 0 0 .55cqw var(--b-amber); background: color-mix(in srgb, var(--b-amber) 22%, transparent); z-index: 3; pointer-events: none; }
 
 /* ------------------------------------------------------------------ the skill path
    Sections like units: a banner per idea, then 5 small stops on a winding
