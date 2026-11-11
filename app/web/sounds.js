@@ -14,21 +14,68 @@ export const STYLES = {
   click: { name: 'Click', modes: [[950, 0.04, 1], [2150, 0.026, 0.6], [4300, 0.015, 0.3]], click: 0.4, tone: 9000, gain: 0.42 },
 };
 
-function audio() {
-  if (!ctx) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    ctx = new AC();
-    // One volume for everything. (No compressor: it softened the first hit of
-    // every sound more than the rest; the levels below never get near clipping.)
-    out = ctx.createGain();
-    out.gain.value = 0.5;
-    // Cosine waves start at their peak, so every knock hits at once (and equally loud).
-    cosine = ctx.createPeriodicWave(new Float32Array([0, 1]), new Float32Array([0, 0]), { disableNormalization: true });
-    out.connect(ctx.destination);
-  }
-  if (ctx.state === 'suspended') ctx.resume();
+function build() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  ctx = new AC();
+  // One volume for everything. (No compressor: it softened the first hit of
+  // every sound more than the rest; the levels below never get near clipping.)
+  out = ctx.createGain();
+  out.gain.value = 0.5;
+  // Cosine waves start at their peak, so every knock hits at once (and equally loud).
+  cosine = ctx.createPeriodicWave(new Float32Array([0, 1]), new Float32Array([0, 0]), { disableNormalization: true });
+  out.connect(ctx.destination);
+  clock = null;
   return ctx;
+}
+
+// Audio can go quiet in a window left open for hours: paused by the system (a state
+// that isn't "suspended"), closed, or claiming to run with its clock stopped. So each
+// sound checks first, and a stuck context is replaced, at most every few seconds.
+let clock = null, rebuilt = 0;
+const REBUILD_EVERY = 5000;
+
+function replace() {
+  if (performance.now() - rebuilt < REBUILD_EVERY && rebuilt) return false;
+  rebuilt = performance.now();
+  try { if (ctx && ctx.state !== 'closed') ctx.close(); } catch (e) { /* already gone */ }
+  ctx = null;
+  return !!build();
+}
+
+/** "Running", and its clock moved since the last sound? (Checked between sounds, so it costs no delay.) */
+function healthy() {
+  if (ctx.state !== 'running') return false;
+  const now = performance.now(), t = ctx.currentTime, was = clock;
+  clock = { now, t };
+  return !(was && now - was.now > 500 && t - was.t < 0.05);
+}
+
+const within = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise(r => setTimeout(r, ms))]);
+
+/** Get the context going if it can be. Resolves true when it's ready to make sound. */
+async function revive() {
+  if (ctx.state !== 'closed' && ctx.state !== 'running') {
+    await within(ctx.resume(), 250);
+    if (ctx.state === 'running') { clock = null; return true; }
+  }
+  if (!replace()) return false;
+  if (ctx.state !== 'running') await within(ctx.resume(), 250);
+  return ctx.state === 'running';
+}
+
+// Wake it when you come back to the window or touch anything, before the next move needs it.
+function wake() { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); }
+addEventListener('pointerdown', wake, true);
+addEventListener('keydown', wake, true);
+addEventListener('focus', wake);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+// Headphones or speakers changed: start fresh on the new output with the next sound.
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+  navigator.mediaDevices.addEventListener('devicechange', () => {
+    try { if (ctx && ctx.state !== 'closed') ctx.close(); } catch (e) { /* already gone */ }
+    ctx = null;
+  });
 }
 
 const wobble = (x, by) => x * (1 + (Math.random() * 2 - 1) * by);
@@ -66,7 +113,14 @@ function knock(t, st, { pitch = 1, level = 1 } = {}) {
 
 /** kind: 'move' | 'capture' | 'check' | 'castle' */
 export function play(kind, style = sound.style) {
-  if (!sound.on || !audio()) return;
+  if (!sound.on || (!ctx && !build())) return;
+  if (healthy()) return strike(kind, style);
+  // Not ready: bring it back, and only play if that was quick (a late knock is worse than none).
+  const asked = performance.now();
+  revive().then(ok => { if (ok && performance.now() - asked < 600) strike(kind, style); }).catch(() => {});
+}
+
+function strike(kind, style) {
   const st = STYLES[style] || STYLES.wood, t = ctx.currentTime + 0.01;
   if (kind === 'capture') {
     // The capturing piece clacks against the other, then lands.
