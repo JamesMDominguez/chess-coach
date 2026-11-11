@@ -507,10 +507,6 @@ label.field .muted { font-weight: 400; }
 .dot.blunder { background: var(--q-blunder); } .dot.mistake { background: var(--q-mistake); } .dot.inaccuracy { background: var(--q-inacc); } .dot.best { background: var(--q-best); }
 .coachcard .title { display: flex; align-items: center; gap: 10px; font: italic 600 var(--md-sys-typescale-title-large)/1.2 var(--serif); margin-bottom: 8px; }
 .coachcard .title .tag { font-style: normal; }
-.coachcard.blunder { box-shadow: inset 4px 0 0 var(--q-blunder); }
-.coachcard.mistake { box-shadow: inset 4px 0 0 var(--q-mistake); }
-.coachcard.inaccuracy { box-shadow: inset 4px 0 0 var(--q-inacc); }
-.coachcard.good, .coachcard.best { box-shadow: inset 4px 0 0 var(--q-good); }
 .coachcard .line { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: var(--md-sys-typescale-body-small); color: var(--muted); background: var(--row); border-radius: var(--md-sys-shape-corner-small); padding: 8px 10px; }
 .thinking { display: inline-flex; gap: 4px; }
 .thinking i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite; }
