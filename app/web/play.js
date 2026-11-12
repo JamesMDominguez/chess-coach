@@ -72,18 +72,19 @@ function setup() {
   el.querySelector('#bottom').innerHTML = '';
   topbar({ left: titlePill({ icon: ic('pawn'), title: 'New game' }) });
   const s = state.settings;
-  el.querySelector('#panel').innerHTML = `<div class="card">
-      <h2>New game</h2>
-      <p class="muted">Play the computer at your level. The coach checks every move you make and stops you when you make a mistake, so you can see why and try again.</p>
-      <label class="field" style="margin:14px 0">Play as
+  // Both cards fit the board's height: the explanations are tooltips, and the ladder scrolls.
+  el.querySelector('#panel').innerHTML = `<div class="card ng-card">
+      <h2 title="Play the computer at your level. The coach checks every move you make and stops you when you make a mistake, so you can see why and try again.">New game</h2>
+      <div class="ng-pick"><label class="field">Play as
         <div class="seg" id="color">
           ${['white', 'random', 'black'].map(c => `<button data-c="${c}" class="${s.color === c ? 'on' : ''}">${c[0].toUpperCase() + c.slice(1)}</button>`).join('')}
         </div></label>
-      <label class="field" style="margin-bottom:14px">Opponent
-        <select id="level">${s.levels.map((l, i) => `<option value="${i + 1}" ${s.level == i + 1 ? 'selected' : ''}>${l.name} · ${l.rating}</option>`).join('')}</select>
-        <span class="muted small">Ratings are rough. If you win easily, go up a level.</span></label>
-      <label class="row" style="margin-bottom:18px"><input type="checkbox" id="coach" ${s.coach !== false ? 'checked' : ''}> Coach me during the game (pause on mistakes)</label>
-      <button class="primary" id="start">${ic('play')}Start game</button>
+      <label class="field" title="Ratings are rough. If you win easily, go up a level.">Opponent
+        <select id="level">${s.levels.map((l, i) => `<option value="${i + 1}" ${s.level == i + 1 ? 'selected' : ''}>${l.name} · ${l.rating}</option>`).join('')}</select></label></div>
+      <div class="ng-go">
+        <label class="row" title="The coach pauses the game when you make a mistake, so you can see why and try again."><input type="checkbox" id="coach" ${s.coach !== false ? 'checked' : ''}> Coach me during the game</label>
+        <button class="primary" id="start">${ic('play')}Start game</button>
+      </div>
     </div>
     <div class="card ladder-card" id="ladder" hidden></div>`;
   showLadder();
@@ -114,10 +115,10 @@ async function showLadder() {
   if (id !== epoch || !box) return;
   const record = r => r.played ? [r.won && `${r.won} won`, r.drawn && `${r.drawn} drawn`, r.lost && `${r.lost} lost`].filter(Boolean).join(' · ') : '';
   const top = L.rungs.length;
-  box.innerHTML = `<div class="ladder-head"><div class="grow"><h2>The ladder</h2>
-      <p class="muted small">${L.best === top ? 'You’ve beaten every level. Well climbed!'
-        : L.best ? `Level ${L.best} of ${top} cleared. Beat level ${L.next} to climb.` : 'Beat level 1 to start climbing.'}</p></div>
-      <span class="ladder-count"><b>${L.best}</b>/${top}</span></div>
+  const status = L.best === top ? 'You’ve beaten every level. Well climbed!'
+    : L.best ? `Level ${L.best} of ${top} cleared. Beat level ${L.next} to climb.` : 'Beat level 1 to start climbing.';
+  box.innerHTML = `<div class="ladder-head"><h2 class="grow" title="Beat each level in turn: a win clears it and every level below.">The ladder</h2>
+      <span class="ladder-count" title="${status}"><b>${L.best}</b>/${top}</span></div>
     <ol class="ladder">${L.rungs.slice().reverse().map(r => `
       <li class="rung ${r.state}">
         <span class="rung-dot">${r.state === 'cleared' ? ic('check') : r.level}</span>
@@ -127,6 +128,9 @@ async function showLadder() {
           : r.state === 'cleared' && r.level === L.best ? '<span class="tag good">your rung</span>' : ''}
       </li>`).join('')}</ol>`;
   box.hidden = false;
+  // The list scrolls inside the card: open it on the rung to beat next (or your top one).
+  const list = box.querySelector('.ladder'), cur = box.querySelector('.rung.next') || box.querySelector('.rung.cleared');
+  if (list && cur) list.scrollTop = cur.offsetTop - (list.clientHeight - cur.offsetHeight) / 2;
   const ch = box.querySelector('[data-level]');
   if (ch) ch.onclick = () => {
     const sel = el.querySelector('#level');
