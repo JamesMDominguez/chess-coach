@@ -16,7 +16,7 @@ export async function show(el, args = []) {
   const w = h.week;
   const pz = w.puzzle || { n: 0, ok: 0 };
   const games = h.games;
-  const recent = games.slice(0, 10), shown = recent.slice(0, 5);
+  const recent = games.slice(0, 10), shown = recent.slice(0, 3);   // 3 here, the rest under See all
   const avg = k => { const xs = recent.filter(g => g.analysed); return xs.length ? (xs.reduce((a, g) => a + (g[k] || 0), 0) / xs.length) : null; };
   const blunders = avg('blunders'), accs = recent.filter(g => g.accuracy != null);
   const acc = accs.length ? Math.round(accs.reduce((a, g) => a + g.accuracy, 0) / accs.length) : null;
@@ -151,7 +151,7 @@ function weekCard(x) {
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const maxDay = Math.max(x.goal, ...x.week.map(d => d.xp));
   const total = x.week.reduce((a, d) => a + d.xp, 0);
-  return `<div class="card section">
+  return `<div class="card section week-card">
     <div class="section-head"><h2>This week</h2><span class="muted small">${total} XP · goal ${x.goal} a day</span></div>
     <div class="week-bars">${x.week.map(d => `<div class="wb ${d.xp >= x.goal ? 'met' : ''}" title="${d.date}: ${d.xp} XP">
       <i style="height:${Math.round(100 * d.xp / maxDay)}%"></i><span>${days[new Date(d.date + 'T12:00').getDay()][0]}</span></div>`).join('')}

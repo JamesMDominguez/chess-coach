@@ -907,10 +907,13 @@ a.row-card:hover { background: color-mix(in srgb, var(--accent) 6%, var(--row));
   background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
 .pill.won { background: color-mix(in srgb, var(--q-good) 16%, transparent); color: var(--q-good); }
 .pill.lost { background: color-mix(in srgb, var(--q-blunder) 14%, transparent); color: var(--q-blunder); }
-.today-more { align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
+.today-more { align-items: stretch; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
 @media (max-width: 760px) { .today-more { grid-template-columns: 1fr !important; } }
-.section .week-bars { height: 72px; }
-.today-col { display: grid; gap: 16px; }
+.week-card { padding-bottom: 16px; }
+.week-card .section-head { margin-bottom: 8px; }
+.week-card .week-bars { height: 58px; }
+.today-col { display: flex; flex-direction: column; gap: 16px; }
+.today-col > .card:only-child { flex: 1; }   /* the left card runs as tall as the right stack, so both sides end level */
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .section-head h2 { margin: 0; }
 .section-label { margin: 18px 0 8px; font-size: var(--md-sys-typescale-body-small); color: var(--muted); font-weight: 600; }
