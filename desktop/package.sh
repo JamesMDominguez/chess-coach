@@ -78,6 +78,7 @@ find "$E" -name ".DS_Store" -delete
   printf '\n\n========== Python ==========\n\n'; cat "$PYLIB/LICENSE.txt"
   printf '\n\n========== Stockfish (GNU GPL v3) ==========\n\n'; cat "$SRC/engine/STOCKFISH-COPYING.txt"
   printf '\n\n========== shapemorph (MIT) ==========\n\n'; cat licenses/shapemorph-MIT.txt
+  printf '\n\n========== eztheme (MIT) ==========\n\n'; cat licenses/eztheme-MIT.txt
 } > "$RES/NOTICES.txt"
 
 # 5. Sign every binary inside, then the app. Ad hoc by default (no Apple
