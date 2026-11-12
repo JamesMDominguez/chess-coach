@@ -3,6 +3,7 @@ import { api, esc, when, topbar, titlePill, announceBadges } from './app.js';
 import { ALL_LINES } from './openings-data.js';
 import { themeCounts } from './coach.js';
 import { ic } from './icons.js';
+import { listModal } from './modal.js';
 
 export async function show(el, args = []) {
   if (args[0] === 'badges') return showBadges(el);
@@ -32,35 +33,50 @@ export async function show(el, args = []) {
     <div class="grid two today-more">
       <div class="today-col">
         <div class="card section">
-          <div class="section-head"><h2>How you’re doing</h2></div>
+          <div class="section-head"><h2>How you’re doing</h2>${themes.length > 3 ? `<button class="see-all link" id="all-mistakes">See all ${ic('chev', true)}</button>` : ''}</div>
           <div class="big-line"><b>${acc ?? '—'}${acc != null ? '<small>%</small>' : ''}</b><span>accuracy</span></div>
           <div class="bar thick"><i style="width:${acc ?? 0}%"></i></div>
           <p class="muted small big-sub">last ${accs.length || 0} games${blunders != null ? ` · ${blunders.toFixed(1)} blunders a game` : ''}</p>
           ${themes.length ? `<p class="section-label">Most common mistakes</p>
-            <div class="rows">${themes.slice(0, 3).map(t => rowCard({ href: `#puzzles/theme/${t.key}`, icon: 'target', title: t.name,
-              sub: `${t.count} puzzle${t.count > 1 ? 's' : ''} to practise`, right: `<b>${t.count}</b>`, bar: Math.max(6, Math.round(100 * t.count / most)), tip: t.tip })).join('')}</div>`
+            <div class="rows">${themes.slice(0, 3).map(t => themeRow(t, most)).join('')}</div>`
             : `<p class="muted small">${tip(h, blunders)}</p>`}
         </div>
       </div>
       <div class="today-col">
         <div class="card section">
-          <div class="section-head"><h2>Recent games</h2><a class="see-all" href="#play">Play ${ic('chev', true)}</a></div>
-          ${shown.length ? `<div class="rows">${shown.map(g => {
-            const raw = g.user_color === 'white' ? g.black : g.white;
-            const lvl = /^Computer \(Level (\d+)/.exec(raw || '');   // "Computer (Level 4 (~1000))" → "Coach · level 4"
-            const opp = lvl ? `Coach · level ${lvl[1]}` : `vs ${raw}`;
-            const won = (g.result === '1-0' && g.user_color === 'white') || (g.result === '0-1' && g.user_color === 'black');
-            const res = g.result === '1/2-1/2' ? 'Draw' : won ? 'Won' : g.result ? 'Lost' : '';
-            const errs = (g.blunders || 0) + (g.mistakes || 0);
-            return rowCard({ icon: g.source === 'chesscom' ? 'download' : 'pawn', title: opp,
-              sub: `${g.source === 'chesscom' ? 'Chess.com · ' : ''}${when(g.played_at)} · ${!g.analysed ? 'checking…' : errs ? `${errs} mistake${errs > 1 ? 's' : ''}` : 'clean'}`,
-              right: `<span class="pill ${res.toLowerCase()}">${esc(res)}</span>` });
-          }).join('')}</div>` : '<p class="muted">No games yet.</p>'}
+          <div class="section-head"><h2>Recent games</h2>${games.length > shown.length ? `<button class="see-all link" id="all-games">See all ${ic('chev', true)}</button>` : ''}</div>
+          ${shown.length ? `<div class="rows">${shown.map(gameRow).join('')}</div>` : '<p class="muted">No games yet.</p>'}
         </div>
         ${x ? weekCard(x) : ''}
       </div>
     </div>
   </div>`;
+  // "See all": every game, and every kind of mistake, in a searchable list.
+  const $ = id => el.querySelector('#' + id);
+  if ($('all-games')) $('all-games').onclick = () => listModal({ title: 'Recent games', sub: `${games.length} games`,
+    placeholder: 'Search games', items: games.map(g => ({ html: gameRow(g), text: `${g.white} ${g.black} ${g.source} ${when(g.played_at)} ${g.result}` })),
+    footer: { href: '#play', label: 'Play a game' } });
+  if ($('all-mistakes')) $('all-mistakes').onclick = () => listModal({ title: 'Your mistakes', sub: `${themes.length} kinds, most common first`,
+    placeholder: 'Search mistakes', items: themes.map(t => ({ html: themeRow(t, most), text: `${t.name} ${t.tip}` })),
+    footer: { href: '#puzzles/all', label: 'All your puzzles' } });
+}
+
+/** A game as a row: who you played, when, how many mistakes, and a Won/Lost/Draw pill. */
+function gameRow(g) {
+  const raw = g.user_color === 'white' ? g.black : g.white;
+  const lvl = /^Computer \(Level (\d+)/.exec(raw || '');   // "Computer (Level 4 (~1000))" → "Coach · level 4"
+  const opp = lvl ? `Coach · level ${lvl[1]}` : `vs ${raw}`;
+  const won = (g.result === '1-0' && g.user_color === 'white') || (g.result === '0-1' && g.user_color === 'black');
+  const res = g.result === '1/2-1/2' ? 'Draw' : won ? 'Won' : g.result ? 'Lost' : '';
+  const errs = (g.blunders || 0) + (g.mistakes || 0);
+  const sub = `${g.source === 'chesscom' ? 'Chess.com · ' : ''}${when(g.played_at)} · ${!g.analysed ? 'checking…' : errs ? `${errs} mistake${errs > 1 ? 's' : ''}` : 'clean'}`;
+  return rowCard({ icon: g.source === 'chesscom' ? 'download' : 'pawn', title: opp, sub, right: `<span class="pill ${res.toLowerCase()}">${esc(res)}</span>` });
+}
+
+/** A mistake kind as a row: how many puzzles, a bar against the most common one, and › to practise them. */
+function themeRow(t, most) {
+  return rowCard({ href: `#puzzles/theme/${t.key}`, icon: 'target', title: t.name, sub: `${t.count} puzzle${t.count > 1 ? 's' : ''} to practise`,
+    right: `<b>${t.count}</b>`, bar: Math.max(6, Math.round(100 * t.count / most)), tip: t.tip });
 }
 
 /** A row in a section: an icon in a circle, a title and a line under it, something on the right, and › when it opens something. */
