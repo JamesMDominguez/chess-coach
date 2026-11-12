@@ -866,19 +866,41 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .daily-ring { position: relative; width: 110px; height: 110px; flex: none; margin: 0 auto; }
 .daily-ring.big { width: 128px; height: 128px; }
 .goal-main .daily-ring { margin: 0; }   /* beside the text here, not centred */
-/* Today's plan (home.js): puzzles, openings, a game, each ticked off when done. */
-.goal-card { align-items: start; }
-.goal-main .daily-ring.big { width: 96px; height: 96px; }
-.plan { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 8px; }
-.plan li { display: flex; align-items: center; gap: 14px; padding: 10px 12px; border-radius: var(--md-sys-shape-corner-medium); background: color-mix(in srgb, currentColor 4%, transparent); }
-.plan li .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.plan li.next { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.plan li.done b { color: var(--muted); font-weight: 600; }
-.plan-mark { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, currentColor 8%, transparent); }
+/* Today (home.js): one card with the goal, a small week chart and today's plan,
+   then how you're doing and recent games. Rows are divided by hairlines, not boxed. */
+.today-card { padding: 20px 22px 10px; margin-bottom: 16px; }
+.today-top { display: flex; align-items: center; gap: 16px; }
+.today-top .daily-ring { width: 56px; height: 56px; margin: 0; }
+.today-top .daily-ring span { font-size: 20px; }
+.today-top > .grow { flex: 1; min-width: 0; }
+.today-top h2 { margin: 0 0 2px; }
+.today-top p { margin: 0; }
+.today-top p a { color: var(--accent-text); text-decoration: none; }
+.week-mini { position: relative; flex: none; display: flex; align-items: flex-end; gap: 5px; height: 40px; padding-left: 8px; }
+.week-mini i { width: 9px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.week-mini i.met { background: var(--accent); }
+.week-mini .goal-line { position: absolute; left: 8px; right: 0; border-top: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent); }
+.plan { list-style: none; margin: 14px 0 0; padding: 0; }
+.plan li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); min-height: 52px; }
+.plan li .grow { flex: 1; min-width: 0; }
+.plan li.done b { color: var(--muted); font-weight: 500; }
+.plan-mark { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
 .plan-mark svg.i { width: 18px; height: 18px; }
-.plan li.next .plan-mark { background: var(--accent); color: var(--accent-ink); }
-.plan li.done .plan-mark { background: color-mix(in srgb, var(--q-good) 22%, transparent); color: var(--q-good); }
-.plan li.plan-more { background: none; justify-content: space-between; padding: 4px 12px; }
+.plan li.next .plan-mark { color: var(--accent-text); }
+.plan li.done .plan-mark { color: var(--q-good); }
+.plan-more { margin: 0; padding: 10px 0 6px; border-top: 1px solid var(--line); }
+.plan-more a { color: var(--accent-text); text-decoration: none; font-weight: 600; }
+.today-more h2 { margin-bottom: 12px; }
+.today-more h3 { margin: 16px 0 6px; }
+.today-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.today-stats b { display: block; font: 600 26px/1.1 var(--serif); }
+.today-stats b small { font: 500 13px var(--sans); color: var(--muted); margin-left: 1px; }
+.today-stats span { font-size: var(--md-sys-typescale-body-small); color: var(--muted); }
+.game-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.game-row:first-child { border-top: 0; }
+.game-row .res { width: 38px; font-weight: 700; }
+.game-row .res.won { color: var(--q-good); }
+.game-row .res.lost { color: var(--q-blunder); }
 .daily-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .daily-ring circle { fill: none; stroke-width: 3.2; }
 .daily-ring .track { stroke: color-mix(in srgb, var(--accent) 20%, transparent); }
