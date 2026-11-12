@@ -1071,9 +1071,9 @@ button.see-all.link { background: none !important; border: 0; padding: 0; cursor
 @keyframes bob { 50% { translate: 0 -4px; } }
 /* the whole path's progress, above it */
 /* The path's two parts (Tactics, Strategy), each with its own snake. */
-.path-part + .path-part { margin-top: 18px; }
+.path-part + .path-part { margin-top: 28px; }
 /* Each part of the path opens with a banner card, as wide as its road. */
-.part-banner { display: flex; align-items: center; gap: 14px; margin: 22px auto 6px; padding: 14px 18px 14px 14px;
+.part-banner { display: flex; align-items: center; gap: 14px; margin: 0 0 6px; padding: 16px 24px;
   border-radius: 18px; background: color-mix(in srgb, var(--accent) 9%, var(--card)); }
 .part-banner .grow { flex: 1; min-width: 0; }
 .part-banner h3 { margin: 2px 0 1px; font: italic 600 var(--md-sys-typescale-title-large)/1.15 var(--serif); }
@@ -1083,9 +1083,8 @@ button.see-all.link { background: none !important; border: 0; padding: 0; cursor
 .path-progress { display: flex; align-items: center; gap: 14px; padding: 14px 18px; margin-bottom: 8px; }
 .path-progress .bar { height: 10px; margin-top: 8px; }
 /* The path's heading line: title, progress bar, levels pill, steps mastered. */
-.path-head { display: flex; align-items: center; gap: 14px; margin: 28px 0 6px; }
-.path-head h2 { margin: 0; flex: none; }
-.path-head .bar { flex: 1; max-width: 320px; height: 8px; margin: 0; }
+.path-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 28px 0 14px; }
+.path-head h2 { margin: 0; }
 .path-head .level-pill { padding: 4px 10px; font-size: 12px; }
 .level-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px; }
 .level-pill svg { width: 14px; height: 14px; fill: currentColor; }

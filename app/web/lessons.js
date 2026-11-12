@@ -52,8 +52,7 @@ export function pathHTML(mk, lib, opts = {}) {
     // The part's banner, like a unit header in a game: as wide as the road below it.
     const levels = steps.reduce((a, s) => a + Math.min(5, s.level), 0), max = steps.length * 5;
     const mastered = steps.filter(s => s.level >= 5).length;
-    const w = Math.min(opts.width || 760, 900) - 60;
-    return `<div class="path-part"><div class="part-banner" style="max-width:${w}px">
+    return `<div class="path-part"><div class="part-banner">
         <span class="title-tile">${ic(part.icon)}</span>
         <div class="grow"><p class="part-kicker">Part ${n + 1} · ${mastered} of ${steps.length} mastered</p>
           <h3>${esc(part.name)}</h3><p class="muted small">${esc(part.sub)}</p></div>
@@ -144,11 +143,10 @@ export function pathHeadHTML(mk, lib) {
   const steps = pathState(mk, lib);
   const levels = steps.reduce((a, s) => a + Math.min(5, s.level), 0), max = steps.length * 5;
   const mastered = steps.filter(s => s.level >= 5).length;
+  // A plain section heading, like Today's: the counts per part live on the part banners.
   return `<div class="path-head">
     <h2 title="Learn one idea at a time. Each step has 5 levels: earn them by solving its puzzles right first time. The next step opens at level 1.">Your path</h2>
-    <div class="bar" title="${levels} of ${max} levels"><i style="width:${Math.round(100 * levels / max)}%"></i></div>
-    <span class="level-pill"><svg viewBox="-1.2 -1.2 2.4 2.4"><path d="${STAR}"/></svg>${levels} / ${max}</span>
-    <span class="muted small">${mastered} of ${steps.length} mastered</span>
+    <span class="level-pill" title="${levels} of ${max} levels · ${mastered} of ${steps.length} steps mastered"><svg viewBox="-1.2 -1.2 2.4 2.4"><path d="${STAR}"/></svg>${levels} / ${max}</span>
   </div>`;
 }
 
