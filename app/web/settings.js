@@ -1,16 +1,17 @@
-// Settings: Chess.com username, opponent level, appearance, board colours and read-aloud.
+// Settings: importing your Chess.com games, opponent level, appearance, board colours and read-aloud.
 import { state, saveSettings, esc, toast, refreshBadge } from './app.js';
 import { ic } from './icons.js';
 import { STYLES, preview } from './sounds.js';
 import { say, voices } from './speech.js';
+import { importPanel } from './chesscom.js';
 
 export async function show(el) {
   const s = state.settings;
   el.innerHTML = `<div class="page" style="max-width:640px">
     <div class="head"><div class="grow"><h1>Settings</h1></div></div>
     <div class="card" style="display:flex;flex-direction:column;gap:18px">
-      <label class="field">Chess.com username <span class="muted">Used to import your games into Puzzles. Only your public games are read; no password needed.</span>
-        <input type="text" id="user" value="${esc(s.chesscom_user)}" placeholder="username"></label>
+      <div class="field"><b>Chess.com games</b> <span class="muted">Import your recent games: the coach checks every move, and your mistakes become puzzles. Only public games are read; no password needed.</span>
+        <div id="chesscom"></div></div>
       <label class="field">Default opponent
         <select id="level">${s.levels.map((l, i) => `<option value="${i + 1}" ${s.level == i + 1 ? 'selected' : ''}>${l.name} · ${l.rating}</option>`).join('')}</select></label>
       <label class="field">Daily goal <span class="muted">XP to earn each day to keep your streak going.</span>
@@ -45,6 +46,7 @@ export async function show(el) {
     </div>
     <p class="muted small" style="margin-top:14px">Analysis by Stockfish 19 (GPL v3), running on this Mac.</p>
   </div>`;
+  importPanel(el.querySelector('#chesscom'));
   el.querySelectorAll('#sound button').forEach(b => b.onclick = async () => {
     el.querySelectorAll('#sound button').forEach(x => x.classList.toggle('on', x === b));
     await saveSettings({ sound: b.dataset.k });

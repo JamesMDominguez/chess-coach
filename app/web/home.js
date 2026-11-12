@@ -58,7 +58,7 @@ export async function show(el, args = []) {
     footer: { href: '#play', label: 'Play a game' } });
   if ($('all-mistakes')) $('all-mistakes').onclick = () => listModal({ title: 'Your mistakes', sub: `${themes.length} kinds, most common first`,
     placeholder: 'Search mistakes', items: themes.map(t => ({ html: themeRow(t, most), text: `${t.name} ${t.tip}` })),
-    footer: { href: '#puzzles/all', label: 'All your puzzles' } });
+    footer: { href: '#puzzles', label: 'Your path' } });
 }
 
 /** A game as a row: who you played, when, how many mistakes, and a Won/Lost/Draw pill. */

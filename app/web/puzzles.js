@@ -1,10 +1,9 @@
 // Puzzles made from your own mistakes, brought back on a spaced schedule.
-import { Chess, parsePGN, sqIndex, NAME } from './chess.js';
+import { Chess, sqIndex, NAME } from './chess.js';
 import { Board } from './board.js';
 import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, topbar, titlePill, showXp, learnSwitch } from './app.js';
 import { pick, explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, hintQuestion, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
 import { ic } from './icons.js';
-import * as catalog from './catalog.js';
 import { autoSay, prefetch, say, narrate } from './speech.js';
 import { pathHTML, pathHeadHTML, pathState, PATH } from './lessons.js';
 import { ALL_LINES } from './openings-data.js';
@@ -13,7 +12,7 @@ import { STRATEGY, STRATEGY_SAY, strategyConcept, strategyVisuals, strategyAfter
 /** A quiet-move step (no one right answer): find a good plan, or one of the strategy ideas. */
 const quiet = k => k === 'plan' || !!STRATEGY[k];
 
-let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0, pollTimer = null;
+let el, board, data, queue = [], cur = null, phase = 'solve', tries = 0, epoch = 0;
 let wrong = null;      // your last wrong try: {fen (after it), uci, why, replyPv, lineFen?}
 let hintLevel = 0;      // 0 none, 1 a question, 2 the concept's hint, 3 which piece
 let line = null;       // playing out a forcing line: {chess, at (index in best_pv), done, need}
@@ -25,7 +24,7 @@ let practice = null;   // practising one kind: {name, short, tip, back, icon, ma
 export async function show(root, args = []) {
   el = root;
   epoch++;
-  if (args[0] === 'all') { practice = null; cur = null; return catalog.show(root, args[1]); }   // the catalog (#puzzles/all[/concept])
+  if (args[0] === 'all') { location.replace('#puzzles'); return; }   // the old catalog: the path has it all now
   if (!args[0] || args[0] === 'lessons') { practice = null; cur = null; return hub(); }              // the Puzzles home page (#puzzles)
   if (args[0] === 'lesson') { location.replace('#puzzles'); return; }   // the old step page: the path has it all now
   practice = args[0] === 'theme' && THEMES[args[1]]
@@ -34,8 +33,6 @@ export async function show(root, args = []) {
     ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, path: args[1], back: '#puzzles', icon: ic('coach'), match: p => conceptKey(p) === args[1] }
     : args[0] === 'daily'            // Daily practice: due puzzles + your weakest concept, then a summary
     ? { name: 'Daily practice', short: 'Daily practice', tip: '', daily: true, back: '#home', icon: ic('target'), match: () => true }
-    : args[0] === 'one' && args[1]   // one puzzle from the catalog
-    ? { name: 'Puzzle', short: 'Puzzle', tip: '', single: true, back: '#puzzles/all', icon: ic('puzzle'), match: p => p.id === +args[1] }
     : args[0] === 'concept' && CONCEPTS[args[1]]
     ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, back: '#puzzles', icon: ic('coach'), match: p => conceptKey(p) === args[1] }
     : null;
@@ -52,7 +49,7 @@ export async function show(root, args = []) {
   await load();
 }
 
-export function leave() { epoch++; clearInterval(pollTimer); window.removeEventListener('keydown', keys); }
+export function leave() { epoch++; window.removeEventListener('keydown', keys); }
 
 /**
  * Keyboard: Space tries again after a wrong move (or goes to the next puzzle once
@@ -931,16 +928,6 @@ async function hub() {
   topbar({ left: titlePill({ icon: ic('coach'), title: 'Learn' }), mid: learnSwitch('puzzles') });
   el.innerHTML = `<div class="page" id="hub">
     <div class="head"><div class="grow"><h1 title="Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.">Puzzles</h1></div></div>
-    <div class="grid two hub-top">
-      <div class="card">
-        <h3>Your puzzles</h3>
-        <div class="stat">${p.due.length}<span class="small muted"> due of ${p.total}</span></div>
-        <p class="muted">${p.due.length ? 'from your own mistakes, on a review schedule' : p.total ? (p.next_due ? 'all caught up — next ' + inTime(p.next_due) : 'all caught up') : 'none yet: play a game or import yours'}</p>
-        <div class="row">${p.due.length ? `<a class="btn primary" href="#puzzles/solve">${ic('puzzle')}Solve ${Math.min(10, p.due.length)}</a>` : `<a class="btn" href="#play">${ic('pawn')}Play a game</a>`}
-          <a class="btn" href="#puzzles/all">${ic('puzzle')}Browse all</a></div>
-      </div>
-      <div class="card" id="import"></div>
-    </div>
     ${pathHeadHTML(mk.mistakes, lib)}
     <div id="path-area"></div>
   </div>`;
@@ -951,7 +938,6 @@ async function hub() {
     const a = e.target.closest('[data-why]');
     if (a) { e.preventDefault(); toast(a.dataset.why); }
   };
-  renderImport();
 }
 
 /** The path on the Puzzles page, as wide as the page allows (it refits when the window changes). */
@@ -963,84 +949,3 @@ function renderPath() {
 }
 let resizeTimer;
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (el && el.querySelector('#path-area')) renderPath(); }, 150); });
-
-function renderImport(status) {
-  const box = el.querySelector('#import');
-  if (!box) return;
-  const user = state.settings.chesscom_user || '';
-  box.innerHTML = `<h3>Chess.com games</h3>
-    <p class="muted">Import your games: your mistakes become puzzles.</p>
-    <div class="row" style="margin:12px 0">
-      <input type="text" id="user" placeholder="Chess.com username" value="${esc(user)}" style="flex:1">
-      <select id="count" aria-label="How many games"><option value="10">Last 10 games</option><option value="25" selected>Last 25 games</option><option value="50">Last 50 games</option></select>
-    </div>
-    <button class="tonal" id="go">${ic('download')}Import games</button>
-    <div id="istatus" class="muted small" style="margin-top:10px">${status || ''}</div>`;
-  box.querySelector('#go').onclick = () => importGames(box.querySelector('#user').value.trim(), +box.querySelector('#count').value);
-  pollJobs(false);
-}
-
-async function importGames(user, count) {
-  if (!user) { toast('Type your Chess.com username first.'); return; }
-  const st = el.querySelector('#istatus'), go = el.querySelector('#go');
-  go.disabled = true;
-  st.textContent = 'Asking Chess.com for your games…';
-  try {
-    if (user !== state.settings.chesscom_user) await saveSettings({ chesscom_user: user });
-    const r = await api('chesscom/fetch', { username: user, count });
-    if (!r.games.length) { st.textContent = r.total ? 'Those games are already in. Nothing new.' : 'No games found for that username.'; go.disabled = false; return; }
-    const games = [];
-    for (const raw of r.games) {
-      const g = toMoves(raw, user);
-      if (g) games.push(g);
-    }
-    const res = await api('chesscom/import', { games });
-    st.textContent = `Added ${res.added} games. Checking them now…`;
-    pollJobs(true);
-  } catch (e) {
-    st.textContent = e.message;
-  }
-  go.disabled = false;
-}
-
-/** Chess.com game JSON → moves, positions and which side you were. */
-function toMoves(raw, user) {
-  const [p] = parsePGN(raw.pgn);
-  if (!p) return null;
-  const startFen = p.headers.FEN || undefined;
-  const c = new Chess(startFen), fens = [c.fen()], moves = [], sans = [];
-  for (const s of p.moves) {
-    const m = c.move(s);
-    if (!m) break;
-    moves.push(m.uci); sans.push(m.san); fens.push(c.fen());
-  }
-  if (moves.length < 6) return null;
-  const color = raw.white.toLowerCase() === user.toLowerCase() ? 'white' : raw.black.toLowerCase() === user.toLowerCase() ? 'black' : null;
-  if (!color) return null;
-  return { url: raw.url, end_time: raw.end_time, time_class: raw.time_class, white: raw.white, black: raw.black,
-    user_color: color, result: p.headers.Result, start_fen: c.startFen, moves, sans, fens, mated: c.isCheckmate() };
-}
-
-function pollJobs(force) {
-  clearInterval(pollTimer);
-  const id = epoch;
-  const tick = async () => {
-    if (id !== epoch) { clearInterval(pollTimer); return; }
-    let j;
-    try { j = await api('jobs'); } catch (e) { return; }
-    const st = el.querySelector('#istatus');
-    if (!st) return;
-    if (j.waiting) {
-      st.innerHTML = `Checking your games: ${j.done} of ${j.queued} done${j.current ? ' (' + esc(j.current) + ')' : ''} · ${j.puzzles} new puzzles so far
-        <div class="bar" style="margin-top:6px"><i style="width:${Math.round(100 * j.done / Math.max(1, j.queued))}%"></i></div>`;
-    } else {
-      clearInterval(pollTimer);
-      if (j.queued) {
-        st.textContent = `Done: ${j.puzzles} new puzzles from your games.`;
-        if (j.puzzles && force) { refreshBadge(); if (el.querySelector('#hub')) hub(); }
-      }
-    }
-  };
-  tick();
-  pollTimer = setInterval(tick, 1500);
-}
