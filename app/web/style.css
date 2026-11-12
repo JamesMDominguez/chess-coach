@@ -1244,15 +1244,15 @@ a.intro-chip:hover { background: color-mix(in srgb, var(--accent) 12%, var(--row
 .intro-why b { color: var(--accent-text); }
 .intro-card.touring .intro-what { display: none; }
 
-/* A new arrow draws itself out from its piece: stretched from nothing along its own line (it keeps its width) */
-.ar-grow { transform-box: view-box; transform-origin: var(--x) var(--y); animation: ar-grow 420ms cubic-bezier(.2, 0, 0, 1) both; }
-@keyframes ar-grow {
-  from { transform: rotate(var(--a)) scaleX(.02) rotate(calc(-1 * var(--a))); opacity: .4; }
-  to { transform: rotate(var(--a)) scaleX(1) rotate(calc(-1 * var(--a))); opacity: 1; }
-}
-.ar-fade { animation: ar-fade 260ms ease-out both; }
+/* A new arrow draws itself out from its piece: the line traces its own path (straight,
+   or out and round the corner for a knight), then the head appears as it arrives */
+.ar-grow .ar-shaft { stroke-dasharray: 1 1; animation: ar-draw 380ms cubic-bezier(.35, 0, .2, 1) var(--d, 0ms) both; }
+.ar-grow .ar-head { animation: ar-head 180ms ease-out calc(var(--d, 0ms) + 300ms) both; }
+@keyframes ar-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ar-head { from { opacity: 0; } }
+.ar-fade { animation: ar-fade 260ms ease-out var(--d, 0ms) both; }
 @keyframes ar-fade { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .ar-grow, .ar-fade { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ar-grow, .ar-fade, .ar-grow .ar-shaft, .ar-grow .ar-head { animation: none; } }
 
 /* The "If Black…" row while the coach talks about it */
 .intro-watch.speaking .intro-chip { animation: chip-glow 1.4s ease-in-out infinite; }

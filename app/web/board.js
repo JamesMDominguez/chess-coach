@@ -63,7 +63,7 @@ export function arrowSVG(kind, [x1, y1], [x2, y2], { w = 13, headLen = 38, headW
   const traced = piece ? SHAPES[piece.toLowerCase()].d : [];
   const outline = (cls, extra) => traced.length ? `<g transform="translate(${f(x1 - 46)} ${f(y1 - 46)}) scale(.92)">${traced.map(d =>
     `<path class="${cls} ar-head" d="${d}" stroke-width="${f(3.2 + (2 * rim + extra) / .92)}"/>`).join('')}</g>` : '';
-  const layer = (cls, extra) => `${outline(cls, extra)}<path class="${cls}" d="${shaft}" stroke-width="${f(w + extra)}"/><path class="${cls} ar-head" d="${head}" stroke-width="${f(round + extra)}"/>`;
+  const layer = (cls, extra) => `${outline(cls, extra)}<path class="${cls} ar-shaft" pathLength="1" d="${shaft}" stroke-width="${f(w + extra)}"/><path class="${cls} ar-head" d="${head}" stroke-width="${f(round + extra)}"/>`;
   return `<g class="ar ar-${kind}">${layer('ar-edge', edge)}${layer('ar-body', 0)}</g>`;
 }
 
@@ -188,14 +188,14 @@ export class Board {
       const kind = a.kind || 'hint', piece = this.chess && this.chess.board[from];
       const art = arrowSVG(kind, this.center(from), this.center(to), { from: 6 });
       const box = `M${cx - 50} ${cy - 50}h100v100h-100z`;
-      // A new arrow draws itself out from its piece (stretching along its own line,
-      // so it keeps its width); several new ones come out one after another.
+      // A new arrow draws itself out from its piece, tracing its own path (a knight's
+      // goes straight, then turns); several new ones come out one after another.
       const key = `${from}-${to}-${kind}`;
       const at = born.has(key) ? born.get(key) : t + fresh++ * 110;   // a new one starts a little after the one before
       now.set(key, at);
       const delay = Math.round(at - t);                                  // negative once it's under way
-      const grow = delay > -600 ? ` class="ar-grow" style="--a:${Math.atan2(ty - cy, tx - cx).toFixed(3)}rad;--x:${cx}px;--y:${cy}px;animation-delay:${delay}ms"` : '';
-      under += `<clipPath id="${id}u"><path d="${box}"/></clipPath><g clip-path="url(#${id}u)"><g${grow ? ` class="ar-fade" style="animation-delay:${delay}ms"` : ''}>${arrowSVG(kind, this.center(from), this.center(to), { from: 6, piece })}</g></g>`;
+      const grow = delay > -600 ? ` class="ar-grow" style="--d:${delay}ms"` : '';
+      under += `<clipPath id="${id}u"><path d="${box}"/></clipPath><g clip-path="url(#${id}u)"><g${grow ? ` class="ar-grow ar-fade" style="--d:${delay}ms"` : ''}>${arrowSVG(kind, this.center(from), this.center(to), { from: 6, piece })}</g></g>`;
       over += `<clipPath id="${id}o"><path clip-rule="evenodd" d="M-50 -50H850V850H-50z${box}"/></clipPath><g clip-path="url(#${id}o)"><g${grow}>${art}</g></g>`;
     });
     this.arrowBorn = now;
