@@ -2,7 +2,7 @@
 import { Chess, NAME, sqName, sqIndex } from './chess.js';
 import { NOTES } from './openings-notes.js';
 import { openingIcon, openingBanner } from './opening-art.js';
-import { autoSay, prefetch } from './speech.js';
+import { autoSay, prefetch, narrate, stop as stopSpeech } from './speech.js';
 import { Board } from './board.js';
 import { api, esc, sqText, inTime, topbar, titlePill, showXp, learnSwitch } from './app.js';
 import { OPENINGS, ALL_LINES } from './openings-data.js';
@@ -24,6 +24,7 @@ export async function show(root, args) {
 
 export function leave() {
   epoch++;
+  learnRun++;
   if (keyHandler) window.removeEventListener('keydown', keyHandler);
   keyHandler = null;
 }
@@ -153,11 +154,10 @@ function openLine(id, m) {
   if (keyHandler) window.removeEventListener('keydown', keyHandler);
   keyHandler = e => {
     if (mode !== 'learn') return;
-    if (e.key === 'ArrowRight') step(1);
-    if (e.key === 'ArrowLeft') step(-1);
+    if (e.key === 'ArrowLeft') learnBack();
   };
   window.addEventListener('keydown', keyHandler);
-  if (mode === 'learn') renderLearn();
+  if (mode === 'learn') startLearn();
   else startDrill();
 }
 
@@ -166,12 +166,6 @@ function position(n) {
   let last = null;
   for (const s of sans.slice(0, n)) last = c.move(s);
   return { c, last };
-}
-
-// Learn: step through with notes.
-function step(d) {
-  ply = Math.max(0, Math.min(sans.length, ply + d));
-  renderLearn();
 }
 
 /**
@@ -196,40 +190,115 @@ function visuals(show) {
 }
 const KEY = { bad: 'attacks / aims at', best: 'defends / supports', hint: 'controls / plans' };
 
-function renderLearn() {
+// Learn: you play your side of the line yourself, guided by an arrow; the
+// computer plays the other side. After each move the coach explains it (read
+// aloud when voice is on; narrate() waits for the line to end, or for reading
+// time), then the reply comes. Back takes you to your previous move.
+
+let learnRun = 0;   // bumped to cancel a reply that's waiting (Back, Restart, leaving)
+const noteOf = i => (NOTES[line.id] || [])[i] || ['', '', ''];
+
+function startLearn() {
+  learnRun++;
+  ply = 0;
+  renderLearn();
+  const intro = `Let’s learn the ${line.opening.name}. You play ${line.opening.color === 'w' ? 'White' : 'Black'}: follow the arrows.`;
+  const card = el.querySelector('.learn-note');
+  if (card) { card.dataset.say = intro; autoSay(card); }
+  learnReply();
+}
+
+/** The computer's moves, one at a time, each after the last explanation has had its moment. */
+async function learnReply() {
+  const run = ++learnRun, id = epoch;
+  while (ply < sans.length && !isYours(ply)) {
+    await (ply ? narrate(noteOf(ply - 1)[2]) : new Promise(r => setTimeout(r, 900)));
+    if (run !== learnRun || id !== epoch) return;
+    ply++;
+    renderLearn();
+  }
+  if (ply > 0 && run === learnRun) {   // their move's explanation (or yours, at the end of the line)
+    const card = el.querySelector('.learn-note.latest');
+    if (card) autoSay(card);
+  }
+}
+
+/** Your move in Learn: the line's move goes on (then the reply comes); anything else flashes, and the arrow stays. */
+function learnMove(mv) {
+  if (ply >= sans.length || !isYours(ply)) return false;
+  const { c } = position(ply), want = c.find(sans[ply]), got = c.find(mv);
+  if (!got) return false;
+  if (got.from !== want.from || got.to !== want.to || (got.promotion || '') !== (want.promotion || '')) {
+    board.flash([got.from, got.to], 'bad', 600);
+    renderLearn(`Not that one: in this line you play ${NAME[want.piece.toLowerCase()]} ${want.captured ? 'takes on' : 'to'} ${sqName(want.to)}. Follow the arrow.`);
+    return false;
+  }
+  ply++;
+  renderLearn();
+  const run = ++learnRun;
+  // Your move's explanation, then their reply.
+  narrate(noteOf(ply - 1)[2]).then(() => {
+    if (run !== learnRun) return;
+    if (ply < sans.length && !isYours(ply)) {
+      ply++;
+      renderLearn();
+      learnReply();   // says the reply's note (and plays on if the line has more of their moves)
+    }
+  });
+  return true;
+}
+
+/** Back: to your previous move, so you can play it again. */
+function learnBack() {
+  learnRun++;
+  stopSpeech();
+  let p = Math.max(0, ply - 1);
+  while (p > 0 && !isYours(p)) p--;
+  ply = isYours(p) ? p : 0;
+  renderLearn();
+  if (!isYours(ply)) learnReply();
+}
+
+function renderLearn(miss = '') {
   const { c, last } = position(ply);
-  board.set(c, { lastMove: last, movable: null });
-  const next = sans[ply];
-  const nm = next ? c.find(next) : null;
-  // What the move just played does, drawn on the board; and, when it's your turn, your next move.
-  const [text, show] = ply > 0 ? ((NOTES[line.id] || [])[ply - 1] || ['', '']) : [line.opening.about, ''];
+  const yours = ply < sans.length && isYours(ply);
+  board.set(c, { lastMove: last, movable: yours ? line.opening.color : null });
+  const next = sans[ply], nm = next ? c.find(next) : null;
+  // The last move's note drawn on the board, and the arrow for your next move.
+  const [, show] = ply > 0 ? noteOf(ply - 1) : ['', ''];
   const v = visuals(show);
-  board.arrows([...v.arrows, ...(nm && isYours(ply) ? [{ from: nm.from, to: nm.to, kind: 'line' }] : [])]);
+  board.arrows([...v.arrows, ...(nm && yours ? [{ from: nm.from, to: nm.to, kind: 'line' }] : [])]);
   board.setMarks(v.marks);
   const kinds = [...new Set(v.arrows.map(a => a.kind))];
+  // The last two moves' notes (yours and their reply), newest last.
+  const shown = [ply - 2, ply - 1].filter(i => i >= 0);
+  const notes = shown.map(i => {
+    const m = position(i + 1).last, [text, , say] = noteOf(i);
+    return `<div class="note learn-note ${i === ply - 1 ? 'latest' : 'earlier'}" data-say="${esc(say || '')}">
+      <div class="learn-move">${esc(moveWords(m, i))}</div><p>${sqText(text)}</p></div>`;
+  }).join('');
+  const done = ply >= sans.length;
   const side = el.querySelector('#side');
   side.innerHTML = `${openingBanner(line.opening, line.name)}
-    <div class="card">
-      <div class="note learn-note">
-        ${ply > 0 ? `<div class="learn-move">${esc(moveWords(last, ply - 1))}</div>` : `<div class="learn-move">About this opening</div>`}
-        <p>${sqText(text)}</p>
-        ${kinds.length ? `<div class="learn-key">${kinds.map(k => `<span><i class="k-${k}"></i>${KEY[k]}</span>`).join('')}</div>` : ''}
-        ${nm && isYours(ply) ? `<div class="learn-next"><i class="k-line"></i>Your next move: ${esc(NAME[nm.piece.toLowerCase()])} ${nm.captured ? 'takes on' : 'to'} ${sqName(nm.to)}</div>` : ''}
-      </div>
+    <div class="card learn-card">
+      ${ply === 0 ? `<div class="note learn-note latest"><div class="learn-move">About this opening</div><p>${sqText(line.opening.about)}</p></div>` : notes}
+      ${kinds.length ? `<div class="learn-key">${kinds.map(k => `<span><i class="k-${k}"></i>${KEY[k]}</span>`).join('')}</div>` : ''}
+      ${miss ? `<p class="learn-miss">${esc(miss)}</p>` : ''}
+      ${done ? `<div class="learn-next done">${ic('check')}That’s the whole line. Now play it from memory.</div>`
+        : yours ? `<div class="learn-next"><i class="k-line"></i><b>Your move:</b> ${esc(NAME[nm.piece.toLowerCase()])} ${nm.captured ? 'takes on' : 'to'} ${sqName(nm.to)}. Play it on the board.</div>`
+        : `<div class="learn-next waiting">${line.opening.color === 'w' ? 'Black' : 'White'} is replying…</div>`}
       <div class="row" style="margin-top:12px">
-        <button id="first" title="Back to the start" aria-label="Back to the start">${ic('first')}</button><button id="prev">${ic('prev')}Back</button><button class="primary" id="next" ${ply >= sans.length ? 'disabled' : ''}>Next${ic('next', true)}</button>
-        <span class="muted small">${ply} / ${sans.length} · ← → keys work too</span>
+        ${done ? `<a class="btn primary" href="#openings/${line.id}/drill">${ic('target')}Drill it</a>` : ''}
+        <button id="back" ${ply === 0 ? 'disabled' : ''}>${ic('prev')}Back</button>
+        <button class="ghost" id="restart">${ic('repeat')}Restart</button>
+        <span class="muted small">${ply} / ${sans.length}</span>
       </div>
     </div>
-    <div class="card"><h3>The whole line</h3><p class="line">${movesText(ply)}</p></div>
-    ${ply >= sans.length ? `<div class="card"><p>That’s the line. Now play it from memory.</p><a class="btn primary" href="#openings/${line.id}/drill">${ic('target')}Drill it</a></div>` : ''}`;
-  const spoken = ply > 0 ? ((NOTES[line.id] || [])[ply - 1] || [])[2] : `Let’s learn the ${line.opening.name}. Press Next to begin.`;
-  if (spoken) side.querySelector('.learn-note').dataset.say = spoken;
-  autoSay(side.querySelector('.learn-note'));
-  prefetch(((NOTES[line.id] || [])[ply] || [])[2]);   // the next move's line, ready for Next
-  side.querySelector('#first').onclick = () => { ply = 0; renderLearn(); };
-  side.querySelector('#prev').onclick = () => step(-1);
-  side.querySelector('#next').onclick = () => step(1);
+    <div class="card"><h3>The whole line</h3><p class="line">${movesText(ply)}</p></div>`;
+  prefetch(noteOf(ply)[2]);   // the next move's line, ready when it's played
+  side.querySelector('#back').onclick = learnBack;
+  side.querySelector('#restart').onclick = () => { stopSpeech(); startLearn(); };
+  if (miss) autoSay(Object.assign(document.createElement('div'), { textContent: 'Not that one. Follow the arrow.' }));
   lineTopbar();
 }
 
@@ -268,6 +337,7 @@ async function advance() {
 
 let missed = false;
 function onMove(mv) {
+  if (mode === 'learn') return learnMove(mv);
   if (mode !== 'drill' || ply >= sans.length || !isYours(ply)) return false;
   const { c } = position(ply);
   const want = c.find(sans[ply]);
@@ -316,7 +386,7 @@ function lineTopbar(doneText = null) {
   topbar({
     left: titlePill({ back: '#openings', icon: openingIcon(line.opening), title: esc(line.opening.name), sub: esc(line.name) }),
     mid: `<div class="pillgroup">
-        <button class="tb-btn ${mode === 'learn' ? 'on' : ''}" id="tb-learn" title="Step through the line with notes">${ic('book')}<span class="label">Learn</span></button>
+        <button class="tb-btn ${mode === 'learn' ? 'on' : ''}" id="tb-learn" title="Play the line with arrows and notes">${ic('book')}<span class="label">Learn</span></button>
         <button class="tb-btn ${mode === 'drill' ? 'on' : ''}" id="tb-drill" title="Play your side from memory">${ic('target')}<span class="label">Drill</span></button>
         <span class="sep"></span>
         <span class="status-pill" data-tone="${status[1]}">${esc(status[0])}</span>

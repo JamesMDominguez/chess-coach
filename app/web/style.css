@@ -1157,6 +1157,14 @@ button.see-all.link { background: none !important; border: 0; padding: 0; cursor
 .learn-key span, .learn-next { display: inline-flex; align-items: center; gap: 6px; }
 .learn-key i, .learn-next i { width: 18px; height: 4px; border-radius: 2px; }
 .learn-next { margin-top: 10px; font-size: var(--md-sys-typescale-label-large); font-weight: 600; }
+/* Learn as guided play (openings.js): the last two moves' notes, a miss, your move / their reply / done. */
+.learn-card .learn-note + .learn-note { margin-top: 10px; }
+.learn-note.earlier { opacity: .62; }
+.learn-note.earlier p { font-size: var(--md-sys-typescale-body-medium); }
+.learn-miss { margin: 10px 0 0; color: var(--q-blunder); font-weight: 600; }
+.learn-next.waiting { color: var(--muted); font-weight: 500; }
+.learn-next.done { color: var(--q-good); }
+.learn-next.done svg.i { width: 18px; height: 18px; }
 .k-bad { background: #c8402f; } .k-best { background: #3a9a5b; } .k-hint { background: #2f7fc0; } .k-line { background: var(--md-ref-palette-primary49); }
 
 /* An opening's card (the Openings page, top of a line): the app's own card, with
