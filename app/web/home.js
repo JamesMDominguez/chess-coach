@@ -15,7 +15,7 @@ export async function show(el, args = []) {
   const w = h.week;
   const pz = w.puzzle || { n: 0, ok: 0 };
   const games = h.games;
-  const recent = games.slice(0, 10);
+  const recent = games.slice(0, 10), shown = recent.slice(0, 6);
   const avg = k => { const xs = recent.filter(g => g.analysed); return xs.length ? (xs.reduce((a, g) => a + (g[k] || 0), 0) / xs.length) : null; };
   const blunders = avg('blunders'), accs = recent.filter(g => g.accuracy != null);
   const acc = accs.length ? Math.round(accs.reduce((a, g) => a + g.accuracy, 0) / accs.length) : null;
@@ -23,17 +23,16 @@ export async function show(el, args = []) {
   const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
   el.innerHTML = `<div class="page">
-    <div class="head"><div class="grow"><h1>${hello}</h1>
-      <p class="muted">${h.streak ? `${h.streak}-day streak. Keep it going.` : 'A little practice every day beats a lot once a week.'}</p></div></div>
+    <div class="head"><div class="grow"><h1>${hello}</h1></div></div>
 
     ${goalCard(h.xp)}
 
     <div class="grid three">
       <div class="card">
-        <h3>Puzzles from your mistakes</h3>
+        <h3>Your puzzles</h3>
         <div class="stat">${h.puzzles_due}</div>
-        <p class="muted">${h.puzzles_due ? 'waiting for you today' : h.puzzles_total ? 'nothing due — nice' : 'none yet: play a game or import yours'}</p>
-        <a class="btn ${h.puzzles_due ? 'primary' : ''}" href="${h.puzzles_due ? '#puzzles/solve' : '#puzzles'}">${ic('puzzle')}${h.puzzles_due ? 'Solve them' : 'Open puzzles'}</a>
+        <p class="muted">${h.puzzles_due ? 'due, from your own mistakes' : h.puzzles_total ? 'nothing due — nice' : 'none yet: play a game or import yours'}</p>
+        <a class="btn ${h.puzzles_due ? 'primary' : ''}" href="${h.puzzles_due ? '#puzzles/solve' : '#puzzles'}">${ic('puzzle')}${h.puzzles_due ? `Solve ${Math.min(10, h.puzzles_due)}` : 'Open puzzles'}</a>
       </div>
       <div class="card">
         <h3>Opening lines</h3>
@@ -67,12 +66,11 @@ export async function show(el, args = []) {
               <span class="tbar"><i style="width:${Math.max(6, Math.round(100 * t.count / most))}%"></i></span>
               <span class="tcount">${t.count}</span>
             </a>`).join('')}</div>
-          <div class="note" style="min-height:0;margin-top:12px"><b>Work on: ${esc(themes[0].name.toLowerCase())}.</b> ${esc(themes[0].tip)}</div>
-          <div class="row" style="margin-top:10px"><a class="btn tonal" href="#puzzles/theme/${themes[0].key}">${ic('target')}Practise ${esc(themes[0].short.toLowerCase())} (${themes[0].count})</a></div>` : ''}
+          <div class="row" style="margin-top:12px"><a class="btn tonal" href="#puzzles/theme/${themes[0].key}" title="${esc(themes[0].tip)}">${ic('target')}Practise ${esc(themes[0].short.toLowerCase())} (${themes[0].count})</a></div>` : ''}
       </div>
       <div class="card">
         <h2>Recent games</h2>
-        ${recent.length ? `<div class="list">${recent.map(g => {
+        ${shown.length ? `<div class="list">${shown.map(g => {
           const you = g.user_color === 'white' ? g.white : g.black, opp = g.user_color === 'white' ? g.black : g.white;
           const won = (g.result === '1-0' && g.user_color === 'white') || (g.result === '0-1' && g.user_color === 'black');
           const res = g.result === '1/2-1/2' ? 'Draw' : won ? 'Won' : g.result ? 'Lost' : '';
@@ -93,24 +91,20 @@ function tip(h, blunders) {
   return 'Tip: play a few games against the coach at a level where you win about half the time.';
 }
 
-/** Today's goal: the ring, the streak, Daily practice, the last 5 weeks and this week's XP. */
+/** Today's goal: the ring, the streak, Daily practice and this week's XP (how XP is earned: the heading's tooltip). */
 function goalCard(x) {
   if (!x) return '';
   const pct = Math.min(100, Math.round(100 * x.today / x.goal));
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const maxDay = Math.max(x.goal, ...x.week.map(d => d.xp));
   const dayName = d => days[new Date(d.date + 'T12:00').getDay()];
-  // Calendar: 5 weeks, Monday first, today last.
-  const first = new Date(x.calendar[0].date + 'T12:00').getDay();
-  const pad = (first + 6) % 7;
   return `<div class="card goal-card">
     <div class="goal-main">
       <div class="daily-ring big ${x.done_today ? 'done' : ''}"><svg viewBox="0 0 36 36"><circle class="track" cx="18" cy="18" r="15"/><circle class="fill" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${pct} 100"/></svg>
         <span>${x.done_today ? '🔥' : `${x.today}<small>/${x.goal}</small>`}</span></div>
       <div class="goal-text">
-        <h2>${x.done_today ? 'Goal done for today' : x.today ? `${x.goal - x.today} XP to go today` : 'Today’s goal: ' + x.goal + ' XP'}</h2>
+        <h2 title="Earn XP by solving puzzles (10 each), drilling openings (10), playing the coach (20) and fixing your own mistakes (5). Every 7 days in a row earns a streak freeze.">${x.done_today ? 'Goal done for today' : x.today ? `${x.goal - x.today} XP to go today` : 'Today’s goal: ' + x.goal + ' XP'}</h2>
         <p class="muted">${x.streak ? `🔥 <b>${x.streak}-day streak</b>` : 'Start a streak today'}${x.freezes ? ` · 🧊 ${x.freezes} streak freeze${x.freezes > 1 ? 's' : ''} saved` : ''}${x.best_streak > x.streak ? ` · best ${x.best_streak}` : ''}</p>
-        <p class="small muted">Earn XP by solving puzzles (10 each), drilling openings (10), playing the coach (20) and fixing your own mistakes (5). Every 7 days in a row earns a streak freeze.</p>
         <a class="btn primary" href="#puzzles/daily">${ic('target')}${x.done_today ? 'Practise more' : 'Daily practice'}</a>
       </div>
     </div>
@@ -120,10 +114,6 @@ function goalCard(x) {
         <div class="week-bars">${x.week.map(d => `<div class="wb ${d.xp >= x.goal ? 'met' : ''}" title="${d.date}: ${d.xp} XP">
           <i style="height:${Math.round(100 * d.xp / maxDay)}%"></i><span>${dayName(d)[0]}</span></div>`).join('')}
           <div class="wb-goal" title="Daily goal: ${x.goal} XP" style="bottom:calc(16px + (100% - 16px) * ${(x.goal / maxDay).toFixed(3)})"></div></div>
-      </div>
-      <div>
-        <h3>Last 5 weeks</h3>
-        <div class="cal">${'<i class="pad"></i>'.repeat(pad)}${x.calendar.map((d, i) => `<i class="${d.state || (d.xp ? 'some' : '')} ${i === x.calendar.length - 1 ? 'today' : ''}" title="${d.date}: ${d.xp} XP${d.state === 'frozen' ? ' (streak freeze)' : ''}"></i>`).join('')}</div>
       </div>
     </div>
   </div>`;
@@ -144,18 +134,14 @@ function badgeTile(b, withDesc = true) {
   </div>`;
 }
 
-/** Today's badges card: the latest you've earned and the ones you're closest to. */
+/** Today's badges card: the ones you're closest to (the full shelf is a click away). */
 function badgeCard(list) {
-  const got = list.filter(b => b.earned).sort((a, b) => b.earned - a.earned);
-  const next = list.filter(b => !b.earned).sort((a, b) => (b.have || 0) / b.target - (a.have || 0) / a.target).slice(0, 3);
+  const got = list.filter(b => b.earned).length;
+  const next = list.filter(b => !b.earned).sort((a, b) => (b.have || 0) / b.target - (a.have || 0) / a.target).slice(0, 4);
   return `<div class="card badges-card" style="margin-top:14px">
-    <div class="head" style="margin-bottom:10px"><div class="grow"><h2>Badges</h2>
-      <p class="muted small">${got.length} of ${list.length} earned</p></div>
+    <div class="head" style="margin-bottom:10px"><div class="grow"><h2>Badges <span class="muted small">${got} of ${list.length}</span></h2></div>
       <a class="btn tonal" href="#home/badges">${ic('star')}See all</a></div>
-    <div class="badges-row">
-      ${got.length ? `<div><h3>Latest</h3><div class="badge-grid">${got.slice(0, 4).map(b => badgeTile(b, false)).join('')}</div></div>` : ''}
-      <div><h3>Up next</h3><div class="badge-grid">${next.map(b => badgeTile(b)).join('')}</div></div>
-    </div>
+    <div class="badge-grid">${next.map(b => badgeTile(b)).join('')}</div>
   </div>`;
 }
 

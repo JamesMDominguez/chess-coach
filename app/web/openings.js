@@ -46,32 +46,20 @@ const shortName = l => l.name.split(':')[0];
 
 function list() {
   const due = dueLines();
-  topbar({ left: titlePill({ icon: ic('coach'), title: 'Learn', sub: `${due.length} line${due.length === 1 ? '' : 's'} due` }), mid: learnSwitch('openings') });
+  topbar({ left: titlePill({ icon: ic('coach'), title: 'Learn' }), mid: learnSwitch('openings') });
   const total = ALL_LINES.length, learned = ALL_LINES.filter(known).length;
-  const learning = ALL_LINES.filter(l => started(l) && !known(l)).length, fresh = total - learned - learning;
+  const learning = ALL_LINES.filter(l => started(l) && !known(l)).length;
   const next = ALL_LINES.filter(l => !isDue(l) && started(l)).map(l => progress[l.id].due).sort((a, b) => a - b)[0];
   const firstNew = ALL_LINES.find(l => !started(l));
   el.innerHTML = `<div class="page">
-    <div class="head"><div class="grow"><h1>Openings</h1>
-      <p>Learn a few solid openings for White and Black, then drill them. Lines you know come back less and less often (1, 3, 7, 14 days…); slip up and they come back tomorrow.</p></div></div>
-    <div class="grid three hub-top">
-      <div class="card">
-        <h3>Due today</h3>
-        <div class="stat">${due.length}</div>
-        <p class="muted">${due.length ? `line${due.length > 1 ? 's' : ''} to review` : learned || learning ? (next ? 'all caught up — next ' + inTime(next) : 'all caught up') : 'nothing yet: learn your first line'}</p>
-        ${due.length ? `<a class="btn primary" href="#openings/practice">${ic('target')}Review them</a>`
-          : firstNew ? `<a class="btn" href="#openings/${firstNew.id}/learn">${ic('book')}Learn a new line</a>` : ''}
+    <div class="head"><div class="grow"><h1 title="Learn walks you through a line move by move, with why each move is played. Drill asks you to play it from memory. Lines you know come back less and less often (1, 3, 7, 14 days…); slip up and they come back tomorrow.">Openings</h1></div></div>
+    <div class="card hub-top op-today">
+      <div class="grow">
+        <div class="stat">${due.length ? due.length : learned}<span class="small muted"> ${due.length ? `line${due.length > 1 ? 's' : ''} due` : `of ${total} lines known`}</span></div>
+        <p class="muted">${due.length ? 'ready to review' : learned || learning ? (next ? `${learning} learning · all caught up, next ${inTime(next)}` : `${learning} learning · all caught up`) : 'Learn a line, then drill it from memory.'}</p>
       </div>
-      <div class="card">
-        <h3>Your repertoire</h3>
-        <div class="stat">${learned}<span class="small"> / ${total}</span></div>
-        <p class="muted">lines known · ${learning} learning · ${fresh} new</p>
-        ${firstNew ? `<a class="btn" href="#openings/${firstNew.id}/learn">${ic('play')}Next: ${esc(shortName(firstNew))}</a>` : ''}
-      </div>
-      <div class="card">
-        <h2>Learn, then drill</h2>
-        <p class="muted small">Learn walks you through a line move by move, with why each move is played. Drill asks you to play it from memory. A line counts as known once you still remember it after a few days.</p>
-      </div>
+      ${due.length ? `<a class="btn primary" href="#openings/practice">${ic('target')}Review them</a>` : ''}
+      ${firstNew ? `<a class="btn ${due.length ? '' : 'primary'}" href="#openings/${firstNew.id}/learn">${ic('book')}Learn next: ${esc(shortName(firstNew))}</a>` : ''}
     </div>
     <h2 class="hub-h">Your openings</h2>
     <div class="op-grid">${OPENINGS.map(o => {
@@ -79,12 +67,9 @@ function list() {
       return `<a class="op-card" href="#openings/${first.id}/${started(first) ? 'drill' : 'learn'}" title="${esc(o.about)}">
         ${openingBanner(o, `${k} of ${o.lines.length} lines known`, `<span class="bar op-bar"><i style="width:${Math.round(100 * k / o.lines.length)}%"></i></span>${d ? `<span class="op-due">${d} due</span>` : ''}`)}</a>`;
     }).join('')}</div>
-    <h2 class="hub-h">Your repertoire</h2>
-    <p class="muted" style="margin:-4px 0 14px">One row per opening, one coin per line. New lines open in Learn; after that, a coin drills the line.</p>
-    <div class="card path-progress">
-      <span class="tb-tile">${ic('book')}</span>
-      <div class="grow"><b>Repertoire progress</b> <span class="muted small">· ${learned} of ${total} lines known${learning ? ` · ${learning} learning` : ''}</span>
-        <div class="bar"><i style="width:${Math.round(100 * learned / total)}%"></i></div></div>
+    <div class="path-head">
+      <h2 title="One row per opening, one coin per line. New lines open in Learn; after that, a coin drills the line.">Your repertoire</h2>
+      <div class="bar" title="${learned} of ${total} lines known"><i style="width:${Math.round(100 * learned / total)}%"></i></div>
       <span class="level-pill"><svg viewBox="-1.2 -1.2 2.4 2.4"><path d="${STAR}"/></svg>${learned} / ${total}</span>
     </div>
     <div id="rep-area"></div>

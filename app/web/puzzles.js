@@ -6,7 +6,7 @@ import { pick, explain, lineText, playLine, hintText, THEMES, themeOf, themeCoun
 import { ic } from './icons.js';
 import * as catalog from './catalog.js';
 import { autoSay, prefetch, say, narrate } from './speech.js';
-import { pathHTML, pathProgressHTML, pathState, PATH } from './lessons.js';
+import { pathHTML, pathHeadHTML, pathState, PATH } from './lessons.js';
 import { ALL_LINES } from './openings-data.js';
 import { STRATEGY, STRATEGY_SAY, strategyConcept, strategyVisuals, strategyAfter } from './strategy.js';
 
@@ -119,9 +119,12 @@ async function load() {
   } else data = await api('puzzles');
   // Real tactics first; "find a good plan" puzzles (no one right answer) at the end.
   queue = data.due.slice().sort((a, b) => quiet(conceptKey(a)) - quiet(conceptKey(b)));
+  if (!practice) queue = queue.slice(0, SITTING);   // a sitting of 10 feels doable; "Keep going" brings the next 10
   session = { total: new Set(queue.map(p => p.id)).size, finished: new Set(), right: 0, streak: 0, best: 0 };
   next();
 }
+
+const SITTING = 10;
 
 function next() {
   cur = queue.shift() || null;
@@ -137,9 +140,13 @@ function next() {
     return;
   }
   if (!cur) {
-    el.querySelector('#body').innerHTML = `<div class="card" style="max-width:560px"><h2>All caught up</h2>
-      ${sittingScore()}<p>${data.next_due ? 'The next puzzle comes back ' + inTime(data.next_due) + '.' : 'Nothing else is due.'}</p>
-      <div class="row"><a class="btn primary" href="#puzzles">${ic('prev')}Back to Puzzles</a><a class="btn" href="#play">${ic('pawn')}Play a game</a></div></div>`;
+    const more = Math.max(0, data.due.length - (session ? session.total : 0));
+    el.querySelector('#body').innerHTML = `<div class="card" style="max-width:560px"><h2>${more ? 'Sitting done' : 'All caught up'}</h2>
+      ${sittingScore()}<p>${more ? `${more} more due. Keep going, or come back later.` : data.next_due ? 'The next puzzle comes back ' + inTime(data.next_due) + '.' : 'Nothing else is due.'}</p>
+      <div class="row">${more ? `<button class="primary" id="keep">${ic('puzzle')}Keep going</button>` : ''}
+        <a class="btn ${more ? '' : 'primary'}" href="#puzzles">${ic('prev')}Back to Puzzles</a><a class="btn" href="#play">${ic('pawn')}Play a game</a></div></div>`;
+    const k = el.querySelector('#keep');
+    if (k) k.onclick = () => show(el, ['solve']);
     pageTopbar();
     return;
   }
@@ -434,7 +441,7 @@ function renderSide(result) {
     }
     if (fresh || ['ok', 'also', 'wrong', 'lineWrong', 'hint'].includes(result) || phase === 'shown') autoSay(card);
   });
-  s.innerHTML = body + `<div class="muted small">${practice && practice.single ? '' : practice && (practice.daily || practice.path) ? `${left} to go` : practice ? `${left} more of this kind` : `${left} more due today · ${data.total} puzzles in all`}</div>`;
+  s.innerHTML = body + `<div class="muted small">${practice && practice.single ? '' : practice && (practice.daily || practice.path) ? `${left} to go` : practice ? `${left} more of this kind` : `${left} to go`}</div>`;
   if (wrong) {
     s.querySelector('#try-again').onclick = tryAgain;
     s.querySelector('#show-what').onclick = playRefutation;
@@ -921,30 +928,20 @@ async function hub() {
   const [p, mk, lib] = await Promise.all([api('puzzles'), api('mistakes'), api('library/progress')]);
   if (id !== epoch) return;
   data = p;
-  topbar({ left: titlePill({ icon: ic('coach'), title: 'Learn', sub: `${p.due.length} puzzles due` }), mid: learnSwitch('puzzles') });
-  const b = p.boxes || {};
-  const learning = (b[0] || 0) + (b[1] || 0) + (b[2] || 0) + (b[3] || 0);
+  topbar({ left: titlePill({ icon: ic('coach'), title: 'Learn' }), mid: learnSwitch('puzzles') });
   el.innerHTML = `<div class="page" id="hub">
-    <div class="head"><div class="grow"><h1>Puzzles</h1>
-      <p>Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.</p></div></div>
-    <div class="grid three hub-top">
-      <div class="card">
-        <h3>Due today</h3>
-        <div class="stat">${p.due.length}</div>
-        <p class="muted">${p.due.length ? 'puzzles waiting for you' : p.total ? (p.next_due ? 'all caught up — next ' + inTime(p.next_due) : 'all caught up') : 'none yet: play a game or import yours'}</p>
-        ${p.due.length ? `<a class="btn primary" href="#puzzles/solve">${ic('puzzle')}Solve them</a>` : `<a class="btn" href="#play">${ic('pawn')}Play a game</a>`}
-      </div>
+    <div class="head"><div class="grow"><h1 title="Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.">Puzzles</h1></div></div>
+    <div class="grid two hub-top">
       <div class="card">
         <h3>Your puzzles</h3>
-        <div class="stat">${p.total}</div>
-        <p class="muted">${learning} still learning · ${p.mastered} mastered</p>
-        <a class="btn" href="#puzzles/all">${ic('puzzle')}Browse all</a>
+        <div class="stat">${p.due.length}<span class="small muted"> due of ${p.total}</span></div>
+        <p class="muted">${p.due.length ? 'from your own mistakes, on a review schedule' : p.total ? (p.next_due ? 'all caught up — next ' + inTime(p.next_due) : 'all caught up') : 'none yet: play a game or import yours'}</p>
+        <div class="row">${p.due.length ? `<a class="btn primary" href="#puzzles/solve">${ic('puzzle')}Solve ${Math.min(10, p.due.length)}</a>` : `<a class="btn" href="#play">${ic('pawn')}Play a game</a>`}
+          <a class="btn" href="#puzzles/all">${ic('puzzle')}Browse all</a></div>
       </div>
       <div class="card" id="import"></div>
     </div>
-    <h2 class="hub-h">Your path</h2>
-    <p class="muted" style="margin:-4px 0 14px">Learn one idea at a time. Each step has 5 levels — earn them by solving its puzzles right first time. The next step opens at level 1.</p>
-    ${pathProgressHTML(mk.mistakes, lib)}
+    ${pathHeadHTML(mk.mistakes, lib)}
     <div id="path-area"></div>
   </div>`;
   hubData = { mk: mk.mistakes, lib };
@@ -971,13 +968,13 @@ function renderImport(status) {
   const box = el.querySelector('#import');
   if (!box) return;
   const user = state.settings.chesscom_user || '';
-  box.innerHTML = `<h2>Your Chess.com games</h2>
-    <p class="muted">Bring in your recent games. The coach checks every move you made and turns your mistakes into puzzles.</p>
+  box.innerHTML = `<h3>Chess.com games</h3>
+    <p class="muted">Import your games: your mistakes become puzzles.</p>
     <div class="row" style="margin:12px 0">
       <input type="text" id="user" placeholder="Chess.com username" value="${esc(user)}" style="flex:1">
       <select id="count" aria-label="How many games"><option value="10">Last 10 games</option><option value="25" selected>Last 25 games</option><option value="50">Last 50 games</option></select>
     </div>
-    <button class="primary" id="go">${ic('download')}Import games</button>
+    <button class="tonal" id="go">${ic('download')}Import games</button>
     <div id="istatus" class="muted small" style="margin-top:10px">${status || ''}</div>`;
   box.querySelector('#go').onclick = () => importGames(box.querySelector('#user').value.trim(), +box.querySelector('#count').value);
   pollJobs(false);

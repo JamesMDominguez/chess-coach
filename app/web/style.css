@@ -859,12 +859,13 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 @media (prefers-reduced-motion: reduce) { .xp-pop { animation-duration: 1ms; } .goal.bump { animation: none; } }
 
 /* Today: the goal card. */
-.goal-card { display: grid; grid-template-columns: 1.3fr 1fr; gap: 28px; margin-bottom: 16px; }
-.goal-main { display: flex; gap: 22px; align-items: center; }
+.goal-card { display: grid; grid-template-columns: 1fr minmax(240px, 340px); gap: 28px; align-items: center; margin-bottom: 16px; }
+.goal-main { display: flex; gap: 22px; align-items: center; justify-content: flex-start; }
 .goal-text h2 { margin-bottom: 4px; }
 .goal-text .btn { margin-top: 10px; }
 .daily-ring { position: relative; width: 110px; height: 110px; flex: none; margin: 0 auto; }
 .daily-ring.big { width: 128px; height: 128px; }
+.goal-main .daily-ring { margin: 0; }   /* beside the text here, not centred */
 .daily-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .daily-ring circle { fill: none; stroke-width: 3.2; }
 .daily-ring .track { stroke: color-mix(in srgb, var(--accent) 20%, transparent); }
@@ -873,7 +874,7 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .daily-ring span { position: absolute; inset: 0; display: grid; place-items: center; font: 600 28px/1 var(--serif); }
 .daily-ring span small { font: 500 13px var(--sans); color: var(--muted); }
 .daily-ring.done span { font-size: 40px; }
-.goal-side { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.goal-side { display: grid; grid-template-columns: 1fr; gap: 20px; }
 .week-bars { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 110px; align-items: end; }
 .wb { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
 .wb i { width: 100%; max-width: 22px; min-height: 3px; border-radius: 5px 5px 2px 2px; background: color-mix(in srgb, var(--accent) 45%, transparent); }
@@ -982,6 +983,13 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .path-part-sub { margin: 0 0 4px; }
 .path-progress { display: flex; align-items: center; gap: 14px; padding: 14px 18px; margin-bottom: 8px; }
 .path-progress .bar { height: 10px; margin-top: 8px; }
+/* The path's heading line: title, progress bar, levels pill, steps mastered. */
+.path-head { display: flex; align-items: center; gap: 14px; margin: 28px 0 6px; }
+.path-head h2 { margin: 0; flex: none; }
+.path-head .bar { flex: 1; max-width: 320px; height: 8px; margin: 0; }
+.path-head .level-pill { padding: 4px 10px; font-size: 12px; }
+.op-today { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.op-today p { margin: 2px 0 0; }
 .level-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px; }
 .level-pill svg { width: 14px; height: 14px; fill: currentColor; }
 /* Stars for a path step's level (end of a path session) */

@@ -132,7 +132,8 @@ export function inTime(t) {
 export async function refreshBadge() {
   try {
     const h = await api('home');
-    document.getElementById('nav-due').textContent = h.puzzles_due || '';
+    // The Learn icon's count: a hint there's something due, not a wall of work.
+    document.getElementById('nav-due').textContent = h.puzzles_due > 99 ? '99+' : h.puzzles_due || '';
     if (h.xp) updateGoal(h.xp);
   } catch (e) { /* ignore */ }
 }

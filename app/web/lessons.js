@@ -100,5 +100,18 @@ export function pathProgressHTML(mk, lib) {
   </div>`;
 }
 
+/** The path's heading, with how far along you are on the same line (levels earned, steps mastered). */
+export function pathHeadHTML(mk, lib) {
+  const steps = pathState(mk, lib);
+  const levels = steps.reduce((a, s) => a + Math.min(5, s.level), 0), max = steps.length * 5;
+  const mastered = steps.filter(s => s.level >= 5).length;
+  return `<div class="path-head">
+    <h2 title="Learn one idea at a time. Each step has 5 levels: earn them by solving its puzzles right first time. The next step opens at level 1.">Your path</h2>
+    <div class="bar" title="${levels} of ${max} levels"><i style="width:${Math.round(100 * levels / max)}%"></i></div>
+    <span class="level-pill"><svg viewBox="-1.2 -1.2 2.4 2.4"><path d="${STAR}"/></svg>${levels} / ${max}</span>
+    <span class="muted small">${mastered} of ${steps.length} mastered</span>
+  </div>`;
+}
+
 /** Your puzzle rating for a step (from library puzzles), or the starting 700. */
 const rt = (lib, key) => ((lib && lib.ratings) || {})[key] || { rating: 700, tries: 0, week_ago: 700 };
