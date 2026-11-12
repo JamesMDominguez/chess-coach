@@ -703,10 +703,10 @@ label.field .muted { font-weight: 400; }
    column's height and the move list scrolls inside it. */
 .play-arena > .panel { contain: size; min-height: 420px; }
 .play-arena .moves { flex: 1 1 0; max-height: none; min-height: 80px; align-content: start; overflow: auto; }
-/* Setting up a game: the two cards fill the board's height exactly (the panel spans the
-   name rows above and below the board, so it's inset by theirs), and the ladder scrolls. */
+/* The panel lines up with the board itself: it spans the name rows above and below the
+   board, so it's inset by theirs. Setting up, the two cards fill that height and the ladder scrolls. */
 @media (min-width: 1001px) {
-  .play-arena > .panel:has(> .ladder-card) { padding-block: 36px; }
+  .play-arena > .panel { padding-block: 36px; }
   .play-arena > .panel:has(> .ladder-card) > .card { padding: 18px 22px; }
   .ladder-card { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
   .ladder-card .ladder { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; padding-block: 8px;
