@@ -4,6 +4,10 @@ import { Board, pieceHTML } from './board.js';
 import { api, state, saveSettings, esc, sqText, toast, topbar, titlePill, showXp } from './app.js';
 import { pick, explain, hintText, hintLadder, walk, THEMES, whiteShare, themeOf, winChance, whyNot } from './coach.js';
 import { ic } from './icons.js';
+import { loaderSVG } from './shapemorph.js';
+
+/** The engine's thinking mark: a small shape that morphs and turns (shapemorph). */
+const thinkingShape = () => loaderSVG({ size: 18, label: 'Thinking' });
 import { autoSay, say, narrate, prefetch, stop as stopSpeech } from './speech.js';
 import { ideaOf, strategyPraise, STRATEGY } from './strategy.js';
 
@@ -351,7 +355,7 @@ function render(status) {
   const movable = (!busy && !waiting && !g.over && viewPly === null && userTurn() && !(g.retry && g.retry.revealed)) ? g.userColor : null;
   board.set(c, { lastMove: last, movable });
   const thinking = busy && !userTurn() && !status
-    ? '<span class="thinking-pill"><span class="thinking"><i></i><i></i><i></i></span>Thinking</span>' : '';
+    ? `<span class="thinking-pill"><span class="thinking">${thinkingShape()}</span>Thinking</span>` : '';
   const cap = captured(c), me = g.userColor, them = me === 'w' ? 'b' : 'w';
   el.querySelector('#top').innerHTML = `<span>Computer</span><span class="muted">${esc(levelName(g.level))}</span>${capturedHTML(cap, them)}${thinking}`;
   el.querySelector('#bottom').innerHTML = `<span>You</span><span class="muted">${me === 'w' ? 'White' : 'Black'}</span>${capturedHTML(cap, me)}`;
@@ -530,7 +534,7 @@ function renderCoach({ status, hint, step } = {}) {
   const c = el.querySelector('#coach');
   c.className = 'card coachcard';
   if (hint) { c.innerHTML = `<div class="title">Hint${step ? ` ${Math.min(step, 3)} of 3` : ''}</div><p>${esc(hint)}</p>`; c.dataset.say = hint; queueMicrotask(() => autoSay(c)); return; }
-  if (status) { c.innerHTML = `<div class="title"><span class="thinking"><i></i><i></i><i></i></span> ${esc(status)}</div>`; return; }
+  if (status) { c.innerHTML = `<div class="title"><span class="thinking">${thinkingShape()}</span> ${esc(status)}</div>`; return; }
   if (g.over && viewPly === null) return finishCard(c);
   if (viewPly !== null) {
     if (g.judgments[viewPly]) { showJudgment(viewPly, c); speakCard(c, 'j' + viewPly, c.dataset.say); }

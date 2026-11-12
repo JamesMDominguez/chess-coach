@@ -27,3 +27,5 @@ Software included in the app
 ----------------------------
 Python 3.12 (Python Software Foundation License), built by python-build-standalone
   https://github.com/astral-sh/python-build-standalone
+shapemorph 0.1.0 (MIT), by James Dominguez: the badge shapes and loading shape
+  https://github.com/JamesMDominguez/shapemorph

@@ -4,6 +4,7 @@ import { ALL_LINES } from './openings-data.js';
 import { themeCounts } from './coach.js';
 import { ic } from './icons.js';
 import { listModal } from './modal.js';
+import { shapes, shapeForKey, pathFor, morph, IDENTITY } from './shapemorph.js';
 
 export async function show(el, args = []) {
   if (args[0] === 'badges') return showBadges(el);
@@ -159,14 +160,36 @@ function weekCard(x) {
   </div>`;
 }
 
-/** A badge: its icon in a circle, the name, and what it's for (or how far along you are). */
+/**
+ * Each badge wears its own shape (shapemorph's Material 3 Expressive set),
+ * picked from its id so it is the same everywhere. Pixel shapes are left out:
+ * they are straight-edged and don't morph.
+ */
+const BADGE_SHAPES = IDENTITY.filter(n => !n.startsWith('pixel'));
+const badgeShape = id => shapeForKey(id, 0, BADGE_SHAPES);
+/** What an earned badge turns into under the pointer: soft shapes turn cut, cut ones soft. */
+const hoverShape = name => (['lobed', 'harmonic'].includes(shapes[name].kind) ? shapes.gem : shapes.flower);
+// Drawn in a 100-unit box with room round it for the outline.
+const shapeSVG = name => `<svg class="badge-shape" viewBox="-4 -4 108 108" aria-hidden="true"><path d="${pathFor(shapes[name], 100)}"/></svg>`;
+
+// Earned badges morph to their hover shape and back (one listener for every page).
+for (const [type, over] of [['pointerover', true], ['pointerout', false]]) {
+  document.addEventListener(type, e => {
+    const icon = e.target.closest?.('.badge.got .badge-icon[data-shape]');
+    if (!icon || icon.contains(e.relatedTarget)) return;
+    const name = icon.dataset.shape;
+    morph(icon.querySelector('.badge-shape path'), over ? hoverShape(name) : shapes[name], { size: 100 });
+  });
+}
+
+/** A badge: its icon on its shape, the name, and what it's for (or how far along you are). */
 function badgeTile(b, withDesc = true) {
   const got = !!b.earned;
   const pct = b.have != null ? Math.round(100 * b.have / b.target) : 0;
   const sub = got ? `Earned ${esc(when(b.earned).toLowerCase() === 'today' ? 'today' : when(b.earned))}`
     : b.target > 1 && b.have ? `${b.have} of ${b.target}` : '';
   return `<div class="badge ${got ? 'got' : 'locked'}" title="${esc(b.desc)}">
-    <span class="badge-icon">${ic(b.icon)}</span>
+    <span class="badge-icon" data-shape="${badgeShape(b.id)}">${shapeSVG(badgeShape(b.id))}${ic(b.icon)}</span>
     <b>${esc(b.name)}</b>
     ${withDesc ? `<span class="small muted">${esc(b.desc)}</span>` : ''}
     ${!got && b.target > 1 && b.have ? `<span class="bar"><i style="width:${pct}%"></i></span>` : ''}
