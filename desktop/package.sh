@@ -20,7 +20,7 @@ VENDOR="$HERE/vendor"
 DIST="$HERE/dist"
 APP="$DIST/Chess Coach.app"
 RES="$APP/Contents/Resources"
-VERSION="$(git -C "$ROOT" log -1 --format=%cd --date=format:%Y.%m.%d)"
+VERSION="${VERSION:-$(git -C "$ROOT" log -1 --format=%cd --date=format:%Y.%m.%d)}"   # VERSION=… for a second release the same day
 
 PY_TAG=20261009
 PY_FILE="cpython-3.12.15+${PY_TAG}-aarch64-apple-darwin-install_only.tar.gz"
