@@ -927,7 +927,7 @@ async function hub() {
   data = p;
   topbar({ left: titlePill({ icon: ic('coach'), title: 'Learn' }), mid: learnSwitch('puzzles') });
   el.innerHTML = `<div class="page" id="hub">
-    <div class="head"><div class="grow"><h1 title="Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.">Puzzles</h1></div></div>
+    <div class="page-title"><span class="title-tile">${ic('puzzle')}</span><h1 title="Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.">Puzzles</h1></div>
     ${pathBannerHTML(mk.mistakes, lib, p.due.length)}
     ${pathHeadHTML(mk.mistakes, lib)}
     <div id="path-area"></div>

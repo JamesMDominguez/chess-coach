@@ -52,7 +52,7 @@ function list() {
   const next = ALL_LINES.filter(l => !isDue(l) && started(l)).map(l => progress[l.id].due).sort((a, b) => a - b)[0];
   const firstNew = ALL_LINES.find(l => !started(l));
   el.innerHTML = `<div class="page">
-    <div class="head"><div class="grow"><h1 title="Learn walks you through a line move by move, with why each move is played. Drill asks you to play it from memory. Lines you know come back less and less often (1, 3, 7, 14 days…); slip up and they come back tomorrow.">Openings</h1></div></div>
+    <div class="page-title"><span class="title-tile">${ic('book')}</span><h1 title="Learn walks you through a line move by move, with why each move is played. Drill asks you to play it from memory. Lines you know come back less and less often (1, 3, 7, 14 days…); slip up and they come back tomorrow.">Openings</h1></div>
     <div class="card hub-top op-today">
       <div class="grow">
         <div class="stat">${due.length ? due.length : learned}<span class="small muted"> ${due.length ? `line${due.length > 1 ? 's' : ''} due` : `of ${total} lines known`}</span></div>
