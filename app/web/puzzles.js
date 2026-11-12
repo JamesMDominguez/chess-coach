@@ -8,6 +8,8 @@ import { autoSay, prefetch, say, narrate } from './speech.js';
 import { pathHTML, pathHeadHTML, pathBannerHTML, pathState, PATH } from './lessons.js';
 import { ALL_LINES } from './openings-data.js';
 import { STRATEGY, STRATEGY_SAY, strategyConcept, strategyVisuals, strategyAfter } from './strategy.js';
+import { LESSONS } from './strategy-lessons.js';
+import { runLesson, seenLesson } from './lesson.js';
 
 /** A quiet-move step (no one right answer): find a good plan, or one of the strategy ideas. */
 const quiet = k => k === 'plan' || !!STRATEGY[k];
@@ -46,8 +48,19 @@ export async function show(root, args = []) {
     <div id="body"></div></div>`;
   pageTopbar();
   api('library/progress').then(r => { ratings = r.ratings || {}; if (cur && cur.lib && phase === 'solve' && !tries) renderSide(); }).catch(() => {});
+  // A step with a lesson (strategy-lessons.js) shows it first, the first time (or when asked for).
+  const key = T && T.path;
+  if (key && LESSONS[key] && (!seenLesson(key) || lessonAsked)) {
+    const id = epoch;
+    lessonAsked = false;
+    cur = null;
+    await runLesson(el.querySelector('#body'), { key, name: CONCEPTS[key].name, icon: T.icon, lesson: LESSONS[key], back: T.back });
+    if (id !== epoch) return;
+    pageTopbar();
+  }
   await load();
 }
+let lessonAsked = false;   // the Lesson button: show the step's lesson again, then a fresh sitting
 
 export function leave() { epoch++; window.removeEventListener('keydown', keys); }
 
@@ -478,8 +491,9 @@ function pageTopbar() {
         <button class="icon-btn" id="tb-skip" title="Skip for now" aria-label="Skip" ${solving ? '' : 'disabled'}>${ic('skip')}</button>
         ${pill}
       </div>` : '',
-    right: '',
+    right: T && T.path && LESSONS[T.path] ? `<div class="pillgroup"><button class="tb-btn" id="tb-lesson" title="The lesson for this step">${ic('book')}<span class="label">Lesson</span></button></div>` : '',
   });
+  if (document.getElementById('tb-lesson')) document.getElementById('tb-lesson').onclick = () => { lessonAsked = true; show(el, ['path', T.path]); };
   const $ = id => document.getElementById(id);
   if ($('tb-hint')) {
     $('tb-hint').onclick = giveHint;
