@@ -1243,3 +1243,13 @@ a.intro-chip:hover { background: color-mix(in srgb, var(--accent) 12%, var(--row
 .intro-row.next .row-text > .intro-why { display: block; margin-top: 6px; color: var(--ink); font-size: var(--md-sys-typescale-body-small); line-height: 1.45; }
 .intro-why b { color: var(--accent-text); }
 .intro-card.touring .intro-what { display: none; }
+
+/* A new arrow draws itself out from its piece: stretched from nothing along its own line (it keeps its width) */
+.ar-grow { transform-box: view-box; transform-origin: var(--x) var(--y); animation: ar-grow 420ms cubic-bezier(.2, 0, 0, 1) both; }
+@keyframes ar-grow {
+  from { transform: rotate(var(--a)) scaleX(.02) rotate(calc(-1 * var(--a))); opacity: .4; }
+  to { transform: rotate(var(--a)) scaleX(1) rotate(calc(-1 * var(--a))); opacity: 1; }
+}
+.ar-fade { animation: ar-fade 260ms ease-out both; }
+@keyframes ar-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ar-grow, .ar-fade { animation: none; } }

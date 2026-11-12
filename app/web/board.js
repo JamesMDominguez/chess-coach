@@ -179,16 +179,26 @@ export class Board {
   }
 
   drawArrows() {
-    let under = '', over = '';
+    let under = '', over = '', fresh = 0;
+    // When each arrow first appeared: a redraw (marks, a move) carries on its animation instead of cutting it.
+    const born = this.arrowBorn || new Map(), now = new Map(), t = performance.now();
     this.arrowList.forEach((a, n) => {
       const from = typeof a.from === 'string' ? sqIndex(a.from) : a.from, to = typeof a.to === 'string' ? sqIndex(a.to) : a.to;
-      const [cx, cy] = this.center(from), id = `ac${this.uid}-${n}`;
+      const [cx, cy] = this.center(from), [tx, ty] = this.center(to), id = `ac${this.uid}-${n}`;
       const kind = a.kind || 'hint', piece = this.chess && this.chess.board[from];
       const art = arrowSVG(kind, this.center(from), this.center(to), { from: 6 });
       const box = `M${cx - 50} ${cy - 50}h100v100h-100z`;
-      under += `<clipPath id="${id}u"><path d="${box}"/></clipPath><g clip-path="url(#${id}u)">${arrowSVG(kind, this.center(from), this.center(to), { from: 6, piece })}</g>`;
-      over += `<clipPath id="${id}o"><path clip-rule="evenodd" d="M-50 -50H850V850H-50z${box}"/></clipPath><g clip-path="url(#${id}o)">${art}</g>`;
+      // A new arrow draws itself out from its piece (stretching along its own line,
+      // so it keeps its width); several new ones come out one after another.
+      const key = `${from}-${to}-${kind}`;
+      const at = born.has(key) ? born.get(key) : t + fresh++ * 110;   // a new one starts a little after the one before
+      now.set(key, at);
+      const delay = Math.round(at - t);                                  // negative once it's under way
+      const grow = delay > -600 ? ` class="ar-grow" style="--a:${Math.atan2(ty - cy, tx - cx).toFixed(3)}rad;--x:${cx}px;--y:${cy}px;animation-delay:${delay}ms"` : '';
+      under += `<clipPath id="${id}u"><path d="${box}"/></clipPath><g clip-path="url(#${id}u)"><g${grow ? ` class="ar-fade" style="animation-delay:${delay}ms"` : ''}>${arrowSVG(kind, this.center(from), this.center(to), { from: 6, piece })}</g></g>`;
+      over += `<clipPath id="${id}o"><path clip-rule="evenodd" d="M-50 -50H850V850H-50z${box}"/></clipPath><g clip-path="url(#${id}o)"><g${grow}>${art}</g></g>`;
     });
+    this.arrowBorn = now;
     this.svgUnder.innerHTML = under;
     this.svg.innerHTML = over;
   }
