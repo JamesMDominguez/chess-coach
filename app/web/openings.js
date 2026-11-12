@@ -234,7 +234,7 @@ async function tourIntro() {
   if (live() && g.branches) {   // the "If Black…" row lights up while it's talked about
     intro.chips = true;
     renderIntro();
-    await narrate(`Watch what Black does: ${g.branches.map(b => b.when).join(', or ')}. Each has its own line.`);
+    await narrate(`Watch what ${line.opening.color === 'w' ? 'Black' : 'White'} does: ${g.branches.map(b => b.when).join(', or ')}. Each has its own line.`);
     if (intro) intro.chips = false;
   }
   if (live()) { intro.done = true; renderIntro(); }
@@ -300,7 +300,7 @@ function renderIntro() {
       <span class="row-text"><b>${esc(x.title)}</b><span>${sqText(x.text + (k === at && x.more ? x.more : ''))}</span>${k === at && x.why ? `<span class="intro-why"><b>Why it works:</b> ${sqText(x.why)}</span>` : ''}</span>
     </button>`;
   // What Black might do, and the line for each (this one marked).
-  const branches = g.branches ? `<div class="intro-watch ${intro.chips ? 'speaking' : ''}"><span class="intro-watch-label">If Black…</span>${g.branches.map(b =>
+  const branches = g.branches ? `<div class="intro-watch ${intro.chips ? 'speaking' : ''}"><span class="intro-watch-label">If ${line.opening.color === 'w' ? 'Black' : 'White'}…</span>${g.branches.map(b =>
     b.line === line.id ? `<span class="intro-chip on" title="The line you’re learning">${esc(b.when)}</span>`
       : `<a class="intro-chip" href="#openings/${b.line}/learn" title="Learn this line">${esc(b.when)}</a>`).join('')}</div>` : '';
   // No banner here: the top bar already names the opening, and the guide needs the room.

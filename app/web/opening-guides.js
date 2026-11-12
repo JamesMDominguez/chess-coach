@@ -31,6 +31,15 @@ export const GUIDES = {
     ],
     plan: 'Castle, put a rook behind your centre pawns, and keep looking at f7.',
     planAt: { moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1', show: 'e1+e4 c4>f7 =g1 !f7' },   // the plan played out on the board
+    key: { square: 'd5', title: 'The key square: d5', text: 'Keep Black’s pawn off d5. Your e-pawn and your bishop both guard it.',
+      why: 'Black’s easiest way to free their game is a pawn to d5, hitting your e-pawn and shutting your bishop’s view of f7. While you hold d5, your bishop keeps its aim and Black stays cramped.',
+      sayWhy: 'Black’s pawn on d5 would block your bishop and free their game.',
+      say: 'The key square is d5. Keep Black’s pawn off it.', moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6', show: 'e4+d5 c4+d5 *d5' },
+    branches: [
+      { when: 'copies your bishop', line: 'italian-giuoco' },
+      { when: 'plays the other knight', line: 'italian-quiet' },
+      { when: 'retakes d5 with a knight', line: 'italian-fried' },
+    ],
     watch: 'Black often copies you with a bishop on c5, aiming at your f2.',
   },
   london: {
@@ -82,6 +91,15 @@ export const GUIDES = {
     ],
     plan: 'Castle, put your rooks on the open files, and press on Black’s queenside.',
     planAt: { moves: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6 cxd5 Nxd5 Bxe7 Qxe7 Nxd5 exd5 Rc1', show: 'c1>c7 !c7 f1-d3' },   // the plan played out on the board
+    key: { square: 'e4', title: 'The key square: e4', text: 'Your goal is a pawn on e4 next to the one on d4. Black’s knight and pawn work to stop it.',
+      why: 'Two pawns side by side on d4 and e4 take over the centre and push Black’s pieces back. That’s why Black fights for e4 so hard: once you get it safely, you’re usually the one with more space.',
+      sayWhy: 'Two pawns side by side in the middle take over the centre.',
+      say: 'The key square is e4. Aim to get your pawn there.', moves: 'd4 d5 c4 e6 Nc3 Nf6', show: 'c3+e4 f6>e4 d5>e4 *e4' },
+    branches: [
+      { when: 'turns down the pawn', line: 'qgd' },
+      { when: 'takes the pawn', line: 'qga' },
+      { when: 'holds the pawn with b5', line: 'qg-b5' },
+    ],
     watch: 'Don’t rush to win the pawn back with your queen. Develop first; it isn’t going anywhere.',
   },
   caro: {
@@ -103,6 +121,16 @@ export const GUIDES = {
     ],
     plan: 'Pawn to e6, knights out, castle. Solid first, then hit back with your c-pawn.',
     planAt: { moves: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7 h5 Bh7 Bd3 Bxd3 Qxd3 e6 Bf4 Ngf6 O-O-O Be7', show: 'c6-c5 *c5 c5-d4 e8-g8' },   // the plan played out on the board
+    key: { square: 'c5', title: 'The key square: c5', text: 'When White’s pawn rushes forward, your c-pawn goes to c5 and hits their pawn chain at the base.',
+      why: 'White’s pawns on d4 and e5 lean on each other. The front pawn is strong, but d4 holds it up. Hit d4 with your pawn from c5 and the whole chain starts to wobble.',
+      sayWhy: 'Hit the base of the chain, and the whole chain wobbles.',
+      say: 'The key square is c5. Push there to hit White’s pawn chain.', moves: 'e4 c6 d4 d5 e5 Bf5', show: 'c6-c5 *c5 !d4' },
+    branches: [
+      { when: 'plays the knight out', line: 'caro-classical' },
+      { when: 'pushes to e5', line: 'caro-advance' },
+      { when: 'trades on d5', line: 'caro-exchange' },
+      { when: 'puts the queen on e2', line: 'caro-qe2' },
+    ],
     watch: 'If White pushes their e-pawn past you, attack their pawn chain from the side with c5.',
   },
   e5: {
@@ -124,6 +152,16 @@ export const GUIDES = {
     ],
     plan: 'Back up e5 with your d-pawn, castle, and look for a chance to push d5 later.',
     planAt: { moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O', show: 'd6+e5 c5>f2 =e5 !f2' },   // the plan played out on the board
+    key: { square: 'd5', title: 'The key square: d5', text: 'Your freeing push is the d-pawn to d5. Prepare it, and push when it’s safe.',
+      why: 'A pawn on d5 hits White’s e-pawn, blocks their bishop’s aim at f7, and gives your pieces room. Pushed too early it just gets taken, so get your pieces ready first.',
+      sayWhy: 'It hits their centre and blocks their bishop. Get your pieces ready first.',
+      say: 'The key square is d5. That’s your freeing push.', moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6', show: 'f6+d5 d7-d5 *d5' },
+    branches: [
+      { when: 'plays the Italian', line: 'e5-italian' },
+      { when: 'plays the Spanish', line: 'e5-ruy' },
+      { when: 'opens with d4', line: 'e5-scotch' },
+      { when: 'brings the queen out early', line: 'e5-qh5' },
+    ],
     watch: 'Keep an eye on f7: White’s bishop and queen love to aim there.',
   },
   'qgd-black': {
@@ -145,6 +183,16 @@ export const GUIDES = {
     ],
     plan: 'Castle, bring your light-squared bishop out via b7, and free your game with c5 later.',
     planAt: { moves: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6', show: 'c8-b7 c7-c5 *c5' },   // the plan played out on the board
+    key: { square: 'e4', title: 'The key square: e4', text: 'Keep White’s pawn off e4. Your knight and your pawn both guard it.',
+      why: 'White wants pawns side by side on d4 and e4 to push you back. While your knight and d-pawn hold e4, White’s centre can’t grow, and you have time to develop.',
+      sayWhy: 'Hold e4, and White’s centre can’t grow.',
+      say: 'The key square is e4. Keep White’s pawn off it.', moves: 'd4 d5 c4 e6 Nc3 Nf6', show: 'f6+e4 d5+e4 *e4' },
+    branches: [
+      { when: 'pins your knight', line: 'qgdb-main' },
+      { when: 'trades on d5', line: 'qgdb-exchange' },
+      { when: 'plays the London', line: 'qgdb-london' },
+      { when: 'grabs d5 with the knight', line: 'qgdb-elephant' },
+    ],
     watch: 'Your light-squared bishop is the tricky piece. Plan a way out for it early.',
   },
 };
@@ -167,4 +215,9 @@ export const LINE_INTRO = {
   'qgdb-main': 'This line is the main line with the pin, met with a solid setup.',
   'qgdb-exchange': 'This line is when White trades on d5, which frees your bishop.',
   'qgdb-london': 'This line is when White plays the London against you: hit the centre early.',
+  'italian-fried': 'This line is the trap: when Black takes back on d5 with the knight, a knight sacrifice on f7 drags the king out.',
+  'qg-b5': 'This line is the trap: Black takes your pawn and tries to hold it with b5, and gets punished.',
+  'caro-qe2': 'This line is the trap to avoid: one natural knight move here allows checkmate in one.',
+  'e5-qh5': 'This line is what to do when White’s queen comes out early, aiming at f7.',
+  'qgdb-elephant': 'This line is the trap you set: if White grabs d5 with the knight, you win a piece.',
 };

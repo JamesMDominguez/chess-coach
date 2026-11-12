@@ -15,6 +15,10 @@ export const OPENINGS = [
         id: 'italian-quiet', name: 'Two Knights: the quiet d3 plan',
         moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7 O-O O-O Re1 d6 c3',
       },
+      {
+        id: 'italian-fried', name: 'The Fried Liver: when Black takes back with the knight',
+        moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Qf3+ Ke6 Nc3',
+      },
     ],
   },
   {
@@ -47,6 +51,10 @@ export const OPENINGS = [
         id: 'qga', name: 'Accepted',
         moves: 'd4 d5 c4 dxc4 e3 Nf6 Bxc4 e6 Nf3 c5 O-O a6',
       },
+      {
+        id: 'qg-b5', name: 'The pawn-grab trap: holding the pawn with b5',
+        moves: 'd4 d5 c4 dxc4 e3 b5 a4 c6 axb5 cxb5 Qf3 Nc6 Qxc6+ Bd7',
+      },
     ],
   },
   {
@@ -64,6 +72,10 @@ export const OPENINGS = [
       {
         id: 'caro-exchange', name: 'Exchange: 3.exd5',
         moves: 'e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4 Bg4 Qb3 Qd7',
+      },
+      {
+        id: 'caro-qe2', name: 'The knight-mate trap to avoid',
+        moves: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Qe2 Ndf6',
       },
     ],
   },
@@ -83,6 +95,10 @@ export const OPENINGS = [
         id: 'e5-scotch', name: 'Against the Scotch',
         moves: 'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2 Nd5 c4 Nb6',
       },
+      {
+        id: 'e5-qh5', name: 'Against the early queen (Qh5)',
+        moves: 'e4 e5 Bc4 Nc6 Qh5 g6 Qf3 Nf6',
+      },
     ],
   },
   {
@@ -100,6 +116,10 @@ export const OPENINGS = [
       {
         id: 'qgdb-london', name: 'Against the London',
         moves: 'd4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 e6 Ngf3 Bd6 Bg3 O-O Bd3 b6',
+      },
+      {
+        id: 'qgdb-elephant', name: 'The Elephant Trap',
+        moves: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 cxd5 exd5 Nxd5 Nxd5 Bxd8 Bb4+ Qd2 Bxd2+ Kxd2 Kxd8',
       },
     ],
   },
