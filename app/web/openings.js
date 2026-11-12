@@ -213,6 +213,7 @@ function introStops(g) {
 function startIntro() {
   if (!GUIDES[line.opening.id]) return startLearn();
   intro = { at: -1, done: false };
+  introShown = [];
   renderIntro();
   tourIntro();
 }
@@ -226,7 +227,7 @@ async function tourIntro() {
     if (!live()) return;
     intro.at = k;
     renderIntro();
-    await narrate(words);
+    await Promise.all([narrate(words), introMoving]);   // the line said, and the pieces in place
   }
   if (live() && g.branches) await narrate(`Watch what Black does: ${g.branches.map(b => b.when).join(', or ')}. Each has its own line.`);
   if (live()) { intro.done = true; renderIntro(); }
@@ -244,21 +245,49 @@ function showIdea(k) {
 
 function endIntro() {
   intro = null;
+  introAnim++;
   stopSpeech();
   startLearn();
 }
 
-function renderIntro() {
-  const g = GUIDES[line.opening.id], stops = introStops(g), at = intro.at, stop = stops[at];
-  // The board: the start, a stop's position with its arrows, or where the line ends up.
+/**
+ * Bring the guide's board to the position after `target` (moves from the start),
+ * playing the moves one by one so the pieces slide there, then draw `show`. It
+ * carries on from what's on the board when it can; otherwise it jumps close and
+ * plays the last few. A newer call takes over.
+ */
+let introShown = [], introAnim = 0, introMoving = Promise.resolve();   // the board's moves in progress (the tour waits for them)
+async function showMoves(target, show) {
+  const id = ++introAnim;
+  const same = introShown.length === target.length && introShown.every((m, i) => m === target[i]);
+  const v = visuals(show);
+  if (same) { board.arrows(v.arrows); board.setMarks(v.marks); return; }
+  const follows = introShown.length < target.length && introShown.every((m, i) => m === target[i]);
+  let from = follows ? introShown.length : 0;
+  if (!follows || target.length - from > 6) from = Math.max(from, target.length - 6);   // at most six moves played out
   const c = new Chess();
-  const moves = stop ? (stop.end ? sans : stop.moves.split(' ')) : [];
-  let last = null;
-  for (const m of moves) last = c.move(m);
-  board.set(c, { lastMove: stop && !stop.end ? last : null, movable: null });
-  const v = visuals(stop && !stop.end ? stop.show : '');
+  for (const m of target.slice(0, from)) c.move(m);
+  board.arrows([]);
+  board.setMarks({});
+  if (!follows || from !== introShown.length) board.set(new Chess(c.fen()), { lastMove: null, movable: null });
+  for (let i = from; i < target.length; i++) {
+    await new Promise(r => setTimeout(r, i === from ? 250 : 520));
+    if (id !== introAnim) return;
+    const m = c.move(target[i]);
+    board.set(new Chess(c.fen()), { lastMove: m, movable: null });
+  }
+  introShown = target.slice();
+  await new Promise(r => setTimeout(r, target.length > from ? 300 : 0));
+  if (id !== introAnim) return;
   board.arrows(v.arrows);
   board.setMarks(v.marks);
+}
+
+function renderIntro() {
+  const g = GUIDES[line.opening.id], stops = introStops(g), at = intro.at, stop = stops[at];
+  // The board: the start, a stop's position with its arrows, or where the line ends up,
+  // reached by playing the moves (the pieces slide there), then the arrows.
+  introMoving = showMoves(stop ? (stop.end ? sans : stop.moves.split(' ')) : [], stop && !stop.end ? stop.show : '');
   const row = (k, x) => `<button class="row-card intro-row ${k === at ? 'next' : k < at || intro.done ? 'done' : ''}" data-k="${k}">
       <span class="row-icon">${x.icon}</span>
       <span class="row-text"><b>${esc(x.title)}</b><span>${sqText(x.text + (k === at && x.more ? x.more : ''))}</span></span>

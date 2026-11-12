@@ -119,9 +119,11 @@ async function sayKokoro(words, voice, rate) {
     if (i + 1 < parts.length) next = make(parts[i + 1]);
     const url = URL.createObjectURL(blob);
     audio = new Audio(url);
-    await new Promise(res => { audio.onended = audio.onerror = res; audio.play().catch(res); });
+    // A clip that won't start (the browser refused it) isn't "said": the Mac's voice says the rest.
+    const started = await new Promise(res => { audio.onended = () => res(true); audio.onerror = () => res(false); audio.play().catch(() => res(false)); });
     URL.revokeObjectURL(url);
     if (id !== playId) return;
+    if (!started) { sayMac(parts.slice(i).join(' '), '', rate); return; }
   }
   spoke();
 }
@@ -150,11 +152,19 @@ export function narrate(text) {
   const words = speakable(text), read = 1200 + words.length * 45;
   if (!(state.settings || {}).speech_auto || !words) return new Promise(r => setTimeout(r, read));
   say(text);
+  // A line can't be spoken faster than this (about 30 characters a second, sped up),
+  // so an early "finished" from a voice can't make a walk-through race ahead.
+  const floor = words.length * 33 / (+(state.settings || {}).speech_rate || 1);
   return new Promise(res => {
-    const done = () => { clearTimeout(t); if (waiter === done) waiter = null; res(); };
+    const start = performance.now();
+    const done = () => {
+      clearTimeout(t);
+      if (waiter === done) waiter = null;
+      setTimeout(res, Math.max(0, floor - (performance.now() - start)));
+    };
     const t = setTimeout(done, read * 3 + 5000);   // never hang on a voice that doesn't report back
     waiter = done;
-    waitStart = performance.now();
+    waitStart = start;
   });
 }
 
