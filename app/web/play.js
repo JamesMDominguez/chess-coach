@@ -68,6 +68,8 @@ function setup() {
   board.setOrientation('w');
   board.set(chess, { lastMove: null, movable: null });
   board.arrows([]);
+  const bar = el.querySelector('#evalbar');
+  if (bar) bar.hidden = true;   // the last game's evaluation doesn't belong to a new one
   el.querySelector('#top').innerHTML = '';
   el.querySelector('#bottom').innerHTML = '';
   topbar({ left: titlePill({ icon: ic('pawn'), title: 'New game' }) });
@@ -82,7 +84,7 @@ function setup() {
       <label class="field" title="Ratings are rough. If you win easily, go up a level.">Opponent
         <select id="level">${s.levels.map((l, i) => `<option value="${i + 1}" ${s.level == i + 1 ? 'selected' : ''}>${l.name} · ${l.rating}</option>`).join('')}</select></label></div>
       <div class="ng-go">
-        <label class="row" title="The coach pauses the game when you make a mistake, so you can see why and try again."><input type="checkbox" id="coach" ${s.coach !== false ? 'checked' : ''}> Coach me during the game</label>
+        <label class="row" title="The coach pauses the game when you make a mistake, so you can see why and try again."><input type="checkbox" id="coach" ${s.coach !== false ? 'checked' : ''}> Coach me</label>
         <button class="primary" id="start">${ic('play')}Start game</button>
       </div>
     </div>

@@ -312,12 +312,13 @@ function renderIntro() {
       ${branches || `<p class="intro-line">${sqText(LINE_INTRO[line.id] || '')}</p>`}
       <h3 class="intro-h">The big ideas</h3>
       <div class="rows intro-ideas">${stops.map((x, k) => row(k, x)).join('')}</div>
-      <div class="row" style="margin-top:14px">
+      <div class="row intro-go-row">
         <button class="primary" id="intro-go">${ic('play')}Start playing<kbd>Enter</kbd></button>
         ${intro.done ? `<button class="ghost" id="intro-again">${ic('repeat')}Hear it again</button>` : ''}
       </div>
     </div>`;
   side.querySelectorAll('.intro-row').forEach(b => b.onclick = () => showIdea(+b.dataset.k));
+  side.querySelector('.intro-row.next')?.scrollIntoView({ block: 'nearest' });   // when the list scrolls (short windows), keep the idea being told in view
   side.querySelector('#intro-go').onclick = endIntro;
   const again = side.querySelector('#intro-again');
   if (again) again.onclick = () => { stopSpeech(); intro.done = false; tourIntro(); };

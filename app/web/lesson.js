@@ -76,7 +76,7 @@ export function runLesson(body, { key, name, icon, lesson, back }) {
             ${lesson.points.map((p, k) => row(k, p.title, p.text, `<b>${k + 1}</b>`)).join('')}
             ${row(3, 'Remember', lesson.rule, ic('hint'))}
           </div>
-          <div class="row" style="margin-top:14px">
+          <div class="row intro-go-row">
             <button class="primary" id="lesson-go">${ic('play')}Start puzzles<kbd>Enter</kbd></button>
             ${st.done ? `<button class="ghost" id="lesson-again">${ic('repeat')}Hear it again</button>` : ''}
           </div>
@@ -88,6 +88,7 @@ export function runLesson(body, { key, name, icon, lesson, back }) {
         render();
         narrate(st.at === 3 ? `Remember: ${lesson.rule}` : lesson.points[st.at].say);
       });
+      side.querySelector('.intro-row.next')?.scrollIntoView({ block: 'nearest' });
       side.querySelector('#lesson-go').onclick = finish;
       const again = side.querySelector('#lesson-again');
       if (again) again.onclick = () => { stopSpeech(); st.done = false; tour(); };
