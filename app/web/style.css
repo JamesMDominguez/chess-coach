@@ -1083,9 +1083,9 @@ button.see-all.link { background: none !important; border: 0; padding: 0; cursor
 .path-progress { display: flex; align-items: center; gap: 14px; padding: 14px 18px; margin-bottom: 8px; }
 .path-progress .bar { height: 10px; margin-top: 8px; }
 /* The path's heading line: title, progress bar, levels pill, steps mastered. */
-.path-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 28px 0 14px; }
+/* The pill sits in line with the part banners' pills below (same inset as their padding). */
+.path-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 28px 0 14px; padding-right: 24px; }
 .path-head h2 { margin: 0; }
-.path-head .level-pill { padding: 4px 10px; font-size: 12px; }
 .level-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px; }
 .level-pill svg { width: 14px; height: 14px; fill: currentColor; }
 /* Stars for a path step's level (end of a path session) */
