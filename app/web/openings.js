@@ -222,7 +222,7 @@ function startIntro() {
 async function tourIntro() {
   const run = ++learnRun, id = epoch, g = GUIDES[line.opening.id], stops = introStops(g);
   const live = () => run === learnRun && id === epoch && intro;
-  const steps = [[-1, g.say], ...stops.map((x, k) => [k, x.say])];
+  const steps = [[-1, g.say], ...stops.map((x, k) => [k, x.sayWhy ? `${x.say} ${x.sayWhy}` : x.say])];
   for (const [k, words] of steps) {
     if (!live()) return;
     intro.at = k;
@@ -240,7 +240,7 @@ function showIdea(k) {
   intro.at = k;
   renderIntro();
   const x = introStops(GUIDES[line.opening.id])[k];
-  narrate(x.end ? x.say + x.more : x.say);
+  narrate(x.end ? x.say + x.more : x.sayWhy ? `${x.say} ${x.sayWhy}` : x.say);
 }
 
 function endIntro() {
@@ -290,7 +290,7 @@ function renderIntro() {
   introMoving = showMoves(stop ? (stop.end ? sans : stop.moves.split(' ')) : [], stop && !stop.end ? stop.show : '');
   const row = (k, x) => `<button class="row-card intro-row ${k === at ? 'next' : k < at || intro.done ? 'done' : ''}" data-k="${k}">
       <span class="row-icon">${x.icon}</span>
-      <span class="row-text"><b>${esc(x.title)}</b><span>${sqText(x.text + (k === at && x.more ? x.more : ''))}</span></span>
+      <span class="row-text"><b>${esc(x.title)}</b><span>${sqText(x.text + (k === at && x.more ? x.more : ''))}</span>${k === at && x.why ? `<span class="intro-why"><b>Why it works:</b> ${sqText(x.why)}</span>` : ''}</span>
     </button>`;
   // What Black might do, and the line for each (this one marked).
   const branches = g.branches ? `<div class="intro-watch"><span class="intro-watch-label">If Black…</span>${g.branches.map(b =>
@@ -298,8 +298,9 @@ function renderIntro() {
       : `<a class="intro-chip" href="#openings/${b.line}/learn" title="Learn this line">${esc(b.when)}</a>`).join('')}</div>` : '';
   // No banner here: the top bar already names the opening, and the guide needs the room.
   const side = el.querySelector('#side');
-  side.innerHTML = `<div class="card learn-card intro-card">
-      <p class="learn-move">As ${line.opening.color === 'w' ? 'White' : 'Black'} · ${esc(shortName(line))}</p>
+  // Once the tour is past the overview, its description gives way to the idea and why it works.
+  side.innerHTML = `<div class="card learn-card intro-card ${at >= 0 ? 'touring' : ''}">
+      <p class="learn-move" ${at >= 0 ? `title="${esc(g.what)}"` : ''}>As ${line.opening.color === 'w' ? 'White' : 'Black'} · ${esc(shortName(line))}</p>
       <p class="intro-what">${sqText(g.what)}</p>
       ${branches || `<p class="intro-line">${sqText(LINE_INTRO[line.id] || '')}</p>`}
       <h3 class="intro-h">The big ideas</h3>

@@ -1237,3 +1237,9 @@ a.intro-chip:hover { background: color-mix(in srgb, var(--accent) 12%, var(--row
 .intro-h { margin: 12px 0 6px; }
 .sheet button.row-card.intro-row { padding: 7px 12px; }
 .intro-row:not(.next) .row-text > span { display: none; }
+
+/* The guide's highlighted idea: what to do, then why it works */
+.intro-row .row-text > .intro-why { display: none; }
+.intro-row.next .row-text > .intro-why { display: block; margin-top: 6px; color: var(--ink); font-size: var(--md-sys-typescale-body-small); line-height: 1.45; }
+.intro-why b { color: var(--accent-text); }
+.intro-card.touring .intro-what { display: none; }
