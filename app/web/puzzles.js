@@ -5,7 +5,7 @@ import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, top
 import { pick, explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, hintQuestion, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
 import { ic } from './icons.js';
 import { autoSay, prefetch, say, narrate } from './speech.js';
-import { pathHTML, pathHeadHTML, pathState, PATH } from './lessons.js';
+import { pathHTML, pathHeadHTML, pathBannerHTML, pathState, PATH } from './lessons.js';
 import { ALL_LINES } from './openings-data.js';
 import { STRATEGY, STRATEGY_SAY, strategyConcept, strategyVisuals, strategyAfter } from './strategy.js';
 
@@ -928,6 +928,7 @@ async function hub() {
   topbar({ left: titlePill({ icon: ic('coach'), title: 'Learn' }), mid: learnSwitch('puzzles') });
   el.innerHTML = `<div class="page" id="hub">
     <div class="head"><div class="grow"><h1 title="Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.">Puzzles</h1></div></div>
+    ${pathBannerHTML(mk.mistakes, lib, p.due.length)}
     ${pathHeadHTML(mk.mistakes, lib)}
     <div id="path-area"></div>
   </div>`;

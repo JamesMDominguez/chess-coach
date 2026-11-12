@@ -100,6 +100,37 @@ export function pathProgressHTML(mk, lib) {
   </div>`;
 }
 
+/**
+ * The banner at the top of the Puzzles page: the step you're on (its medallion,
+ * level and how close the next one is) with Continue, and your due puzzles.
+ * due: how many of your own puzzles are due.
+ */
+export function pathBannerHTML(mk, lib, due = 0) {
+  const steps = pathState(mk, lib), st = steps.find(s => s.current);
+  const dueLink = due ? `<a class="see-all" href="#puzzles/solve">${due} due · Solve ${Math.min(10, due)} ${ic('chev', true)}</a>` : '';
+  if (!st) {
+    return `<div class="card attention path-banner"><div class="attention-head">
+      ${medal('gold', ic('crown'))}
+      <div class="grow"><h2>Path complete</h2><p>Every step mastered. Keep sharp with your own puzzles.</p></div>
+      ${dueLink}</div></div>`;
+  }
+  const c = CONCEPTS[st.key], r = rt(lib, st.key);
+  const part = STRATEGY_STEPS.includes(st.key) ? 'Strategy' : 'Tactics';
+  const how = st.level >= 5 ? 'Mastered' : `${st.next} more right answer${st.next > 1 ? 's' : ''} to level ${st.level + 1}`;
+  return `<div class="card attention path-banner"><div class="attention-head">
+      ${medal(st.level ? 'amber' : 'silver', c.icon)}
+      <div class="grow">
+        <p class="path-banner-kicker">${part} · level ${st.level} of 5</p>
+        <h2>Next up: ${esc(c.name)}</h2>
+        <p>${how}${r.tries ? ` · rating ${r.rating}` : ''}</p>
+      </div>
+      <div class="path-banner-go">
+        <a class="btn primary" href="#puzzles/path/${st.key}">${ic('play')}${st.level || st.right ? 'Continue' : 'Start'}</a>
+        ${dueLink}
+      </div>
+    </div></div>`;
+}
+
 /** The path's heading, with how far along you are on the same line (levels earned, steps mastered). */
 export function pathHeadHTML(mk, lib) {
   const steps = pathState(mk, lib);

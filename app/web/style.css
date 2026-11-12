@@ -923,6 +923,12 @@ a.row-card:hover { background: color-mix(in srgb, var(--accent) 6%, var(--row));
 .big-line > span { color: var(--muted); }
 .big-line .side { margin-left: auto; font-weight: 600; color: var(--ink); font-size: var(--md-sys-typescale-body-small); }
 .bar.thick { height: 8px; margin-top: 10px; }
+/* The Puzzles page banner (lessons.js pathBannerHTML): the step you're on, Continue, your due puzzles. */
+.path-banner { margin-bottom: 8px; }
+.path-banner .attention-head { margin-bottom: 0; }
+.path-banner .medal { width: 64px; height: 70px; flex: none; }
+.path-banner-kicker { font-size: var(--md-sys-typescale-label-medium); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--accent-text) !important; margin-bottom: 2px !important; }
+.path-banner-go { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
 .big-sub { margin: 8px 0 0; }
 button.see-all.link { background: none !important; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 600; font-size: var(--md-sys-typescale-body-medium); }
 /* "See all" modal (modal.js), like the ezinputs Recent decisions list. */
