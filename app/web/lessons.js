@@ -9,8 +9,8 @@ import { medal, snakeHTML, STAR } from './snake.js';
 import { STRATEGY_STEPS } from './strategy.js';
 
 export const TACTICS_STEPS = ['hanging', 'save', 'threat', 'fork', 'pin', 'mate', 'win'];
-export const PARTS = [{ name: 'Tactics', sub: 'Spot the forcing move: free pieces, forks, pins, mates.', steps: TACTICS_STEPS },
-  { name: 'Strategy', sub: 'No tactic on the board? Make a plan. Then win the endgame.', steps: STRATEGY_STEPS }];
+export const PARTS = [{ name: 'Tactics', sub: 'Spot the forcing move: free pieces, forks, pins, mates.', icon: 'bolt', steps: TACTICS_STEPS },
+  { name: 'Strategy', sub: 'No tactic on the board? Make a plan. Then win the endgame.', icon: 'c-plan', steps: STRATEGY_STEPS }];
 export const PATH = [...TACTICS_STEPS, ...STRATEGY_STEPS];
 export const LEVELS = [1, 3, 6, 10, 15];
 
@@ -49,8 +49,16 @@ export function pathHTML(mk, lib, opts = {}) {
   const all = pathState(mk, lib);
   return PARTS.map((part, n) => {
     const steps = all.filter(s => part.steps.includes(s.key));
-    return `<div class="path-part"><h3 class="path-part-h"><span>Part ${n + 1}</span>${esc(part.name)}</h3>
-      <p class="muted small path-part-sub">${esc(part.sub)}</p>
+    // The part's banner, like a unit header in a game: as wide as the road below it.
+    const levels = steps.reduce((a, s) => a + Math.min(5, s.level), 0), max = steps.length * 5;
+    const mastered = steps.filter(s => s.level >= 5).length;
+    const w = Math.min(opts.width || 760, 900) - 60;
+    return `<div class="path-part"><div class="part-banner" style="max-width:${w}px">
+        <span class="title-tile">${ic(part.icon)}</span>
+        <div class="grow"><p class="part-kicker">Part ${n + 1} · ${mastered} of ${steps.length} mastered</p>
+          <h3>${esc(part.name)}</h3><p class="muted small">${esc(part.sub)}</p></div>
+        <span class="level-pill" title="${levels} of ${max} levels in this part"><svg viewBox="-1.2 -1.2 2.4 2.4"><path d="${STAR}"/></svg>${levels} / ${max}</span>
+      </div>
       ${partHTML(steps, lib, opts, n === PARTS.length - 1 ? all : null)}</div>`;
   }).join('');
 }
