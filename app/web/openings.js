@@ -206,7 +206,8 @@ function introStops(g) {
   return [
     ...g.ideas.map((x, k) => ({ ...x, icon: `<b>${k + 1}</b>` })),
     ...(g.key ? [{ ...g.key, icon: ic('target') }] : []),
-    { title: 'After the moves', text: g.plan, more: ` Watch out: ${g.watch}`, say: `After the moves: ${g.plan}`, icon: ic('flag'), end: true },
+    { title: 'After the moves', text: g.plan, more: ` Watch out: ${g.watch}`, say: `After the moves: ${g.plan}`, icon: ic('flag'), end: true,
+      moves: g.planAt ? g.planAt.moves : null, show: g.planAt ? g.planAt.show : '' },   // the plan, played out on the board
   ];
 }
 
@@ -230,7 +231,12 @@ async function tourIntro() {
     renderIntro();
     await Promise.all([narrate(words), introMoving]);   // the line said, and the pieces in place
   }
-  if (live() && g.branches) await narrate(`Watch what Black does: ${g.branches.map(b => b.when).join(', or ')}. Each has its own line.`);
+  if (live() && g.branches) {   // the "If Black…" row lights up while it's talked about
+    intro.chips = true;
+    renderIntro();
+    await narrate(`Watch what Black does: ${g.branches.map(b => b.when).join(', or ')}. Each has its own line.`);
+    if (intro) intro.chips = false;
+  }
   if (live()) { intro.done = true; renderIntro(); }
 }
 
@@ -288,13 +294,13 @@ function renderIntro() {
   const g = GUIDES[line.opening.id], stops = introStops(g), at = intro.at, stop = stops[at];
   // The board: the start, a stop's position with its arrows, or where the line ends up,
   // reached by playing the moves (the pieces slide there), then the arrows.
-  introMoving = showMoves(stop ? (stop.end ? sans : stop.moves.split(' ')) : [], stop && !stop.end ? stop.show : '');
+  introMoving = showMoves(stop ? (stop.moves ? stop.moves.split(' ') : sans) : [], stop ? stop.show || '' : '');
   const row = (k, x) => `<button class="row-card intro-row ${k === at ? 'next' : k < at || intro.done ? 'done' : ''}" data-k="${k}">
       <span class="row-icon">${x.icon}</span>
       <span class="row-text"><b>${esc(x.title)}</b><span>${sqText(x.text + (k === at && x.more ? x.more : ''))}</span>${k === at && x.why ? `<span class="intro-why"><b>Why it works:</b> ${sqText(x.why)}</span>` : ''}</span>
     </button>`;
   // What Black might do, and the line for each (this one marked).
-  const branches = g.branches ? `<div class="intro-watch"><span class="intro-watch-label">If Black…</span>${g.branches.map(b =>
+  const branches = g.branches ? `<div class="intro-watch ${intro.chips ? 'speaking' : ''}"><span class="intro-watch-label">If Black…</span>${g.branches.map(b =>
     b.line === line.id ? `<span class="intro-chip on" title="The line you’re learning">${esc(b.when)}</span>`
       : `<a class="intro-chip" href="#openings/${b.line}/learn" title="Learn this line">${esc(b.when)}</a>`).join('')}</div>` : '';
   // No banner here: the top bar already names the opening, and the guide needs the room.

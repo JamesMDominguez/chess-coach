@@ -6,6 +6,8 @@
 // Each idea: { title, text (on screen), say (spoken, short), why / sayWhy (why it
 // works, on screen and spoken), moves (from the start, SAN, the position to show),
 // show (board marks, as in openings-notes.js) }.
+// planAt: the position the plan leads to (moves from the start) and its marks,
+// played out on the board at "After the moves".
 // Optional: key (the opening's key square, an idea of its own) and branches
 // (what Black might do → the line that handles it, shown as "If Black …").
 
@@ -28,6 +30,7 @@ export const GUIDES = {
         say: 'Three: push c3, then d4, for a big centre.', moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3', show: 'c3-d4 *d4 =e4' },
     ],
     plan: 'Castle, put a rook behind your centre pawns, and keep looking at f7.',
+    planAt: { moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1', show: 'e1+e4 c4>f7 =g1 !f7' },   // the plan played out on the board
     watch: 'Black often copies you with a bishop on c5, aiming at your f2.',
   },
   london: {
@@ -57,6 +60,7 @@ export const GUIDES = {
       { when: 'brings the queen to b6', line: 'london-qb6' },
     ],
     plan: 'Castle, slide the bishop back if Black offers a trade, hop your knight into e5, then push your f-pawn to attack.',
+    planAt: { moves: 'd4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2 Bd6 Bg3 O-O Bd3 b6 O-O Bb7 Ne5', show: 'e5>f7 e5>c6 f2-f4 *e5' },   // the plan played out on the board
     watch: 'If the queen goes after your b2 pawn early, it may be walking into a trap.',
   },
   qg: {
@@ -77,6 +81,7 @@ export const GUIDES = {
         say: 'Three: if Black takes, win the pawn back with your bishop.', moves: 'd4 d5 c4 dxc4 e3', show: 'f1>c4 !c4' },
     ],
     plan: 'Castle, put your rooks on the open files, and press on Black’s queenside.',
+    planAt: { moves: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6 cxd5 Nxd5 Bxe7 Qxe7 Nxd5 exd5 Rc1', show: 'c1>c7 !c7 f1-d3' },   // the plan played out on the board
     watch: 'Don’t rush to win the pawn back with your queen. Develop first; it isn’t going anywhere.',
   },
   caro: {
@@ -97,6 +102,7 @@ export const GUIDES = {
         say: 'Three: get your bishop out before e6.', moves: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5', show: 'f5>e4 !e4 *e6' },
     ],
     plan: 'Pawn to e6, knights out, castle. Solid first, then hit back with your c-pawn.',
+    planAt: { moves: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7 h5 Bh7 Bd3 Bxd3 Qxd3 e6 Bf4 Ngf6 O-O-O Be7', show: 'c6-c5 *c5 c5-d4 e8-g8' },   // the plan played out on the board
     watch: 'If White pushes their e-pawn past you, attack their pawn chain from the side with c5.',
   },
   e5: {
@@ -117,6 +123,7 @@ export const GUIDES = {
         say: 'Three: bishop out, then castle.', moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5', show: 'c5>f2 !f2 e8-g8' },
     ],
     plan: 'Back up e5 with your d-pawn, castle, and look for a chance to push d5 later.',
+    planAt: { moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O', show: 'd6+e5 c5>f2 =e5 !f2' },   // the plan played out on the board
     watch: 'Keep an eye on f7: White’s bishop and queen love to aim there.',
   },
   'qgd-black': {
@@ -137,6 +144,7 @@ export const GUIDES = {
         say: 'Three: unpin with the bishop, then castle.', moves: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7', show: 'e7+f6 =f6 e8-g8' },
     ],
     plan: 'Castle, bring your light-squared bishop out via b7, and free your game with c5 later.',
+    planAt: { moves: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6', show: 'c8-b7 c7-c5 *c5' },   // the plan played out on the board
     watch: 'Your light-squared bishop is the tricky piece. Plan a way out for it early.',
   },
 };

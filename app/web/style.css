@@ -1253,3 +1253,11 @@ a.intro-chip:hover { background: color-mix(in srgb, var(--accent) 12%, var(--row
 .ar-fade { animation: ar-fade 260ms ease-out both; }
 @keyframes ar-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ar-grow, .ar-fade { animation: none; } }
+
+/* The "If Black…" row while the coach talks about it */
+.intro-watch.speaking .intro-chip { animation: chip-glow 1.4s ease-in-out infinite; }
+.intro-watch.speaking .intro-chip:nth-of-type(2) { animation-delay: .2s; }
+.intro-watch.speaking .intro-chip:nth-of-type(3) { animation-delay: .4s; }
+.intro-watch.speaking .intro-chip:nth-of-type(4) { animation-delay: .6s; }
+@keyframes chip-glow { 50% { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .intro-watch.speaking .intro-chip { animation: none; background: var(--accent-soft); } }
