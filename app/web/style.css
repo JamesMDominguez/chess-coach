@@ -1074,8 +1074,6 @@ button.see-all.link { background: none !important; border: 0; padding: 0; cursor
 .path-head h2 { margin: 0; flex: none; }
 .path-head .bar { flex: 1; max-width: 320px; height: 8px; margin: 0; }
 .path-head .level-pill { padding: 4px 10px; font-size: 12px; }
-.op-today { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.op-today p { margin: 2px 0 0; }
 .level-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px; }
 .level-pill svg { width: 14px; height: 14px; fill: currentColor; }
 /* Stars for a path step's level (end of a path session) */

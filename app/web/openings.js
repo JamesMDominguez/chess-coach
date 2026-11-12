@@ -53,14 +53,7 @@ function list() {
   const firstNew = ALL_LINES.find(l => !started(l));
   el.innerHTML = `<div class="page">
     <div class="page-title"><span class="title-tile">${ic('book')}</span><h1 title="Learn walks you through a line move by move, with why each move is played. Drill asks you to play it from memory. Lines you know come back less and less often (1, 3, 7, 14 days…); slip up and they come back tomorrow.">Openings</h1></div>
-    <div class="card hub-top op-today">
-      <div class="grow">
-        <div class="stat">${due.length ? due.length : learned}<span class="small muted"> ${due.length ? `line${due.length > 1 ? 's' : ''} due` : `of ${total} lines known`}</span></div>
-        <p class="muted">${due.length ? 'ready to review' : learned || learning ? (next ? `${learning} learning · all caught up, next ${inTime(next)}` : `${learning} learning · all caught up`) : 'Learn a line, then drill it from memory.'}</p>
-      </div>
-      ${due.length ? `<a class="btn primary" href="#openings/practice">${ic('target')}Review them</a>` : ''}
-      ${firstNew ? `<a class="btn ${due.length ? '' : 'primary'}" href="#openings/${firstNew.id}/learn">${ic('book')}Learn next: ${esc(shortName(firstNew))}</a>` : ''}
-    </div>
+    ${openingsBanner(due, firstNew, learned, total, next)}
     <div class="path-head">
       <h2 title="One row per opening, one coin per line. New lines open in Learn; after that, a coin drills the line.">Your repertoire</h2>
       <div class="bar" title="${learned} of ${total} lines known"><i style="width:${Math.round(100 * learned / total)}%"></i></div>
@@ -69,6 +62,45 @@ function list() {
     <div id="rep-area"></div>
   </div>`;
   renderRepertoire();
+}
+
+/**
+ * The banner at the top (like Puzzles'): what to do next with your openings.
+ * Lines due → review them; otherwise the next new line to learn, with its
+ * opening's medallion; once every line is known, the repertoire is complete.
+ */
+function openingsBanner(due, firstNew, learned, total, next) {
+  const tally = `${learned} of ${total} lines known`;
+  const learnLink = l => `<a class="see-all" href="#openings/${l.id}/learn">Learn next: ${esc(shortName(l))} ${ic('chev', true)}</a>`;
+  let icon, kind, kicker, title, sub, go, also = '';
+  if (due.length) {
+    const o = due[0].opening;
+    [icon, kind, kicker] = [openingIcon(o), 'amber', `Review · ${o.name}`];
+    title = `Review ${due.length} line${due.length > 1 ? 's' : ''}`;
+    sub = `Play ${due.length > 1 ? 'them' : 'it'} from memory · ${tally}`;
+    go = `<a class="btn primary" href="#openings/practice">${ic('play')}Review</a>`;
+    if (firstNew) also = learnLink(firstNew);
+  } else if (firstNew) {
+    const o = firstNew.opening, k = o.lines.findIndex(l => l.id === firstNew.id);
+    [icon, kind, kicker] = [openingIcon(o), learned ? 'amber' : 'silver', `As ${o.color === 'w' ? 'White' : 'Black'} · ${o.name} · line ${k + 1} of ${o.lines.length}`];
+    title = `Next up: ${shortName(firstNew)}`;
+    sub = learned ? `${tally}${next ? ` · next review ${inTime(next)}` : ''}` : 'Learn it move by move, then drill it from memory';
+    go = `<a class="btn primary" href="#openings/${firstNew.id}/learn">${ic('book')}Learn</a>`;
+  } else {
+    [icon, kind, kicker] = [ic('crown'), 'gold', 'Repertoire'];
+    title = 'Every line known';
+    sub = next ? `Next review ${inTime(next)}` : 'Keep them fresh with reviews';
+    go = '';
+  }
+  return `<div class="card attention path-banner"><div class="attention-head">
+      ${medal(kind, icon)}
+      <div class="grow">
+        <p class="path-banner-kicker">${esc(kicker)}</p>
+        <h2>${esc(title)}</h2>
+        <p>${esc(sub)}</p>
+      </div>
+      <div class="path-banner-go">${go}${also}</div>
+    </div></div>`;
 }
 
 function renderRepertoire() {
