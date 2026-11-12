@@ -80,7 +80,7 @@ function themeRow(t, most) {
 }
 
 /** A row in a section: an icon in a circle, a title and a line under it, something on the right, and › when it opens something. */
-function rowCard({ href = '', icon, title, sub = '', right = '', bar = null, tip = '', cls = '' }) {
+export function rowCard({ href = '', icon, title, sub = '', right = '', bar = null, tip = '', cls = '' }) {
   const tag = href ? 'a' : 'div';
   return `<${tag} class="row-card ${cls}" ${href ? `href="${href}"` : ''} ${tip ? `title="${esc(tip)}"` : ''}>
     <span class="row-icon">${ic(icon)}</span>

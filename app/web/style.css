@@ -1319,3 +1319,14 @@ a.intro-chip:hover { background: color-mix(in srgb, var(--accent) 12%, var(--row
 .intro-watch.speaking .intro-chip:nth-of-type(4) { animation-delay: .6s; }
 @keyframes chip-glow { 50% { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .intro-watch.speaking .intro-chip { animation: none; background: var(--accent-soft); } }
+
+/* Puzzles home: the two ways to practise like a real game (Mixed, Is it safe?), side by side. */
+.practice-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 18px; }
+.row-card.locked { opacity: .6; }
+.row-card.locked .row-icon svg.i .duo { opacity: 0; }
+/* Is it safe?: the two answers, the same size. */
+.check-buttons { margin-top: 14px; }
+.check-buttons button { flex: 1; justify-content: center; }
+.sheet button.danger { background: color-mix(in srgb, var(--q-blunder) 14%, transparent); border-color: transparent; color: var(--q-blunder); }
+.mixed-was { margin: 2px 0 6px; }
+.mixed-done .rows { max-width: 380px; margin: 12px auto 0; text-align: left; }

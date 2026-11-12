@@ -9,6 +9,9 @@ import { pathHTML, pathHeadHTML, pathBannerHTML, pathState, PATH } from './lesso
 import { ALL_LINES } from './openings-data.js';
 import { STRATEGY, STRATEGY_SAY, strategyConcept, strategyVisuals, strategyAfter } from './strategy.js';
 import { LESSONS } from './strategy-lessons.js';
+import { rowCard } from './home.js';
+import * as checks from './checks.js';
+import { TACTICS_STEPS } from './lessons.js';
 import { runLesson, seenLesson } from './lesson.js';
 
 /** A quiet-move step (no one right answer): find a good plan, or one of the strategy ideas. */
@@ -29,12 +32,16 @@ export async function show(root, args = []) {
   if (args[0] === 'all') { location.replace('#puzzles'); return; }   // the old catalog: the path has it all now
   if (!args[0] || args[0] === 'lessons') { practice = null; cur = null; return hub(); }              // the Puzzles home page (#puzzles)
   if (args[0] === 'lesson') { location.replace('#puzzles'); return; }   // the old step page: the path has it all now
+  checks.leave();
+  if (args[0] === 'check') { window.removeEventListener('keydown', keys); cur = null; return checks.show(root); }   // Is it safe? (checks.js)
   practice = args[0] === 'theme' && THEMES[args[1]]
     ? { ...THEMES[args[1]], back: '#puzzles', icon: ic('target'), match: p => themeKey(p) === args[1] }
     : args[0] === 'path' && CONCEPTS[args[1]]   // a step of the path: up to 5 puzzles that count toward its levels
     ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, path: args[1], back: '#puzzles', icon: ic('coach'), match: p => conceptKey(p) === args[1] }
     : args[0] === 'daily'            // Daily practice: due puzzles + your weakest concept, then a summary
     ? { name: 'Daily practice', short: 'Daily practice', tip: '', daily: true, back: '#home', icon: ic('target'), match: () => true }
+    : args[0] === 'mixed'            // Mixed: puzzles from every open step, nothing says which
+    ? { name: 'Mixed puzzles', short: 'Mixed', tip: '', mixed: true, back: '#puzzles', icon: ic('shuffle'), match: () => true }
     : args[0] === 'concept' && CONCEPTS[args[1]]
     ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, back: '#puzzles', icon: ic('coach'), match: p => conceptKey(p) === args[1] }
     : null;
@@ -62,7 +69,7 @@ export async function show(root, args = []) {
 }
 let lessonAsked = false;   // the Lesson button: show the step's lesson again, then a fresh sitting
 
-export function leave() { epoch++; window.removeEventListener('keydown', keys); }
+export function leave() { epoch++; window.removeEventListener('keydown', keys); checks.leave(); }
 
 /**
  * Keyboard: Space tries again after a wrong move (or goes to the next puzzle once
@@ -112,6 +119,12 @@ async function load() {
     const extra = weakest ? all.mistakes.filter(x => conceptKey(x) === weakest[0] && !dueIds.has(x.id) && x.box < 4).slice(0, due.length ? 2 : 8) : [];
     extra.forEach(x => { x.extra = true; });
     data = { due: [...due, ...extra], total: due.length + extra.length, boxes: {}, mastered: 0, weakest: weakest && weakest[0], next_due: p.next_due };
+  } else if (practice && practice.mixed) {
+    const [all, lib] = await Promise.all([api('mistakes'), api('library/progress')]);
+    const open = pathState(all.mistakes, lib).filter(st => !st.locked && st.total).map(st => st.key);
+    const r = await api(`library/mixed?n=${SITTING}&steps=${open.join(',')}`);
+    const mine = r.puzzles.map(libPuzzle);
+    data = { due: mine, total: mine.length, boxes: {}, mastered: 0 };
   } else if (practice && practice.path) {
     const now = Date.now() / 1000, all = (await api('mistakes')).mistakes;
     const own = all.filter(practice.match).sort((a, b) => (b.due <= now) - (a.due <= now) || a.box - b.box || a.created - b.created);
@@ -127,8 +140,8 @@ async function load() {
     const mk = (await api('mistakes')).mistakes.filter(practice.match);
     data = { due: mk, total: mk.length, boxes: {}, mastered: 0 };
   } else data = await api('puzzles');
-  // Real tactics first; "find a good plan" puzzles (no one right answer) at the end.
-  queue = data.due.slice().sort((a, b) => quiet(conceptKey(a)) - quiet(conceptKey(b)));
+  // Real tactics first; "find a good plan" puzzles (no one right answer) at the end. Mixed stays mixed.
+  queue = practice && practice.mixed ? data.due.slice() : data.due.slice().sort((a, b) => quiet(conceptKey(a)) - quiet(conceptKey(b)));
   if (!practice) queue = queue.slice(0, SITTING);   // a sitting of 10 feels doable; "Keep going" brings the next 10
   session = { total: new Set(queue.map(p => p.id)).size, finished: new Set(), right: 0, streak: 0, best: 0 };
   next();
@@ -142,6 +155,7 @@ function next() {
   phase = 'solve';
   if (!cur && practice && practice.daily) { dailyDone(); return; }
   if (!cur && practice && practice.path) { pathDone(); return; }
+  if (!cur && practice && practice.mixed) { mixedDone(); return; }
   if (!cur && practice) {
     el.querySelector('#body').innerHTML = `<div class="card" style="max-width:560px"><h2>Done</h2>
       ${sittingScore()}<p>${practice.single ? 'That’s the one.' : `You’ve been through all ${data.total} of these. The idea to keep in mind: ${esc(practice.tip)}`}</p>
@@ -170,10 +184,17 @@ function next() {
   board.arrows([]);
   board.setMarks({});
   board.set(c, { lastMove: prevMove(cur), movable: c.turn });
-  drawVisuals();
+  if (!hidden()) drawVisuals();
   if (cur.playout) startPlay();
   renderSide();
 }
+
+/** In a mixed sitting the idea stays hidden until the puzzle is over (you'd have no label in a game). */
+const hidden = () => !!(practice && practice.mixed) && (phase === 'solve' || phase === 'line');
+const WAS = { hanging: 'It was a free piece.', fork: 'It was a fork.', pin: 'It was a pin.', mate: 'It was a checkmate.', win: 'There was material to win.',
+  save: 'Your piece needed saving.', threat: 'Their threat needed stopping.' };
+const MIXED_PROMPT = ['Your move. Is there a tactic here, or is it a quiet position?', 'Your move. Look at checks, captures and threats, for both sides. Then decide.',
+  'What’s going on here? Find the best move.'];
 
 /** The puzzle's picture: attackers/defenders or the last move's threat (see puzzleVisuals). */
 function drawVisuals() {
@@ -238,6 +259,30 @@ async function pathDone() {
       </div>
     </div>`;
   el.querySelector('#again').onclick = () => show(el, ['path', key]);
+  pageTopbar();
+}
+
+/** The end of a mixed sitting: how you did on each kind, and the one to practise. */
+function mixedDone() {
+  const kinds = Object.entries((session && session.kinds) || {});
+  const done = session ? session.finished.size : 0, right = session ? session.right : 0;
+  const name = k => k === 'quiet' ? 'Quiet positions' : CONCEPTS[k].name;
+  const icon = k => k === 'quiet' ? 'c-plan' : 'c-' + k;
+  const weak = kinds.filter(([, v]) => v.right < v.n).sort((a, b) => (a[1].right / a[1].n) - (b[1].right / b[1].n))[0];
+  const weakHref = weak ? (weak[0] === 'quiet' ? '#puzzles/path/develop' : `#puzzles/path/${weak[0]}`) : '';
+  el.querySelector('#body').innerHTML = `<div class="card daily-done mixed-done">
+      <span class="tb-tile lesson-icon" style="width:64px;height:64px;font-size:32px">${ic('shuffle')}</span>
+      <h2>${done && right === done ? 'Perfect!' : 'Sitting done'}</h2>
+      <p>${right}/${done} right first time${session && session.xp ? ` · +${session.xp} XP` : ''}</p>
+      <div class="rows">${kinds.sort((a, b) => b[1].n - a[1].n).map(([k, v]) => rowCard({ icon: icon(k), title: name(k),
+        sub: `${v.right} of ${v.n} spotted`, right: `<span class="pill ${v.right === v.n ? 'won' : v.right ? '' : 'lost'}">${v.right === v.n ? 'All' : v.right ? 'Some' : 'Missed'}</span>` })).join('')}</div>
+      <div class="row" style="justify-content:center;margin-top:12px">
+        ${weak ? `<a class="btn primary" href="${weakHref}">${ic('target')}Practise ${esc(name(weak[0]).toLowerCase())}</a>` : ''}
+        <button class="${weak ? '' : 'primary'}" id="again">${ic('shuffle')}Another 10</button>
+        <a class="btn" href="#puzzles">${ic('prev')}Back to Puzzles</a>
+      </div>
+    </div>`;
+  el.querySelector('#again').onclick = () => show(el, ['mixed']);
   pageTopbar();
 }
 
@@ -373,7 +418,7 @@ const doneLine = (p, c, n = 1) => `${pick(['Nice!', 'Yes!', 'Got it!'], String(p
 function spokenFor(concept, result) {
   const k = concept.key, seed = String(cur.id) + tries;
   if (hintLevel && (!result || result === 'hint') && (phase === 'solve' || phase === 'line')) return hintLines(concept)[hintLevel - 1];
-  if (phase === 'solve' && !result) return startLine(cur, concept);
+  if (phase === 'solve' && !result) return hidden() ? pick(['Your move. What’s going on here?', 'Tactic, or a quiet move? You decide.', 'Have a good look. Your move.'], String(cur.id)) : startLine(cur, concept);
   if ((result === 'wrong' || result === 'lineWrong') && wrong) return `${wrong.why.say} Try again.`;
   if (result === 'wrong') return 'Not quite. Try again.';
   if (result === 'lineGood') return pick(['Good, keep going.', 'Yes, next move.'], seed + line.done);
@@ -390,22 +435,22 @@ function renderSide(result) {
   const s = el.querySelector('#side');
   if (!s) return;   // you've left the puzzle (a late answer from the server)
   const concept = conceptOf(cur);
-  const chip = `<span class="concept-chip">${concept.icon} ${esc(concept.name)}</span>`;
+  const chip = hidden() ? `<span class="concept-chip">${ic('shuffle')} Mixed</span>` : `<span class="concept-chip">${concept.icon} ${esc(concept.name)}</span>`;
   const diff = cur.lib ? difficultyChip(cur) : '';
   const origin = cur.strategy ? (cur.playout ? 'An endgame to play out: the computer defends as well as it can.' : 'A position from the coach’s strategy set. More than one move can be right.')
     : cur.lib ? `From the Lichess puzzle collection.` : `In ${SOURCE[cur.source] || 'a game'} you played <b>${esc(cur.played_san || cur.played_uci)}</b> here${cur.move_number ? ' (move ' + cur.move_number + ')' : ''} — a ${esc(cur.kind)}.`;
   let body;
   if (phase === 'solve' || phase === 'line' || phase === 'play') {
-    const last = phase === 'solve' ? lastMoveNote(cur.fen, cur.prev_uci) : '';
+    const last = phase === 'solve' && !hidden() ? lastMoveNote(cur.fen, cur.prev_uci) : '';
     const togo = phase === 'line' ? line.need - line.done : concept.steps;
     body = `<div class="card coachcard concept">
         <div class="title">${chip}${diff}<span class="muted small" style="font-style:normal;font-family:var(--sans)">${side} to move</span></div>
         ${phase === 'line'
           ? `<p class="prompt"><b>${result === 'lineWrong' ? 'Not that one.' : pick(['Good! Keep going.', 'Yes! Keep it up.', 'That’s it, keep going.'], cur.id + ':' + line.done)}</b> ${togo} more move${togo > 1 ? 's' : ''} to finish the idea.</p>`
-          : `<p class="prompt">${sqText(concept.prompt)}</p>
+          : `<p class="prompt">${sqText(hidden() ? pick(MIXED_PROMPT, String(cur.id)) : concept.prompt)}</p>
              ${last ? `<p class="lastmove">↳ ${sqText(last)}</p>` : ''}
-             ${cur.visuals && cur.visuals.legend ? `<p class="legend"><i class="lg-${cur.visuals.tone || 'red'}"></i>${esc(cur.visuals.legend)}</p>` : ''}
-             ${concept.steps > 1 ? `<p class="small muted">This one takes ${concept.steps} moves — play them all.</p>` : ''}
+             ${cur.visuals && cur.visuals.legend && !hidden() ? `<p class="legend"><i class="lg-${cur.visuals.tone || 'red'}"></i>${esc(cur.visuals.legend)}</p>` : ''}
+             ${concept.steps > 1 && !hidden() ? `<p class="small muted">This one takes ${concept.steps} moves — play them all.</p>` : ''}
              ${phase === 'play' ? `<p class="small muted no-say">${result === 'playGood' ? pick(['Good. Keep going.', 'That keeps the win.', 'Yes, carry on.'], cur.id + ':' + play.moves) + ' · ' : ''}Your move ${play.moves + 1}${play.limit ? ` of ${play.limit}` : ''}</p>` : ''}
              ${result === 'wrong' && !wrong ? `<p class="miss" style="color:var(--q-blunder)"><b>Not quite.</b> Have another look${tries > 1 ? ', or take a hint' : ''}.</p>` : ''}`}
         ${wrong ? `<div class="why-not">
@@ -415,13 +460,14 @@ function renderSide(result) {
               <button id="show-what">${ic('play')}Show what happens<kbd>S</kbd></button></div>
           </div>` : ''}
         ${hintLevel ? hintLines(concept).slice(0, hintLevel).map(t => `<div class="note" style="min-height:0;margin-top:8px">💡 ${sqText(t)}</div>`).join('') : ''}
-        ${phase === 'solve' ? `<p class="small muted origin">${origin}</p>` : ''}
+        ${phase === 'solve' && !hidden() ? `<p class="small muted origin">${origin}</p>` : ''}
       </div>`;
   } else {
     const ex = cur.lib ? null : explain(cur.fen, cur.played_uci, puzzleJudgment(cur));
     const good = phase === 'solved';
     body = `<div class="card coachcard ${good ? 'best' : 'blunder'}">
         <div class="title">${good ? (result === 'also' ? 'That works too!' : pick(['Nice!', 'Got it!', 'Well spotted!', 'That’s it!'], cur.id)) : 'Here’s the answer'} ${chip}${diff}</div>
+        ${practice && practice.mixed ? `<p class="small muted mixed-was">${quiet(conceptKey(cur)) ? 'No tactic here: a quiet, good move was the answer.' : esc(WAS[conceptKey(cur)] || 'There was a tactic here.')}</p>` : ''}
         ${cur.lib && cur.ratingChange ? ratingChangeHTML(cur.ratingChange, concept.name) : ''}
         <h3 class="idea-h">The idea</h3>
         <p class="idea">${sqText(concept.idea)}</p>
@@ -451,7 +497,7 @@ function renderSide(result) {
     }
     if (fresh || ['ok', 'also', 'wrong', 'lineWrong', 'hint'].includes(result) || phase === 'shown') autoSay(card);
   });
-  s.innerHTML = body + `<div class="muted small">${practice && practice.single ? '' : practice && (practice.daily || practice.path) ? `${left} to go` : practice ? `${left} more of this kind` : `${left} to go`}</div>`;
+  s.innerHTML = body + `<div class="muted small">${practice && practice.single ? '' : practice && (practice.daily || practice.path || practice.mixed) ? `${left} to go` : practice ? `${left} more of this kind` : `${left} to go`}</div>`;
   if (wrong) {
     s.querySelector('#try-again').onclick = tryAgain;
     s.querySelector('#show-what').onclick = playRefutation;
@@ -573,9 +619,14 @@ async function answer({ uci, fenAfter, mated, giveUp }) {
   const c = new Chess(cur.fen);
   // This sitting's score: first tries only; a puzzle is finished once solved or shown.
   if (session) {
-    if (tries === 1) {
+    // First tries only, and each puzzle once (a missed one comes back later in the sitting; that doesn't count again).
+    session.seen = session.seen || new Set();
+    if (tries === 1 && !session.seen.has(cur.id)) {
+      session.seen.add(cur.id);
       if (r.correct) { session.right++; session.streak++; session.best = Math.max(session.best, session.streak); }
       else session.streak = 0;
+      const k = quiet(conceptKey(cur)) ? 'quiet' : conceptKey(cur), kd = (session.kinds = session.kinds || {})[k] = session.kinds[k] || { n: 0, right: 0 };
+      kd.n++; if (r.correct && !giveUp) kd.right++;
     }
     if (r.correct || giveUp) session.finished.add(cur.id);
   }
@@ -671,7 +722,7 @@ function tryAgain() {
     board.set(play.chess, { lastMove: null, movable: play.chess.turn });
     analyseBest();
   } else if (phase === 'line' && line) board.set(line.chess, { lastMove: null, movable: line.chess.turn });
-  else { const c = new Chess(cur.fen); board.set(c, { lastMove: prevMove(cur), movable: c.turn }); drawVisuals(); }
+  else { const c = new Chess(cur.fen); board.set(c, { lastMove: prevMove(cur), movable: c.turn }); if (!hidden()) drawVisuals(); }
   renderSide();
 }
 
@@ -943,6 +994,7 @@ async function hub() {
   el.innerHTML = `<div class="page" id="hub">
     <div class="page-title"><span class="title-tile">${ic('puzzle')}</span><h1 title="Every mistake you make becomes a puzzle. Solve it right and it comes back later (1, 3, 7, 14 days…); miss it and it comes back tomorrow.">Puzzles</h1></div>
     ${pathBannerHTML(mk.mistakes, lib, p.due.length)}
+    ${modesHTML(mk.mistakes, lib)}
     ${pathHeadHTML(mk.mistakes, lib)}
     <div id="path-area"></div>
   </div>`;
@@ -953,6 +1005,17 @@ async function hub() {
     const a = e.target.closest('[data-why]');
     if (a) { e.preventDefault(); toast(a.dataset.why); }
   };
+}
+
+/** Practice like a real game: Mixed (no labels) and Is it safe? (check a move before playing it). */
+function modesHTML(mk, lib) {
+  const open = pathState(mk, lib).filter(st => !st.locked && st.total && TACTICS_STEPS.includes(st.key)).length;
+  const mixed = open >= 2
+    ? rowCard({ href: '#puzzles/mixed', icon: 'shuffle', title: 'Mixed puzzles', sub: 'No step names, no clues: like a real game' })
+    : rowCard({ href: '#puzzles', icon: 'shuffle', title: 'Mixed puzzles', sub: 'Opens when two Tactics steps are open', cls: 'locked',
+        right: `<span class="pill">${ic('lock')}</span>`, tip: 'Reach level 1 in Free piece to open it' });
+  return `<div class="practice-modes">${mixed}
+    ${rowCard({ href: '#puzzles/check', icon: 'shield', title: 'Is it safe?', sub: 'Check a move before you play it' })}</div>`;
 }
 
 /** The path on the Puzzles page, as wide as the page allows (it refits when the window changes). */

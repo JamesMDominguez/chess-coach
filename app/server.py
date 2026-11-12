@@ -270,6 +270,9 @@ create table if not exists library (
   id text primary key, fen text, moves text, rating integer, popularity integer, themes text,
   concept text, step text, attempts integer default 0, solved integer default 0, last_tried real);
 create table if not exists badges (id text primary key, at real, seen integer default 0);
+create table if not exists checks (
+  id text primary key, fen text, uci text, safe integer, line text, theme text, rating integer,
+  attempts integer default 0, correct integer default 0, last_tried real);
 """
 
 # Leitner boxes: how many days until a puzzle (or opening line) comes back.
@@ -301,6 +304,7 @@ def init_db():
             con.execute("alter table library add column extra text")
         backfill_prev_moves(con)
         load_library(con)
+        load_checks(con)
         # XP started later: give earlier practice its XP once, so your streak keeps its history.
         if not con.execute("select 1 from xp limit 1").fetchone():
             for r in con.execute("select at, kind, ok from activity").fetchall():
@@ -343,6 +347,28 @@ def load_library(con):
                         + ("" if once else " on conflict(id) do update set extra = excluded.extra, rating = excluded.rating") + (" on conflict do nothing" if once else ""),
                         (r["id"], r["fen"], json.dumps(r["moves"]), r["rating"], r["popularity"], r["themes"], r["concept"], r["concept"],
                          json.dumps(extra) if extra else None))
+
+
+CHECKS_FILE = HERE / "data" / "safety_checks.jsonl"   # made by tools/make_checks.mjs
+
+
+def load_checks(con):
+    """The "Is it safe?" positions, loaded whenever the file has some the database doesn't
+    (positions you've tried keep their history when the file is remade)."""
+    if not CHECKS_FILE.exists():
+        return
+    rows = [json.loads(l) for l in CHECKS_FILE.read_text().splitlines() if l.strip()]
+    have = {r[0] for r in con.execute("select id from checks where id not like 'P%'")}
+    ids = {r["id"] for r in rows}
+    if ids <= have:
+        return
+    for old in have - ids:
+        con.execute("delete from checks where id = ? and attempts = 0", (old,))
+    for r in rows:
+        con.execute("""insert into checks (id, fen, uci, safe, line, theme, rating) values (?,?,?,?,?,?,?)
+                       on conflict(id) do update set fen = excluded.fen, uci = excluded.uci, safe = excluded.safe,
+                       line = excluded.line, theme = excluded.theme, rating = excluded.rating""",
+                    (r["id"], r["fen"], r["uci"], 1 if r["safe"] else 0, json.dumps(r["line"]), r["theme"], r["rating"]))
 
 
 def backfill_prev_moves(con):
@@ -833,6 +859,104 @@ def varied(rows, n):
     return out
 
 
+TACTIC_POOLS = {"hanging", "defend", "fork", "pin", "mate", "win"}
+QUIET_POOLS = {"develop", "centre", "activate", "files", "trade"}
+
+
+def api_library_mixed(q):
+    """A mixed sitting: puzzles from the steps you've opened (steps=a,b,c), shuffled, so
+    nothing tells you what to look for. About a third are quiet positions where there's
+    no tactic and a good, safe move is the answer."""
+    steps = [x for x in (q.get("steps") or [""])[0].split(",") if x]
+    n = int((q.get("n") or ["10"])[0])
+    pools = {}
+    for st in steps:
+        pool = "defend" if st in ("save", "threat") else st
+        if pool in TACTIC_POOLS or pool in QUIET_POOLS:
+            pools.setdefault(pool, st)
+    tactics = [p for p in pools if p in TACTIC_POOLS]
+    quiet = [p for p in pools if p in QUIET_POOLS]
+    if not tactics:
+        return {"puzzles": []}
+    n_quiet = round(n / 3) if quiet else 0
+    random.shuffle(tactics)
+    random.shuffle(quiet)
+    want = {}
+    for i in range(n - n_quiet):
+        p = random.choice(tactics) if i >= len(tactics) else tactics[i]
+        want[p] = want.get(p, 0) + 1
+    for i in range(n_quiet):
+        p = quiet[i % len(quiet)]
+        want[p] = want.get(p, 0) + 1
+    out = []
+    with db() as con:
+        ratings = step_ratings(con)
+        for pool, k in want.items():
+            mine = ratings.get(pools[pool], {"rating": 700})["rating"]
+            target = max(650, min(1550, mine + 40))
+            rows = con.execute("""select * from library where concept = ? and solved = 0 and attempts < 2
+                                  and (extra is null or extra not like '%"playout": true%')
+                                  order by attempts, abs(rating - ?), popularity desc limit ?""",
+                               (pool, target, k * 4)).fetchall()
+            out += varied(rows, k) if pool in QUIET_POOLS else random.sample(list(rows), min(k, len(rows)))
+    random.shuffle(out)
+    return {"puzzles": [library_row(r) for r in out]}
+
+
+# ---------------------------------------------------------------- Is it safe?
+
+def check_json(r):
+    return {"id": r["id"], "fen": r["fen"], "uci": r["uci"], "safe": bool(r["safe"]), "line": json.loads(r["line"] or "[]"),
+            "theme": r["theme"], "rating": r["rating"], "attempts": r["attempts"], "mine": r["id"].startswith("P")}
+
+
+def api_checks_pick(q):
+    """A sitting of "Is it safe?": about half the moves are safe. Up to three of the
+    unsafe ones are blunders from your own games. Ones you haven't seen come first,
+    then ones you got wrong more than a day ago."""
+    n = int((q.get("n") or ["10"])[0])
+    now = time.time()
+    with db() as con:
+        # Your own blunders join the drill (the move you actually played, from the position before it).
+        for p in con.execute("""select id, fen, played_uci, reply_pv from puzzles where kind = 'blunder' and hidden = 0
+                                and played_uci is not null and win_before >= 30""").fetchall():
+            con.execute("insert or ignore into checks (id, fen, uci, safe, line, theme, rating) values (?,?,?,0,?,'mine',0)",
+                        ("P%d" % p["id"], p["fen"], p["played_uci"], p["reply_pv"] or "[]"))
+        fresh = "(attempts = 0 or (correct < attempts and last_tried < ?))"
+        mine = con.execute("select * from checks where id like 'P%' and " + fresh + " order by attempts, random() limit 3",
+                           (now - DAY,)).fetchall()
+        n_safe = n // 2 + random.choice((-1, 0, 0, 1))
+        safe = con.execute("select * from checks where safe = 1 and " + fresh + " order by attempts, random() limit ?",
+                           (now - DAY, n_safe)).fetchall()
+        unsafe = con.execute("select * from checks where safe = 0 and id not like 'P%' and " + fresh + " order by attempts, random() limit ?",
+                             (now - DAY, max(0, n - n_safe - len(mine)))).fetchall()
+        rows = list(mine) + list(safe) + list(unsafe)
+        if len(rows) < n:   # you've seen them all: the ones you've seen least come back
+            have = {r["id"] for r in rows}
+            rows += [r for r in con.execute("select * from checks order by attempts, random() limit ?", (n * 2,)) if r["id"] not in have][:n - len(rows)]
+        stats = con.execute("select coalesce(sum(attempts), 0) a, coalesce(sum(correct), 0) r from checks").fetchone()
+    random.shuffle(rows)
+    return {"checks": [check_json(r) for r in rows], "tried": stats["a"], "right": stats["r"]}
+
+
+def api_checks_answer(b, cid):
+    """Your call on a move (safe or not). Right first time: +5 XP. Returns the engine's
+    view of the move so the page can say why."""
+    now = time.time()
+    with db() as con:
+        r = con.execute("select * from checks where id = ?", (cid,)).fetchone()
+        if not r:
+            return {"error": "no such position"}
+        right = bool(b.get("safe")) == bool(r["safe"])
+        con.execute("update checks set attempts = attempts + 1, correct = correct + ?, last_tried = ? where id = ?",
+                    (1 if right else 0, now, cid))
+        con.execute("insert into activity (at, kind, ok) values (?, 'check', ?)", (now, 1 if right else 0))
+        x = award(con, "check", 5, "safety " + cid) if right else {"xp": 0, "goal_reached": False}
+        x["state"] = xp_state(con)
+    j = judge(r["fen"], r["uci"], b["fen_after"], mated_after=b.get("mated", False)) if b.get("fen_after") else None
+    return {"right": right, "safe": bool(r["safe"]), "judge": j, **x}
+
+
 def api_library_progress(q):
     """Right-first-time library solves per path step (they count toward levels), and your rating for each step."""
     with db() as con:
@@ -1290,6 +1414,8 @@ ROUTES = {
     ("GET", "/api/xp"): api_xp,
     ("GET", "/api/library/pick"): api_library_pick,
     ("GET", "/api/library/progress"): api_library_progress,
+    ("GET", "/api/library/mixed"): api_library_mixed,
+    ("GET", "/api/checks/pick"): api_checks_pick,
     ("POST", "/api/xp"): api_xp_award,
     ("GET", "/api/badges"): api_badges,
     ("GET", "/api/ladder"): api_ladder,
@@ -1301,6 +1427,7 @@ PATTERNS = [
     (("POST", r"/api/puzzles/(\d+)/answer"), api_puzzle_answer),
     (("POST", r"/api/puzzles/(\d+)/hide"), api_puzzle_hide),
     (("POST", r"/api/library/(\w+)/answer"), api_library_answer),
+    (("POST", r"/api/checks/(\w+)/answer"), api_checks_answer),
 ]
 
 
