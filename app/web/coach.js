@@ -7,7 +7,7 @@
 // the "Walk me through it" view.
 import { Chess, NAME, VALUE, sqName, sqIndex, colorOfPiece } from './chess.js';
 import { ic } from './icons.js';
-import { STRATEGY, strategyConcept, ideaOf } from './strategy.js';
+import { STRATEGY, strategyConcept, strategyVisuals, ideaOf } from './strategy.js';
 
 const SIDE = { w: 'White', b: 'Black' };
 const other = c => (c === 'w' ? 'b' : 'w');
@@ -461,19 +461,20 @@ export function hintText(fen, uci) {
   return `Your ${t} on ${sqName(m.from)} is the piece to move.`;
 }
 
-/** How many squares the side not to move has for its king (the king isn't in check here). */
-function kingRoom(c) {
+/** The squares the king of the side not to move can step to (the king isn't in check here). */
+function kingEscapes(c) {
   const me = c.turn, them = me === 'w' ? 'b' : 'w', k = c.board.findIndex(p => p === (them === 'w' ? 'K' : 'k'));
-  if (k < 0) return 8;
-  let n = 0;
+  const out = [];
+  if (k < 0) return out;
   for (let dr = -1; dr <= 1; dr++) for (let df = -1; df <= 1; df++) {
     const f = k % 8 + df, r = Math.floor(k / 8) + dr, s = r * 8 + f;
     if ((!df && !dr) || f < 0 || f > 7 || r < 0 || r > 7) continue;
     if (c.board[s] && colorOfPiece(c.board[s]) === them) continue;
-    if (!c.attacked(s, me)) n++;
+    if (!c.attacked(s, me)) out.push(s);
   }
-  return n;
+  return out;
 }
+const kingRoom = c => kingEscapes(c).length;
 
 /**
  * The first rung of a hint: a question that points you at the right part of the
@@ -519,6 +520,136 @@ export function hintQuestion(fen, uci, prevUci, key = null, target = null) {
   if (kind === 'basicmate') return 'Which squares can their king still reach? Which move takes some away, without leaving it none at all?';
   if (kind === 'kpawn') return 'Where does your king belong: in front of your pawn, or next to it? Whose move is it in the standoff between the kings?';
   return 'Which of your pieces is doing the least right now? Where would it be happier?';
+}
+
+/**
+ * The whole hint ladder for a move, each rung with its own picture on the board:
+ *  1. a question (hintQuestion), with what it asks about marked;
+ *  2. the idea in this position (not a general tip), narrowed to a square or a piece of theirs;
+ *  3. the piece to move (hintText), ringed.
+ * fallback: the step's general tip, used when the position gives nothing more specific.
+ * Returns [{text, marks: {square: kind}, arrows: [{from, to, kind}]}] × 3.
+ */
+export function hintLadder(fen, uci, prevUci, key = null, target = null, fallback = '') {
+  const q = hintQuestion(fen, uci, prevUci, key, target);
+  const c = new Chess(fen), m = uci ? c.find(uci) : null;
+  const rung = (text, marks = {}, arrows = []) => ({ text, marks, arrows });
+  if (!m) return [rung(q), rung(fallback || q), rung(fallback || q)];
+  const me = c.turn, them = other(me), san = c.san(m), after = new Chess(fen);
+  after.move(uci);
+  const to = sqName(m.to), mover = NAME[typeOf(m.piece)];
+  const lastTo = prevUci ? sqIndex(prevUci.slice(2, 4)) : null, last = lastTo !== null ? c.board[lastTo] : null;
+  const lastHits = last && colorOfPiece(last) === them ? threatsFrom(c, lastTo).filter(s => typeOf(c.board[s]) !== 'k') : [];
+  const kind = key || (san.includes('#') ? 'mate' : lastHits.length ? 'threat' : m.captured ? 'hanging' : san.includes('+') ? 'win' : 'plan');
+  // The side of the board the question points at, lightly shaded.
+  const f = m.to % 8, files = f <= 2 ? [0, 1, 2] : f >= 5 ? [5, 6, 7] : [3, 4];
+  const wing = {};
+  for (let s = 0; s < 64; s++) if (files.includes(s % 8)) wing[s] = 'area';
+  const pieces = sqs => list([...new Set(sqs.map(s => NAME[typeOf(c.board[s])]))]);
+  let one = rung(q), two = rung(fallback || q);
+
+  if (kind === 'mate' || kind === 'basicmate') {
+    const marks = { [c.kingSquare(them)]: 'bad' };
+    for (const s of kingEscapes(c)) marks[s] = 'area';
+    one = rung(q, marks);
+    if (kind === 'basicmate') two = rung(fallback || q, marks);
+    else {
+      const checks = c.moves().filter(x => { const y = c.clone(); y.make(x); return y.inCheck(); });
+      const m2 = { ...marks };
+      for (const x of checks) m2[x.to] = 'hint';
+      two = !san.includes('+') ? rung('The first move isn’t a check. It quietly takes away the king’s last way out, and mate comes next.', marks)
+        : checks.length === 1 ? rung('You have just one check here. Look at where the king can go after it.', m2)
+        : rung(`You have ${checks.length} checks, with your ${list([...new Set(checks.map(x => NAME[typeOf(x.piece)]))])}. Which one leaves the king no way out?`, m2);
+    }
+  } else if (kind === 'fork') {
+    let hits = threatsFrom(after, m.to);
+    // Fewer than two "real" targets by that count: take everything of theirs it attacks (bar pawns).
+    if (hits.length < 2) hits = after.pseudo(m.to, true).map(x => x.to).filter(s => after.board[s] && colorOfPiece(after.board[s]) === them && typeOf(after.board[s]) !== 'p');
+    if (hits.length >= 2) {
+      const marks = Object.fromEntries(hits.map(s => [s, 'bad']));
+      const names = hits.map(s => NAME[typeOf(after.board[s])]);
+      one = rung(q, marks);
+      two = rung(`A ${mover} can attack ${names.length === 2 ? 'both' : 'all of them'} at once. Which square does it, and is that square safe?`, marks);
+    }
+  } else if (kind === 'pin') {
+    let pin = pinFrom(after, m.to), ready = false;
+    for (let s = 0; s < 64 && !ready; s++) {
+      if (!c.board[s] || colorOfPiece(c.board[s]) !== me) continue;
+      const p0 = pinFrom(c, s);
+      if (p0) { pin = p0; ready = true; }   // the pin is already on the board
+    }
+    if (pin && c.board[pin.pinned] && c.board[pin.behind]) {
+      const a = NAME[typeOf(c.board[pin.pinned])], b = NAME[typeOf(c.board[pin.behind])];
+      one = rung(q, { [pin.behind]: 'hint' });
+      if (a === 'king') two = rung(`Their king and ${b} stand on the same line. If the king is checked along it, it has to step aside. What’s left behind it?`, { [pin.pinned]: 'bad', [pin.behind]: 'bad' });
+      else two = rung(`Their ${a} on ${sqName(pin.pinned)} stands in front of their ${b}. ${ready ? 'It can’t move away, so attack it again, or take what it was guarding.' : 'Which of your pieces can get onto that line?'}`,
+        { [pin.pinned]: 'bad', [pin.behind]: 'hint' });
+    }
+  } else if (kind === 'hanging') {
+    one = rung(q, wing);
+    if (m.captured) {
+      const n = defenders(c, m.to, them).length;
+      two = rung(`Their ${NAME[typeOf(m.captured)]} on ${to} has ${n ? 'fewer defenders than attackers' : 'no defender at all'}. What can take it?`, { [m.to]: 'bad' });
+    } else two = rung(fallback || q, wing);
+  } else if (kind === 'save' && target !== null && target !== undefined && c.board[target]) {
+    const att = c.attackers(target, them), arrows = att.map(a => ({ from: a, to: target, kind: 'bad' }));
+    const name = NAME[typeOf(c.board[target])];
+    one = rung(q, { [target]: 'bad' }, arrows);
+    two = m.from === target ? rung(`Your ${name} has to move, but not every square is safe. Check each one: can anything of theirs take it there?`, { [target]: 'bad' }, arrows)
+      : m.captured && att.includes(m.to) ? rung(`Your ${name} doesn’t have to run. Can you get rid of the piece that attacks it?`, { [target]: 'bad', [m.to]: 'bad' }, arrows)
+      : rung(`Your ${name} doesn’t have to run. Can you defend it, or put something in the way?`, { [target]: 'bad' }, arrows);
+  } else if (kind === 'threat') {
+    if (last) one = rung(q, { [lastTo]: 'bad' });
+    if (lastHits.length) {
+      const marks = { [lastTo]: 'bad' };
+      for (const s of lastHits) marks[s] = 'bad';
+      two = rung(`Their ${NAME[typeOf(last)]} on ${sqName(lastTo)} is going after your ${pieces(lastHits)}. How do you deal with that without losing something else?`,
+        marks, lastHits.map(s => ({ from: lastTo, to: s, kind: 'bad' })));
+    } else {
+      // Not the piece that just moved: look at the board as if it were their turn.
+      const base = last ? { [lastTo]: 'bad' } : {};
+      const parts = fen.split(' ');
+      parts[1] = them; parts[3] = '-';
+      const x = c.inCheck() ? null : new Chess(parts.join(' '));
+      const mate = x && x.moves().find(v => { const y = x.clone(); y.make(v); return y.isCheckmate(); });
+      let best = null;
+      if (x && !mate) for (let s = 0; s < 64; s++) {
+        if (!x.board[s] || colorOfPiece(x.board[s]) !== them) continue;
+        for (const t of threatsFrom(x, s)) if (typeOf(x.board[t]) !== 'k' && (!best || VALUE[typeOf(x.board[t])] > VALUE[typeOf(x.board[best.to])])) best = { from: s, to: t };
+      }
+      if (c.inCheck()) two = rung('You’re in check, and there’s more than one way out. Which answer doesn’t lose anything?', { [c.kingSquare(me)]: 'bad' });
+      else if (mate) two = rung(`They’re threatening checkmate: their ${NAME[typeOf(mate.piece)]} comes to ${sqName(mate.to)}. Cover that square, or give your king room.`,
+        { [mate.to]: 'bad', [c.kingSquare(me)]: 'bad' }, [{ from: mate.from, to: mate.to, kind: 'bad' }]);
+      else if (best) two = rung(`Their ${NAME[typeOf(x.board[best.from])]} on ${sqName(best.from)} is ready to take your ${NAME[typeOf(x.board[best.to])]} on ${sqName(best.to)}. How do you stop that without losing something else?`,
+        { [best.to]: 'bad' }, [{ from: best.from, to: best.to, kind: 'bad' }]);
+      else two = rung(fallback || q, base);
+    }
+  } else if (kind === 'win') {
+    one = rung(q, wing);
+    two = san.includes('+') ? rung('It starts with a check. Their king has to answer it, and that’s when you win something.', wing)
+      : m.captured ? rung(`It starts with a capture on ${to}. Work out what happens if they take back.`, { [m.to]: 'bad' })
+      : rung('It starts with a threat they can’t ignore. Which of their pieces is short of defenders?', wing);
+  } else if (kind === 'kpawn') {
+    const marks = { [c.kingSquare(me)]: 'hint', [c.kingSquare(them)]: 'bad' };
+    one = rung(q, marks);
+    two = rung(fallback || q, marks);
+  } else {
+    // Quiet positions (the strategy steps and "find a good plan"): the step's picture, then the square that matters.
+    const v = STRATEGY[kind] ? strategyVisuals(fen, kind) : { marks: {}, arrows: [] };
+    one = rung(q, v.marks, v.arrows);
+    const dest = { [m.to]: 'hint' };
+    if (m.castle) two = rung('Your knights and bishops are out. What does your king still need?', { [m.from]: 'hint' });
+    else if (kind === 'develop') two = rung(`One of your pieces at home has a good square waiting on ${to}. Which one?`, dest);
+    else if (kind === 'centre') two = rung(`The square that matters is ${to}. What can you put there?`, { ...v.marks, ...dest });
+    else if (kind === 'files') {
+      const col = {};
+      for (let s = 0; s < 64; s++) if (s % 8 === m.to % 8) col[s] = 'area';
+      two = rung(`The file to take is the ${to[0]}-file. Which of your pieces gets there?`, { ...col, ...dest });
+    } else if (kind === 'trade' && m.captured) two = rung(`You can swap off their ${NAME[typeOf(m.captured)]} on ${to}. Which of your pieces makes it a fair trade?`, { [m.to]: 'bad' });
+    else two = rung(`There’s a much better square for one of your pieces: ${to}. Which piece is doing too little where it stands?`, dest);
+  }
+  const three = rung(hintText(fen, uci), { ...two.marks, [m.from]: 'hint' }, two.arrows);
+  return [one, two, three];
 }
 
 /** The kinds of mistake the coach keeps count of, with a tip for each. */

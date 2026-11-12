@@ -1330,3 +1330,14 @@ a.intro-chip:hover { background: color-mix(in srgb, var(--accent) 12%, var(--row
 .sheet button.danger { background: color-mix(in srgb, var(--q-blunder) 14%, transparent); border-color: transparent; color: var(--q-blunder); }
 .mixed-was { margin: 2px 0 6px; }
 .mixed-done .rows { max-width: 380px; margin: 12px auto 0; text-align: left; }
+
+/* A puzzle hint: which rung of three, what it says, and the way to the next one. */
+.hint-step { margin-top: 12px; padding: 12px 14px; border-radius: var(--md-sys-shape-corner-medium); background: var(--row); }
+.hint-head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: var(--md-sys-typescale-body-small); color: var(--muted); }
+.hint-head svg.i { width: 16px; height: 16px; color: var(--b-hint); }
+.hint-head b { font-weight: 700; letter-spacing: .02em; }
+.hint-dots { display: flex; gap: 4px; margin-left: auto; }
+.hint-dots i { width: 14px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--md-sys-color-on-surface) 14%, transparent); }
+.hint-dots i.on { background: var(--b-hint); }
+.hint-step .hint-text { margin: 0; }
+.hint-more { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; }

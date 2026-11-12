@@ -2,7 +2,7 @@
 import { Chess, sqIndex, NAME } from './chess.js';
 import { Board } from './board.js';
 import { api, state, saveSettings, esc, sqText, toast, inTime, refreshBadge, topbar, titlePill, showXp, learnSwitch } from './app.js';
-import { pick, explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, hintQuestion, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
+import { pick, explain, lineText, playLine, hintText, THEMES, themeOf, themeCounts, puzzleJudgment, puzzleConcept, lastMoveNote, hintLadder, CONCEPTS, conceptKey as ownKey, themeKey, whyNot, walk, puzzleVisuals, libraryConcept, defendKind } from './coach.js';
 import { ic } from './icons.js';
 import { autoSay, prefetch, say, narrate } from './speech.js';
 import { pathHTML, pathHeadHTML, pathBannerHTML, pathState, PATH } from './lessons.js';
@@ -330,26 +330,43 @@ function again(p) {
 /** The opponent's move just before the puzzle, for the board's highlight. */
 const prevMove = p => p.prev_uci ? { from: sqIndex(p.prev_uci.slice(0, 2)), to: sqIndex(p.prev_uci.slice(2, 4)) } : null;
 
-/** The hint ladder for this move: a question, then the idea, then the piece. */
+/** The hint ladder for this move (coach.js hintLadder): a question, the idea here, the piece. Each rung has its picture. */
 function hintLines(concept) {
-  if (phase === 'play') {
-    const fen = play.chess.fen();
-    return [hintQuestion(fen, play.best || '', null, concept.key), concept.hint, play.best ? hintText(fen, play.best) : concept.hint];
-  }
+  if (phase === 'play') return hintLadder(play.chess.fen(), play.best || '', null, concept.key, null, concept.hint);
   const inLine = phase === 'line';
   const fen = inLine ? line.chess.fen() : cur.fen, u = inLine ? cur.best_pv[line.at] : cur.best_uci;
-  return [hintQuestion(fen, u, inLine ? cur.best_pv[line.at - 1] : cur.prev_uci, concept.key, inLine ? null : concept.target), concept.hint, hintText(fen, u)];
+  return hintLadder(fen, u, inLine ? cur.best_pv[line.at - 1] : cur.prev_uci, concept.key, inLine ? null : concept.target, concept.hint);
 }
 
-/** Hints: first a question to think about, then the concept's hint, then the piece to move. */
+/** Draw the current rung's picture on the board. */
+function applyHint() {
+  if (!hintLevel || !cur) return;
+  const r = hintLines(conceptOf(cur))[hintLevel - 1];
+  board.setMarks(r.marks);
+  board.arrows(r.arrows);
+}
+
+/** Hints: a question first (free), then the idea in this position, then the piece to move. */
 function giveHint() {
   if (phase !== 'solve' && phase !== 'line' && phase !== 'play') return;
   if (wrong) tryAgain();
   hintLevel = Math.min(3, hintLevel + 1);
   if (phase === 'play' && hintLevel >= 2) play.hinted = true;
-  const u = phase === 'play' ? play.best : phase === 'line' ? cur.best_pv[line.at] : cur.best_uci;
-  if (hintLevel >= 3 && u) board.setMarks({ [sqIndex(u.slice(0, 2))]: 'hint' });
+  applyHint();
   renderSide('hint');
+}
+
+/** The hint card: which rung you're on, what it says, and a way to the next one (with what it costs). */
+function hintHTML(concept) {
+  if (!hintLevel) return '';
+  const r = hintLines(concept)[hintLevel - 1];
+  // The first hint is free; from the second, a right first try earns half (practice sets earn half anyway).
+  const half = hintLevel === 1 && !tries && (cur.lib || !((practice && !practice.daily && !practice.path) || cur.extra));
+  return `<div class="hint-step">
+      <p class="hint-head no-say">${ic('hint')}<b>Hint ${hintLevel} of 3</b><span class="hint-dots">${[1, 2, 3].map(n => `<i class="${n <= hintLevel ? 'on' : ''}"></i>`).join('')}</span></p>
+      <p class="hint-text">${sqText(r.text)}</p>
+      ${hintLevel < 3 ? `<p class="hint-more no-say"><button class="tonal" id="more-hint">${hintLevel === 1 ? 'Another hint' : 'Show me the piece'}<kbd>H</kbd></button>${half ? '<span class="muted small">halves this puzzle’s XP</span>' : ''}</p>` : ''}
+    </div>`;
 }
 
 function layout() {
@@ -417,7 +434,7 @@ const doneLine = (p, c, n = 1) => `${pick(['Nice!', 'Yes!', 'Got it!'], String(p
 
 function spokenFor(concept, result) {
   const k = concept.key, seed = String(cur.id) + tries;
-  if (hintLevel && (!result || result === 'hint') && (phase === 'solve' || phase === 'line')) return hintLines(concept)[hintLevel - 1];
+  if (hintLevel && (!result || result === 'hint') && (phase === 'solve' || phase === 'line' || phase === 'play')) return hintLines(concept)[hintLevel - 1].text;
   if (phase === 'solve' && !result) return hidden() ? pick(['Your move. What’s going on here?', 'Tactic, or a quiet move? You decide.', 'Have a good look. Your move.'], String(cur.id)) : startLine(cur, concept);
   if ((result === 'wrong' || result === 'lineWrong') && wrong) return `${wrong.why.say} Try again.`;
   if (result === 'wrong') return 'Not quite. Try again.';
@@ -449,7 +466,7 @@ function renderSide(result) {
           ? `<p class="prompt"><b>${result === 'lineWrong' ? 'Not that one.' : pick(['Good! Keep going.', 'Yes! Keep it up.', 'That’s it, keep going.'], cur.id + ':' + line.done)}</b> ${togo} more move${togo > 1 ? 's' : ''} to finish the idea.</p>`
           : `<p class="prompt">${sqText(hidden() ? pick(MIXED_PROMPT, String(cur.id)) : concept.prompt)}</p>
              ${last ? `<p class="lastmove">↳ ${sqText(last)}</p>` : ''}
-             ${cur.visuals && cur.visuals.legend && !hidden() ? `<p class="legend"><i class="lg-${cur.visuals.tone || 'red'}"></i>${esc(cur.visuals.legend)}</p>` : ''}
+             ${cur.visuals && cur.visuals.legend && !hidden() && !hintLevel ? `<p class="legend"><i class="lg-${cur.visuals.tone || 'red'}"></i>${esc(cur.visuals.legend)}</p>` : ''}
              ${concept.steps > 1 && !hidden() ? `<p class="small muted">This one takes ${concept.steps} moves — play them all.</p>` : ''}
              ${phase === 'play' ? `<p class="small muted no-say">${result === 'playGood' ? pick(['Good. Keep going.', 'That keeps the win.', 'Yes, carry on.'], cur.id + ':' + play.moves) + ' · ' : ''}Your move ${play.moves + 1}${play.limit ? ` of ${play.limit}` : ''}</p>` : ''}
              ${result === 'wrong' && !wrong ? `<p class="miss" style="color:var(--q-blunder)"><b>Not quite.</b> Have another look${tries > 1 ? ', or take a hint' : ''}.</p>` : ''}`}
@@ -459,7 +476,7 @@ function renderSide(result) {
             <div class="row"><button class="primary" id="try-again">${ic('undo')}Try again<kbd>Space</kbd></button>
               <button id="show-what">${ic('play')}Show what happens<kbd>S</kbd></button></div>
           </div>` : ''}
-        ${hintLevel ? hintLines(concept).slice(0, hintLevel).map(t => `<div class="note" style="min-height:0;margin-top:8px">💡 ${sqText(t)}</div>`).join('') : ''}
+        ${hintHTML(concept)}
         ${phase === 'solve' && !hidden() ? `<p class="small muted origin">${origin}</p>` : ''}
       </div>`;
   } else {
@@ -498,6 +515,7 @@ function renderSide(result) {
     if (fresh || ['ok', 'also', 'wrong', 'lineWrong', 'hint'].includes(result) || phase === 'shown') autoSay(card);
   });
   s.innerHTML = body + `<div class="muted small">${practice && practice.single ? '' : practice && (practice.daily || practice.path || practice.mixed) ? `${left} to go` : practice ? `${left} more of this kind` : `${left} to go`}</div>`;
+  if (s.querySelector('#more-hint')) s.querySelector('#more-hint').onclick = giveHint;
   if (wrong) {
     s.querySelector('#try-again').onclick = tryAgain;
     s.querySelector('#show-what').onclick = playRefutation;
@@ -532,7 +550,7 @@ function pageTopbar() {
     left: titlePill(T ? { back: T.back, icon: T.icon, title: esc(T.short), sub: 'practice' }
       : { back: '#puzzles', icon: ic('puzzle'), title: 'Puzzles', sub: data ? `${due} due` : '' }),
     mid: cur ? `<div class="pillgroup">
-        <button class="icon-btn" id="tb-hint" title="Hint (H)" aria-label="Hint" ${solving ? '' : 'disabled'}>${ic('hint')}</button>
+        <button class="icon-btn" id="tb-hint" title="Hint (H). The first one is free." aria-label="Hint" ${solving ? '' : 'disabled'}>${ic('hint')}</button>
         <button class="icon-btn" id="tb-give" title="Show the answer" aria-label="Show the answer" ${solving ? '' : 'disabled'}>${ic('eye')}</button>
         <button class="icon-btn" id="tb-skip" title="Skip for now" aria-label="Skip" ${solving ? '' : 'disabled'}>${ic('skip')}</button>
         ${pill}
@@ -723,6 +741,7 @@ function tryAgain() {
     analyseBest();
   } else if (phase === 'line' && line) board.set(line.chess, { lastMove: null, movable: line.chess.turn });
   else { const c = new Chess(cur.fen); board.set(c, { lastMove: prevMove(cur), movable: c.turn }); if (!hidden()) drawVisuals(); }
+  applyHint();
   renderSide();
 }
 

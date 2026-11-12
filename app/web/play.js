@@ -2,7 +2,7 @@
 import { Chess, START, sqIndex, sqName } from './chess.js';
 import { Board, pieceHTML } from './board.js';
 import { api, state, saveSettings, esc, sqText, toast, topbar, titlePill, showXp } from './app.js';
-import { pick, explain, hintText, hintQuestion, walk, THEMES, whiteShare, themeOf, winChance, whyNot } from './coach.js';
+import { pick, explain, hintText, hintLadder, walk, THEMES, whiteShare, themeOf, winChance, whyNot } from './coach.js';
 import { ic } from './icons.js';
 import { autoSay, say, narrate, prefetch, stop as stopSpeech } from './speech.js';
 import { ideaOf, strategyPraise, STRATEGY } from './strategy.js';
@@ -322,9 +322,11 @@ async function hint() {
   if (hintStep === 1) {
     // A question first; the piece and the move only if you ask again.
     const h = chess.history[chess.history.length - 1];
-    renderCoach({ hint: hintQuestion(chess.fen(), hintMove, h ? sqName(h.move.from) + sqName(h.move.to) : null) });
-  } else if (hintStep === 2) { board.setMarks({ [from]: 'hint' }); renderCoach({ hint: hintText(chess.fen(), hintMove) }); }
-  else { board.arrows([{ from: hintMove.slice(0, 2), to: hintMove.slice(2, 4), kind: 'hint' }]); renderCoach({ hint: 'The coach would play this move.' }); }
+    const r = hintLadder(chess.fen(), hintMove, h ? sqName(h.move.from) + sqName(h.move.to) : null)[0];
+    board.setMarks(r.marks); board.arrows(r.arrows);   // what the question is about
+    renderCoach({ hint: r.text, step: 1 });
+  } else if (hintStep === 2) { board.arrows([]); board.setMarks({ [from]: 'hint' }); renderCoach({ hint: hintText(chess.fen(), hintMove), step: 2 }); }
+  else { board.arrows([{ from: hintMove.slice(0, 2), to: hintMove.slice(2, 4), kind: 'hint' }]); renderCoach({ hint: 'The coach would play this move.', step: 3 }); }
 }
 
 function resign() {
@@ -524,10 +526,10 @@ function speakCard(c, key, line) {
   queueMicrotask(() => autoSay(c));
 }
 
-function renderCoach({ status, hint } = {}) {
+function renderCoach({ status, hint, step } = {}) {
   const c = el.querySelector('#coach');
   c.className = 'card coachcard';
-  if (hint) { c.innerHTML = `<div class="title">Hint</div><p>${esc(hint)}</p>`; c.dataset.say = hint; queueMicrotask(() => autoSay(c)); return; }
+  if (hint) { c.innerHTML = `<div class="title">Hint${step ? ` ${Math.min(step, 3)} of 3` : ''}</div><p>${esc(hint)}</p>`; c.dataset.say = hint; queueMicrotask(() => autoSay(c)); return; }
   if (status) { c.innerHTML = `<div class="title"><span class="thinking"><i></i><i></i><i></i></span> ${esc(status)}</div>`; return; }
   if (g.over && viewPly === null) return finishCard(c);
   if (viewPly !== null) {
