@@ -131,7 +131,7 @@ function planCard(x, plan, badges, hello) {
   return `<div class="card attention">
     <div class="attention-head">
       <div class="daily-ring ${x.done_today ? 'done' : ''}"><svg viewBox="0 0 36 36"><circle class="track" cx="18" cy="18" r="15"/><circle class="fill" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${pct} 100"/></svg>
-        <span>${x.done_today ? '🔥' : pct + '<small>%</small>'}</span></div>
+        <span>${x.done_today ? ic('flame') : pct + '<small>%</small>'}</span></div>
       <div class="grow">
         <h2 title="Earn XP by solving puzzles (10 each), drilling openings (10), playing the coach (20) and fixing your own mistakes (5). Every 7 days in a row earns a streak freeze.">${next < 0 ? 'All done for today' : `${hello}. Here’s your plan`}</h2>
         <p>${status} · ${x.streak ? `${x.streak}-day streak` : 'start a streak today'}${x.freezes ? ` · ${x.freezes} freeze${x.freezes > 1 ? 's' : ''}` : ''}</p>

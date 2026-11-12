@@ -256,7 +256,7 @@ async function dailyDone() {
   const pct = Math.min(100, Math.round(100 * x.today / x.goal));
   el.querySelector('#body').innerHTML = `<div class="card daily-done">
       <div class="daily-ring ${x.done_today ? 'done' : ''}"><svg viewBox="0 0 36 36"><circle class="track" cx="18" cy="18" r="15"/><circle class="fill" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${pct} 100"/></svg>
-        <span>${x.done_today ? '🔥' : `${x.today}<small>/${x.goal}</small>`}</span></div>
+        <span>${x.done_today ? ic('flame') : `${x.today}<small>/${x.goal}</small>`}</span></div>
       <h2>${done ? (right === done && done >= 3 ? 'Perfect practice!' : 'Practice done') : 'Nothing to practise right now'}</h2>
       <div class="rv-stats" style="justify-content:center">
         <div><b>+${earned}</b><span>XP earned</span></div>
@@ -481,7 +481,7 @@ function pageTopbar() {
   const solving = !!cur && (phase === 'solve' || phase === 'line' || phase === 'play');
   const due = data ? data.due.length : 0;
   const pill = session && session.total && cur
-    ? `<span class="sep"></span><span class="status-pill" data-tone="${session.streak >= 2 ? 'good' : 'go'}" title="Puzzles finished this sitting${session.streak >= 2 ? ', and right first time in a row' : ''}">${session.finished.size} of ${session.total}${session.streak >= 2 ? ` · 🔥 ${session.streak}` : ''}</span>` : '';
+    ? `<span class="sep"></span><span class="status-pill" data-tone="${session.streak >= 2 ? 'good' : 'go'}" title="Puzzles finished this sitting${session.streak >= 2 ? ', and right first time in a row' : ''}">${session.finished.size} of ${session.total}${session.streak >= 2 ? ` · ${ic('flame')}${session.streak}` : ''}</span>` : '';
   topbar({
     left: titlePill(T ? { back: T.back, icon: T.icon, title: esc(T.short), sub: 'practice' }
       : { back: '#puzzles', icon: ic('puzzle'), title: 'Puzzles', sub: data ? `${due} due` : '' }),

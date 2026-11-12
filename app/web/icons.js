@@ -1,5 +1,7 @@
 // Button icons, drawn in the same line style as Photo Studio's (svg.i):
 // ic('hint') returns the <svg> to put before a button's label.
+// Two-tone: an icon's main shape (D below) gets a soft tint of the same colour
+// under its line, so icons read as objects rather than wireframes.
 const P = {
   hint: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.6 1 2.5h6c0-.9.2-1.7 1-2.5A6 6 0 0 0 12 3z',
   undo: 'M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',
@@ -64,6 +66,51 @@ const P = {
   'c-kpawn': 'M12 2.5v6M9.5 5 12 2.5 14.5 5M12 10.5a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4zM8.5 21l1.3-4.5h4.4L15.5 21z',
 };
 
+// The tinted shape under each icon's line (svg.i .duo in style.css). Icons that are
+// only strokes (arrows, ticks, crosses) have none.
+const D = {
+  'hint': 'M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.6 1 2.5h6c0-.9.2-1.7 1-2.5A6 6 0 0 0 12 3z',
+  'flag': 'M5 4h12l-2.5 4L17 12H5z',
+  'play': 'M8 5.5v13l10.5-6.5z',
+  'eye': 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z',
+  'search': 'M10.5 4a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13z',
+  'book': 'M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z',
+  'target': 'M12 8.5a3.5 3.5 0 1 1 0 7a3.5 3.5 0 1 1 0-7z',
+  'puzzle': 'M10 4h4v2.5a2 2 0 1 0 3 0V4h3v6h-2.5a2 2 0 1 0 0 3H20v7h-6v-2.5a2 2 0 1 0-3 0V20H4v-6h2.5a2 2 0 1 0 0-3H4V4z',
+  'pawn': 'M12 3.7a2.8 2.8 0 1 1 0 5.6a2.8 2.8 0 1 1 0-5.6zM9.5 10.5h5l-1 3c1.5 1.5 2.3 3.5 2.5 5.5H8c.2-2 1-4 2.5-5.5z',
+  'home': 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z',
+  'save': 'M5 4h11l3 3v13H5z',
+  'coach': 'M2 9.5 12 5l10 4.5-10 4.5z',
+  'evalbar': 'M5 4h4v16H5z',
+  'flame': 'M12 3c.8 3.3 5 5.3 5 10a5 5 0 0 1-10 0c0-2.4 1.3-3.9 2.4-4.9.3 1.9 1.1 2.9 2.4 3.4C11 9.3 11 6 12 3z',
+  'trophy': 'M8 4h8v5a4 4 0 0 1-8 0z',
+  'star': 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z',
+  'shield': 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z',
+  'bolt': 'M13 3 5 13.5h6L10 21l8-10.5h-6z',
+  'crown': 'M5 16 4 7l5 4 3-6 3 6 5-4-1 9z',
+  'medal': 'M12 9a5.5 5.5 0 1 1 0 11a5.5 5.5 0 1 1 0-11z',
+  'lock': 'M5.5 11h13v9h-13z',
+  'speaker': 'M4 9.5h3.5L12 5.5v13l-4.5-4H4z',
+  'speaker-off': 'M4 9.5h3.5L12 5.5v13l-4.5-4H4z',
+  'c-mate': 'M7.5 17h9l1.6-6.3c-2.2-1.7-4.4-1.7-6.1.1-1.7-1.8-3.9-1.8-6.1-.1z',
+  'c-fork': 'M12 13 6 6h12z',
+  'c-pin': 'M10 3.5V9l-3 4h10l-3-4V3.5z',
+  'c-hanging': 'M12 6.5a2.3 2.3 0 1 1 0 4.6a2.3 2.3 0 1 1 0-4.6zM10 12.6h4l-.8 2.3c1.1 1.1 1.7 2.5 1.9 4.1H8.9c.2-1.6.8-3 1.9-4.1z',
+  'c-save': 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z',
+  'c-threat': 'M12 4 21 19.5H3z',
+  'o-italian': 'M8.6 21 11 4h4.2l-1.6 17z',
+  'o-london': 'M9 21V9.5h6V21z',
+  'o-qg': 'M5 15.5 4 7.5l4.6 3.6L12 5.2l3.4 5.9L20 7.5l-1 8z',
+  'o-caro': 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z',
+  'o-e5': 'M4.5 4.5h15l-2 3h-11z',
+  'o-qgd': 'M5 21V9.5h14V21z',
+  'c-plan': 'M15.5 8.5l-2 5-5 2 2-5z',
+  'c-centre': 'M8.5 8.5h7v7h-7z',
+  'c-files': 'M7.5 3.5h9v17h-9z',
+  'c-basicmate': 'M9.5 17h8l1-4.8c-1.6-1.2-3.3-1.2-5 .3-1.7-1.5-3.4-1.5-5-.3z',
+  'c-kpawn': 'M12 10.5a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4zM8.5 21l1.3-4.5h4.4L15.5 21z',
+};
+
 export function ic(name, after = false) {
-  return `<svg class="i${after ? ' after' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[name]}"/></svg>`;
+  return `<svg class="i${after ? ' after' : ''}" viewBox="0 0 24 24" aria-hidden="true">${D[name] ? `<path class="duo" d="${D[name]}"/>` : ''}<path d="${P[name]}"/></svg>`;
 }
