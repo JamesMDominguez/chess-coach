@@ -108,6 +108,28 @@ function safeWhy(fen, uci) {
   return out;
 }
 
+/**
+ * The biggest piece of yours the opponent takes in their answer (pv: their move first), within
+ * their first three moves: {name, sq (where it stands now), at (which of their moves)}; or {mate} for a mate.
+ */
+function lostIn(fen, pv) {
+  const c = new Chess(fen), start = new Chess(fen);
+  let best = null;
+  const where = {};   // where each of your pieces started, by the square it's on now
+  for (let i = 0; i < Math.min(pv.length, 6); i++) {
+    const m = c.find(pv[i]);
+    if (!m) break;
+    if (i % 2 === 0 && m.captured) {
+      const from = where[m.to] ?? m.to, t = m.captured.toLowerCase();
+      if (start.board[from] && (!best || VALUE[t] > VALUE[best.t])) best = { t, name: NAME[t], sq: sqName(from), at: i / 2 };
+    }
+    if (i % 2 === 1) { where[m.to] = where[m.from] ?? m.from; delete where[m.from]; }
+    c.make(m);
+    if (c.isCheckmate() && i % 2 === 0) { const k = start.kingSquare(start.turn === 'w' ? 'b' : 'w'); return { mate: true, name: 'king', sq: sqName(k) }; }
+  }
+  return best;
+}
+
 async function decide(saysSafe) {
   if (result || busy) return;
   busy = true;
@@ -136,8 +158,20 @@ async function decide(saysSafe) {
   else {
     const why = r.judge ? whyNot({ fen: cur.fen, uci: cur.uci, best: r.judge.before, bestPv: r.judge.best_pv, after: r.judge.after, replyPv: r.judge.reply_pv }) : null;
     result.why = why;
+    // What it really costs: the biggest piece of yours they take in their answer. The words and the mark must agree,
+    // so if the reason doesn't already name that square, a sentence is added that does.
+    const lost = lostIn(after.fen(), (r.judge && r.judge.reply_pv) || []);
+    result.reasons = why ? why.reasons.slice(0, 2) : ['It lets your opponent win something.'];
+    if (lost && !result.reasons.join(' ').includes(lost.sq)) {
+      result.reasons = [result.reasons[0], lost.mate ? 'It ends in checkmate.' : lost.at === 0 ? `They simply take your ${lost.name} on ${lost.sq}.` : `It ends with them winning your ${lost.name} on ${lost.sq}.`];
+    }
+    // No capture in sight, but the coach marks a piece: say which one, so the mark isn't a riddle.
+    const tg = !lost && why && why.target != null && after.board[why.target] ? why.target : null;
+    if (tg !== null && !result.reasons.join(' ').includes(sqName(tg))) {
+      result.reasons = [result.reasons[0], `Your ${NAME[after.board[tg].toLowerCase()]} on ${sqName(tg)} is the piece in trouble.`];
+    }
     if (reply) board.arrows([{ from: reply.slice(0, 2), to: reply.slice(2, 4), kind: 'bad' }]);
-    board.setMarks(why && why.target != null ? { [why.target]: 'bad' } : { [m.to]: 'bad' });
+    board.setMarks(lost ? { [sqIndex(lost.sq)]: 'bad' } : why && why.target != null ? { [why.target]: 'bad' } : { [m.to]: 'bad' });
   }
   flash(r.right ? 'good' : 'bad');
   render();
@@ -172,7 +206,7 @@ function render() {
     const { right, why } = result;
     const title = cur.safe ? (right ? pick(['Right, it’s safe.', 'Yes, that one’s fine.', 'Correct: safe to play.'], cur.id) : 'It’s actually safe.')
       : (right ? pick(['Well spotted: it’s not safe.', 'Right, that one’s a blunder.', 'Good catch.'], cur.id) : 'Careful: it isn’t safe.');
-    const reasons = cur.safe ? safeWhy(cur.fen, cur.uci) : (why ? why.reasons : ['It lets your opponent win something.']);
+    const reasons = cur.safe ? safeWhy(cur.fen, cur.uci) : result.reasons;
     const lesson = cur.safe
       ? (right ? '' : 'Being careful is good, but a move that looks risky can be fine. Count who can take it, and who takes back.')
       : (right ? '' : 'Before every move, ask what can take the piece where it lands, and what it stops guarding when it leaves.');

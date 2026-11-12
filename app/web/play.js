@@ -979,10 +979,18 @@ function finishCard(c) {
   // The three moves that cost the most.
   const key = bad.filter(([, j]) => eff(j).kind !== 'inaccuracy').sort((a, b) => (eff(b[1]).drop || 0) - (eff(a[1]).drop || 0)).slice(0, 3)
     .sort((a, b) => a[0] - b[0]);
-  // This game's lesson: the most common kind of mistake.
+  // This game's lesson: the kind of mistake that cost the most (winning chances lost, added up),
+  // and the one move of that kind that hurt most.
   const themes = {};
-  for (const [i, j] of bad) { if (eff(j).kind === 'inaccuracy') continue; const t = themeOf(eff(j).fen, eff(j).uci || g.moves[i], eff(j)); themes[t] = (themes[t] || 0) + 1; }
-  const top = Object.entries(themes).sort((a, b) => b[1] - a[1])[0];
+  for (const b of bad) {
+    const [i, j] = b;
+    if (eff(j).kind === 'inaccuracy') continue;
+    const t = themeOf(eff(j).fen, eff(j).uci || g.moves[i], eff(j)), th = themes[t] = themes[t] || { n: 0, cost: 0, items: [] };
+    th.n++; th.cost += eff(j).drop || 0; th.items.push(b);
+  }
+  const top = Object.entries(themes).sort((a, b) => b[1].cost - a[1].cost)[0];
+  const worst = top && top[1].items.slice().sort((a, b) => (eff(b[1]).drop || 0) - (eff(a[1]).drop || 0))[0];
+  const worstEx = worst && explainOf(worst);
   // A nudge to change level.
   const nudge = won && acc >= 80 && g.level < 9 ? { level: g.level + 1, text: 'That was comfortable — try a stronger opponent.' }
     : !won && !draw && (acc ?? 100) < 60 && g.level > 1 ? { level: g.level - 1, text: 'A slightly easier opponent will let you practise without being overwhelmed.' } : null;
@@ -1010,8 +1018,16 @@ function finishCard(c) {
       ${fixed ? `<div><b class="q-good">${fixed}</b><span>fixed</span></div>` : ''}
     </div>
     ${evalGraph(bad)}
-    ${top ? `<div class="note rv-lesson"><b>This game’s lesson: ${esc(THEMES[top[0]].name.toLowerCase())}</b> (${top[1]} time${top[1] > 1 ? 's' : ''}). ${esc(THEMES[top[0]].tip)}
-      <div><a class="btn tonal" href="#puzzles/theme/${top[0]}">${ic('target')}Practise ${esc(THEMES[top[0]].short.toLowerCase())}</a></div></div>` : ''}
+    ${top ? `<div class="note rv-lesson">
+      <p class="rv-lesson-k">This game’s lesson</p>
+      <h3>${esc(THEMES[top[0]].name)}</h3>
+      <p class="small muted">${top[1].n > 1 ? `It happened ${top[1].n} times and cost you more than anything else.` : 'One move of this kind cost you more than anything else.'}</p>
+      <button class="rv-moment" data-i="${worst[0]}" title="See this move on the board">
+        <span class="tag ${eff(worst[1]).kind}">${label(worst[0])} ${esc(worstEx.played)}</span>
+        <span>${esc(worstEx.reasons[0] || `Better was ${worstEx.best}.`)}</span></button>
+      <p class="rule">${ic('hint')}<span><b>Remember:</b> ${esc(worstEx.rule || THEMES[top[0]].tip)}</span></p>
+      <div class="row"><button class="primary" id="rv-practise">${ic('target')}Practise this lesson</button>
+        ${top[0] === 'hanging' || top[0] === 'tactic' ? `<a class="btn" href="#puzzles/check">${ic('shield')}Is it safe?</a>` : ''}</div></div>` : ''}
     ${key.length ? `<h3 class="rv-h">Key moments</h3><div class="list">${key.map(k => row(k, true)).join('')}</div>` : '<p>No real mistakes — well played!</p>'}
     ${bad.length > key.length ? `<details class="rv-all"><summary>Show all ${bad.length}</summary>
       ${Object.keys(PHASE_NAMES).filter(ph => byPhase[ph]).map(ph => `<h4>${PHASE_NAMES[ph]} <span class="muted">${byPhase[ph].length}</span></h4>
@@ -1021,7 +1037,6 @@ function finishCard(c) {
       ${bad.length ? `<button class="tonal" id="rv-review">${ic('play')}Review key moments</button>` : ''}
       <button id="rv-rematch">${ic('repeat')}Rematch</button>
       ${nudge ? `<button id="rv-level">${ic(nudge.level > g.level ? 'next' : 'prev')}Play level ${nudge.level}</button>` : ''}
-      ${bad.length ? `<a class="btn" href="#puzzles">${ic('puzzle')}Practise these</a>` : ''}
     </div>`;
   c.querySelectorAll('.rv-item').forEach(it => it.onclick = e => { if (e.target.closest('.rv-walk')) return; viewPly = +it.dataset.i; render(); });
   c.querySelectorAll('.rv-walk').forEach(b => b.onclick = () => { const i = +b.dataset.i, j = g.judgments[i]; startWalk(eff(j), eff(j).uci || g.moves[i]); });
@@ -1030,6 +1045,15 @@ function finishCard(c) {
     const r = graph.getBoundingClientRect();
     const ply = Math.round((e.clientX - r.left) / r.width * g.moves.length) - 1;
     viewPly = Math.max(0, Math.min(g.moves.length - 1, ply)); render();
+  };
+  const mo = c.querySelector('.rv-moment');
+  if (mo) mo.onclick = () => { viewPly = +mo.dataset.i; render(); };
+  const pr = c.querySelector('#rv-practise');
+  if (pr) pr.onclick = () => {
+    // The practice set (puzzles.js, #puzzles/after): this game's mistakes of that kind first, the costliest first.
+    const fens = top[1].items.slice().sort((a, b) => (eff(b[1]).drop || 0) - (eff(a[1]).drop || 0)).map(([, j]) => eff(j).fen);
+    try { sessionStorage.setItem('cc-after', JSON.stringify({ theme: top[0], fens })); } catch (e) { /* the set falls back to the theme */ }
+    location.hash = '#puzzles/after/' + top[0];
   };
   const rv = c.querySelector('#rv-review');
   if (rv) rv.onclick = () => { reviewKeys = key.map(k => k[0]); reviewAt = 0; viewPly = reviewKeys[0] ?? null; render(); };

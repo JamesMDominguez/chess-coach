@@ -1341,3 +1341,14 @@ a.intro-chip:hover { background: color-mix(in srgb, var(--accent) 12%, var(--row
 .hint-dots i.on { background: var(--b-hint); }
 .hint-step .hint-text { margin: 0; }
 .hint-more { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; }
+
+/* The game review's lesson: the kind of mistake that cost most, the move, the rule, and its practice. */
+.rv-lesson-k { margin: 0 0 2px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); }
+.rv-lesson h3 { margin: 0 0 2px; }
+.rv-lesson > p.small { margin: 0 0 10px; }
+.sheet button.rv-moment { display: flex; align-items: flex-start; gap: 10px; width: 100%; height: auto; padding: 10px 12px; border: 0; text-align: left; font: inherit; cursor: pointer;
+  border-radius: var(--md-sys-shape-corner-medium); background: color-mix(in srgb, var(--md-sys-color-on-surface) 5%, transparent); color: inherit; white-space: normal; }
+.sheet button.rv-moment:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.rv-moment .tag { flex: none; }
+.rv-lesson .row { margin-top: 12px; }
+.rv-lesson .row .btn, .rv-lesson .row button { margin-top: 0; }

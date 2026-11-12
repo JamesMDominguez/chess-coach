@@ -40,6 +40,8 @@ export async function show(root, args = []) {
     ? { name: CONCEPTS[args[1]].name, short: CONCEPTS[args[1]].name, tip: CONCEPTS[args[1]].lesson, path: args[1], back: '#puzzles', icon: ic('coach'), match: p => conceptKey(p) === args[1] }
     : args[0] === 'daily'            // Daily practice: due puzzles + your weakest concept, then a summary
     ? { name: 'Daily practice', short: 'Daily practice', tip: '', daily: true, back: '#home', icon: ic('target'), match: () => true }
+    : args[0] === 'after' && THEMES[args[1]]   // after a game: its lesson, practised (play.js sets which positions were this game's)
+    ? { ...THEMES[args[1]], name: 'This game’s lesson', short: 'Game lesson', after: args[1], back: '#play', icon: ic('target'), match: p => themeKey(p) === args[1] }
     : args[0] === 'mixed'            // Mixed: puzzles from every open step, nothing says which
     ? { name: 'Mixed puzzles', short: 'Mixed', tip: '', mixed: true, back: '#puzzles', icon: ic('shuffle'), match: () => true }
     : args[0] === 'concept' && CONCEPTS[args[1]]
@@ -119,6 +121,16 @@ async function load() {
     const extra = weakest ? all.mistakes.filter(x => conceptKey(x) === weakest[0] && !dueIds.has(x.id) && x.box < 4).slice(0, due.length ? 2 : 8) : [];
     extra.forEach(x => { x.extra = true; });
     data = { due: [...due, ...extra], total: due.length + extra.length, boxes: {}, mastered: 0, weakest: weakest && weakest[0], next_due: p.next_due };
+  } else if (practice && practice.after) {
+    // This game's mistakes of that kind first (as they were sent, costliest first), then others of the same kind you haven't mastered: 6 in all.
+    let fens = [];
+    try { const a = JSON.parse(sessionStorage.getItem('cc-after') || 'null'); if (a && a.theme === practice.after) fens = a.fens || []; } catch (e) { /* none */ }
+    const all = (await api('mistakes')).mistakes;
+    const game = fens.map(f => all.find(p => p.fen === f)).filter(Boolean);
+    const more = all.filter(p => practice.match(p) && !game.includes(p) && p.box < 4).sort((a, b) => a.box - b.box || b.created - a.created);
+    const mine = [...new Set(game)].concat(more).slice(0, Math.max(6, game.length));
+    practice.fromGame = game.length;
+    data = { due: mine, total: mine.length, boxes: {}, mastered: 0 };
   } else if (practice && practice.mixed) {
     const [all, lib] = await Promise.all([api('mistakes'), api('library/progress')]);
     const open = pathState(all.mistakes, lib).filter(st => !st.locked && st.total).map(st => st.key);
@@ -141,7 +153,7 @@ async function load() {
     data = { due: mk, total: mk.length, boxes: {}, mastered: 0 };
   } else data = await api('puzzles');
   // Real tactics first; "find a good plan" puzzles (no one right answer) at the end. Mixed stays mixed.
-  queue = practice && practice.mixed ? data.due.slice() : data.due.slice().sort((a, b) => quiet(conceptKey(a)) - quiet(conceptKey(b)));
+  queue = practice && (practice.mixed || practice.after) ? data.due.slice() : data.due.slice().sort((a, b) => quiet(conceptKey(a)) - quiet(conceptKey(b)));
   if (!practice) queue = queue.slice(0, SITTING);   // a sitting of 10 feels doable; "Keep going" brings the next 10
   session = { total: new Set(queue.map(p => p.id)).size, finished: new Set(), right: 0, streak: 0, best: 0 };
   next();
@@ -158,8 +170,10 @@ function next() {
   if (!cur && practice && practice.mixed) { mixedDone(); return; }
   if (!cur && practice) {
     el.querySelector('#body').innerHTML = `<div class="card" style="max-width:560px"><h2>Done</h2>
-      ${sittingScore()}<p>${practice.single ? 'That’s the one.' : `You’ve been through all ${data.total} of these. The idea to keep in mind: ${esc(practice.tip)}`}</p>
-      <div class="row"><a class="btn primary" href="${practice.single ? practice.back : '#puzzles'}">${ic('puzzle')}${practice.single ? 'Back to all puzzles' : 'Puzzles'}</a><a class="btn" href="#play">${ic('pawn')}Play a game</a></div></div>`;
+      ${sittingScore()}<p>${practice.single ? 'That’s the one.' : practice.after ? `Lesson practised${practice.fromGame ? `, starting with ${practice.fromGame === 1 ? 'the move' : `the ${practice.fromGame} moves`} from your game` : ''}. Take it into the next one: ${esc(practice.tip)}`
+        : `You’ve been through all ${data.total} of these. The idea to keep in mind: ${esc(practice.tip)}`}</p>
+      <div class="row">${practice.after ? `<a class="btn primary" href="#play">${ic('pawn')}Play another game</a><a class="btn" href="#puzzles">${ic('puzzle')}Puzzles</a>`
+        : `<a class="btn primary" href="${practice.single ? practice.back : '#puzzles'}">${ic('puzzle')}${practice.single ? 'Back to all puzzles' : 'Puzzles'}</a><a class="btn" href="#play">${ic('pawn')}Play a game</a>`}</div></div>`;
     pageTopbar();
     return;
   }
