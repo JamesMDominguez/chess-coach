@@ -214,6 +214,7 @@ function startIntro() {
   if (!GUIDES[line.opening.id]) return startLearn();
   intro = { at: -1, done: false };
   introShown = [];
+  board.set(new Chess(), { lastMove: null, movable: null });   // the pieces are there from the start, not after the overview
   renderIntro();
   tourIntro();
 }
