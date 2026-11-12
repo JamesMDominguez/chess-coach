@@ -344,7 +344,7 @@ svg.i .duo { fill: currentColor; stroke: none; opacity: .18; transition: opacity
 /* The main tabs sit in the middle of the rail; Settings stays at the bottom.
    (The auto margins share the free space above and below the group.) */
 .rail a[data-view="home"] { margin-top: auto; }
-.rail .bottom { margin-top: auto; margin-bottom: 18px; }
+.rail a[data-view="settings"] { margin-bottom: auto; }   /* the four tabs sit together, centred down the rail */
 .rail svg.i { box-sizing: content-box; padding: 5px 17px; margin: -1px 0; border-radius: var(--md-sys-shape-corner-full); transition: background-color var(--md-sys-motion-duration-short) linear; }
 .rail a:not([aria-current="page"]):hover svg.i { background: color-mix(in srgb, currentColor var(--md-sys-state-hover-state-layer-opacity), transparent); }
 .rail-tab { position: absolute; top: 0; left: var(--md-sys-shape-corner-medium); right: 0; background: var(--sheet); pointer-events: none;
