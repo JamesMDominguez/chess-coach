@@ -29,6 +29,10 @@ export const OPENINGS = [
         id: 'london-kid', name: 'Against the King’s Indian setup (...g6)',
         moves: 'd4 Nf6 Bf4 g6 e3 Bg7 Nf3 O-O Be2 d6 h3',
       },
+      {
+        id: 'london-qb6', name: 'The queen raid trap: an early queen to b6',
+        moves: 'd4 d5 Bf4 c5 e3 Qb6 Nc3 Qxb2 Nxd5 Nf6 Rb1 Qxa2 Nc7+ Kd8 Nxa8',
+      },
     ],
   },
   {

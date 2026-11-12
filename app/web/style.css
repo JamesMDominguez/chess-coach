@@ -1223,3 +1223,17 @@ button.see-all.link { background: none !important; border: 0; padding: 0; cursor
 .intro-row .row-text > span { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .intro-row.next .row-text > span { -webkit-line-clamp: unset; display: block; color: var(--ink); }
 .intro-row.done { opacity: 1; }
+
+/* The guide's "If Black…" row: what Black might do, each a link to the line that handles it */
+.intro-watch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.intro-watch-label { font-size: var(--md-sys-typescale-label-large); color: var(--muted); margin-right: 2px; }
+.intro-chip { padding: 4px 11px; border-radius: 99px; font-size: var(--md-sys-typescale-label-large); font-weight: 600; text-decoration: none;
+  background: var(--row); color: var(--accent-text); }
+a.intro-chip:hover { background: color-mix(in srgb, var(--accent) 12%, var(--row)); }
+.intro-chip.on { background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+
+/* The guide, compact: only the highlighted stop shows its description; the rest are titles */
+.intro-what { font-size: var(--md-sys-typescale-body-medium); }
+.intro-h { margin: 12px 0 6px; }
+.sheet button.row-card.intro-row { padding: 7px 12px; }
+.intro-row:not(.next) .row-text > span { display: none; }

@@ -5,6 +5,8 @@
 //
 // Each idea: { title, text (on screen), say (spoken, short), moves (from the
 // start, SAN, the position to show), show (board marks, as in openings-notes.js) }.
+// Optional: key (the opening's key square, an idea of its own) and branches
+// (what Black might do → the line that handles it, shown as "If Black …").
 
 export const GUIDES = {
   italian: {
@@ -32,8 +34,15 @@ export const GUIDES = {
       { title: 'The pawn triangle', text: 'Pawns on c3, d4 and e3 make a solid wall that’s very hard to break.',
         say: 'Three: build the pawn triangle on c3, d4 and e3.', moves: 'd4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3', show: 'c3+d4 e3+d4 =d4 =c3 =e3' },
     ],
-    plan: 'Knight to d2, bishop to d3, castle, then push e4 or attack on the kingside.',
-    watch: 'Black will try to trade off your London bishop. Step back and keep it.',
+    key: { square: 'e5', title: 'The key square: e5', text: 'Don’t let Black push a pawn to e5: that frees their game. Later, put your own knight there, backed up by your pawn, bishop and knight.',
+      say: 'The key square is e5. Keep Black’s pawn off it, and later put your knight there.', moves: 'd4 d5 Bf4 Nf6 e3 e6 Nf3', show: 'd4+e5 f4+e5 f3+e5 *e5' },
+    branches: [
+      { when: 'pushes c5', line: 'london-d5' },
+      { when: 'plays g6', line: 'london-kid' },
+      { when: 'brings the queen to b6', line: 'london-qb6' },
+    ],
+    plan: 'Castle, slide the bishop back if Black offers a trade, hop your knight into e5, then push your f-pawn to attack.',
+    watch: 'If the queen goes after your b2 pawn early, it may be walking into a trap.',
   },
   qg: {
     what: 'You offer a pawn to pull Black’s centre pawn away. It isn’t a real sacrifice: you almost always get it back.',
@@ -99,6 +108,7 @@ export const LINE_INTRO = {
   'italian-quiet': 'This line is the calm d3 plan: no early fights, you build up slowly and safely.',
   'london-d5': 'This line is against d5 and c5, the most common way to meet the London.',
   'london-kid': 'This line is against a fianchetto, with Black’s bishop on g7.',
+  'london-qb6': 'This line is the trap: Black’s queen goes after your b2 pawn, and gets punished.',
   'qgd': 'This line is when Black declines: you pin, press on d5, and trade into a comfortable game.',
   'qga': 'This line is when Black takes the pawn: you win it back and keep the centre.',
   'caro-classical': 'This line is the classical main line, where your bishop gets chased but stays safe.',

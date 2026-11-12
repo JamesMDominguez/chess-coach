@@ -199,7 +199,16 @@ const KEY = { bad: 'attacks / aims at', best: 'defends / supports', hint: 'contr
 // coach narrates it and the board follows; any idea can be clicked to see it
 // again, and Start playing (or Enter) goes on to the moves.
 
-let intro = null;   // {at: -1 overview, 0-2 an idea, 3 the plan afterwards; done} while the guide is showing
+let intro = null;   // {at: -1 overview, then an index into introStops(); done} while the guide is showing
+
+/** The guide's stops, in order: the three ideas, the key square (when the opening has one), the plan afterwards. */
+function introStops(g) {
+  return [
+    ...g.ideas.map((x, k) => ({ ...x, icon: `<b>${k + 1}</b>` })),
+    ...(g.key ? [{ ...g.key, icon: ic('target') }] : []),
+    { title: 'After the moves', text: g.plan, more: ` Watch out: ${g.watch}`, say: `After the moves: ${g.plan}`, icon: ic('flag'), end: true },
+  ];
+}
 
 function startIntro() {
   if (!GUIDES[line.opening.id]) return startLearn();
@@ -208,28 +217,29 @@ function startIntro() {
   tourIntro();
 }
 
-/** The narrated tour: the overview, each idea on the board, then the plan. */
-async function tourIntro(from = -1) {
-  const run = ++learnRun, id = epoch, g = GUIDES[line.opening.id];
+/** The narrated tour: the overview, each stop on the board, then what to watch for. */
+async function tourIntro() {
+  const run = ++learnRun, id = epoch, g = GUIDES[line.opening.id], stops = introStops(g);
   const live = () => run === learnRun && id === epoch && intro;
-  const steps = [[-1, g.say], ...g.ideas.map((x, k) => [k, x.say]), [3, `After the moves: ${g.plan}`]].filter(([k]) => k >= from);
+  const steps = [[-1, g.say], ...stops.map((x, k) => [k, x.say])];
   for (const [k, words] of steps) {
     if (!live()) return;
     intro.at = k;
     renderIntro();
     await narrate(words);
   }
+  if (live() && g.branches) await narrate(`Watch what Black does: ${g.branches.map(b => b.when).join(', or ')}. Each has its own line.`);
   if (live()) { intro.done = true; renderIntro(); }
 }
 
-/** One idea, chosen from the list: show it and say it (the tour stops). */
+/** One stop, chosen from the list: show it and say it (the tour stops). */
 function showIdea(k) {
   learnRun++;
   stopSpeech();
   intro.at = k;
   renderIntro();
-  const g = GUIDES[line.opening.id];
-  narrate(k === 3 ? `After the moves: ${g.plan} Watch out: ${g.watch}` : g.ideas[k].say);
+  const x = introStops(GUIDES[line.opening.id])[k];
+  narrate(x.end ? x.say + x.more : x.say);
 }
 
 function endIntro() {
@@ -239,31 +249,32 @@ function endIntro() {
 }
 
 function renderIntro() {
-  const g = GUIDES[line.opening.id], at = intro.at;
-  // The board: the start, an idea's position with its arrows, or where the line ends up.
+  const g = GUIDES[line.opening.id], stops = introStops(g), at = intro.at, stop = stops[at];
+  // The board: the start, a stop's position with its arrows, or where the line ends up.
   const c = new Chess();
-  const moves = at >= 0 && at < 3 ? g.ideas[at].moves.split(' ') : at === 3 ? sans : [];
+  const moves = stop ? (stop.end ? sans : stop.moves.split(' ')) : [];
   let last = null;
   for (const m of moves) last = c.move(m);
-  board.set(c, { lastMove: at === 3 ? null : last, movable: null });
-  const v = visuals(at >= 0 && at < 3 ? g.ideas[at].show : '');
+  board.set(c, { lastMove: stop && !stop.end ? last : null, movable: null });
+  const v = visuals(stop && !stop.end ? stop.show : '');
   board.arrows(v.arrows);
   board.setMarks(v.marks);
-  const row = (k, title, sub, icon) => `<button class="row-card intro-row ${k === at ? 'next' : k < at || intro.done ? 'done' : ''}" data-k="${k}">
-      <span class="row-icon">${icon}</span>
-      <span class="row-text"><b>${esc(title)}</b><span>${sqText(sub)}</span></span>
+  const row = (k, x) => `<button class="row-card intro-row ${k === at ? 'next' : k < at || intro.done ? 'done' : ''}" data-k="${k}">
+      <span class="row-icon">${x.icon}</span>
+      <span class="row-text"><b>${esc(x.title)}</b><span>${sqText(x.text + (k === at && x.more ? x.more : ''))}</span></span>
     </button>`;
-  const side = el.querySelector('#side');
+  // What Black might do, and the line for each (this one marked).
+  const branches = g.branches ? `<div class="intro-watch"><span class="intro-watch-label">If Black…</span>${g.branches.map(b =>
+    b.line === line.id ? `<span class="intro-chip on" title="The line you’re learning">${esc(b.when)}</span>`
+      : `<a class="intro-chip" href="#openings/${b.line}/learn" title="Learn this line">${esc(b.when)}</a>`).join('')}</div>` : '';
   // No banner here: the top bar already names the opening, and the guide needs the room.
+  const side = el.querySelector('#side');
   side.innerHTML = `<div class="card learn-card intro-card">
       <p class="learn-move">As ${line.opening.color === 'w' ? 'White' : 'Black'} · ${esc(shortName(line))}</p>
       <p class="intro-what">${sqText(g.what)}</p>
-      <p class="intro-line">${sqText(LINE_INTRO[line.id] || '')}</p>
+      ${branches || `<p class="intro-line">${sqText(LINE_INTRO[line.id] || '')}</p>`}
       <h3 class="intro-h">The big ideas</h3>
-      <div class="rows intro-ideas">
-        ${g.ideas.map((x, k) => row(k, x.title, x.text, `<b>${k + 1}</b>`)).join('')}
-        ${row(3, 'After the moves', at === 3 ? `${g.plan} Watch out: ${g.watch}` : g.plan, ic('target'))}
-      </div>
+      <div class="rows intro-ideas">${stops.map((x, k) => row(k, x)).join('')}</div>
       <div class="row" style="margin-top:14px">
         <button class="primary" id="intro-go">${ic('play')}Start playing<kbd>Enter</kbd></button>
         ${intro.done ? `<button class="ghost" id="intro-again">${ic('repeat')}Hear it again</button>` : ''}
@@ -273,9 +284,7 @@ function renderIntro() {
   side.querySelector('#intro-go').onclick = endIntro;
   const again = side.querySelector('#intro-again');
   if (again) again.onclick = () => { stopSpeech(); intro.done = false; tourIntro(); };
-  // The first idea's spoken line, ready while the overview plays.
-  if (at === -1) prefetch(g.ideas[0].say);
-  else if (at < 2) prefetch(g.ideas[at + 1].say);
+  if (stops[at + 1]) prefetch(stops[at + 1].say);   // the next stop's line, ready in time
   lineTopbar();
 }
 
