@@ -866,41 +866,61 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .daily-ring { position: relative; width: 110px; height: 110px; flex: none; margin: 0 auto; }
 .daily-ring.big { width: 128px; height: 128px; }
 .goal-main .daily-ring { margin: 0; }   /* beside the text here, not centred */
-/* Today (home.js): one card with the goal, a small week chart and today's plan,
-   then how you're doing and recent games. Rows are divided by hairlines, not boxed. */
-.today-card { padding: 20px 22px 10px; margin-bottom: 16px; }
-.today-top { display: flex; align-items: center; gap: 16px; }
-.today-top .daily-ring { width: 56px; height: 56px; margin: 0; }
-.today-top .daily-ring span { font-size: 20px; }
-.today-top > .grow { flex: 1; min-width: 0; }
-.today-top h2 { margin: 0 0 2px; }
-.today-top p { margin: 0; }
-.today-top p a { color: var(--accent-text); text-decoration: none; }
-.week-mini { position: relative; flex: none; display: flex; align-items: flex-end; gap: 5px; height: 40px; padding-left: 8px; }
-.week-mini i { width: 9px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 35%, transparent); }
-.week-mini i.met { background: var(--accent); }
-.week-mini .goal-line { position: absolute; left: 8px; right: 0; border-top: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent); }
-.plan { list-style: none; margin: 14px 0 0; padding: 0; }
-.plan li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); min-height: 52px; }
-.plan li .grow { flex: 1; min-width: 0; }
-.plan li.done b { color: var(--muted); font-weight: 500; }
-.plan-mark { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
-.plan-mark svg.i { width: 18px; height: 18px; }
-.plan li.next .plan-mark { color: var(--accent-text); }
-.plan li.done .plan-mark { color: var(--q-good); }
-.plan-more { margin: 0; padding: 10px 0 6px; border-top: 1px solid var(--line); }
-.plan-more a { color: var(--accent-text); text-decoration: none; font-weight: 600; }
-.today-more h2 { margin-bottom: 12px; }
-.today-more h3 { margin: 16px 0 6px; }
-.today-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.today-stats b { display: block; font: 600 26px/1.1 var(--serif); }
-.today-stats b small { font: 500 13px var(--sans); color: var(--muted); margin-left: 1px; }
-.today-stats span { font-size: var(--md-sys-typescale-body-small); color: var(--muted); }
-.game-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
-.game-row:first-child { border-top: 0; }
-.game-row .res { width: 38px; font-weight: 700; }
-.game-row .res.won { color: var(--q-good); }
-.game-row .res.lost { color: var(--q-blunder); }
+/* Today (home.js), laid out like the user's ezinputs Home: a page title with an
+   icon tile; a tinted "plan" card at the top; sections with serif headings and
+   "See all"; and rows as soft cards (icon circle, title and line under it,
+   status on the right, a chevron when the row opens something). */
+.page-title { display: flex; align-items: center; gap: 14px; margin: 4px 0 18px; }
+.page-title h1 { margin: 0; }
+.title-tile { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none;
+  background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+.title-tile svg.i { width: 22px; height: 22px; }
+.attention { background: color-mix(in srgb, var(--accent) 11%, var(--card)); margin-bottom: 16px; padding: 22px 24px 18px; }
+.attention-head { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.attention-head > .grow { flex: 1; min-width: 0; }
+.attention-head h2 { margin: 0 0 2px; }
+.attention-head p { margin: 0; color: var(--muted); }
+.attention .daily-ring { width: 60px; height: 60px; margin: 0; }
+.attention .daily-ring span { font-size: 20px; }
+.attention .daily-ring span small { font-size: 11px; }
+.see-all { display: inline-flex; align-items: center; gap: 2px; color: var(--accent-text); font-weight: 600; text-decoration: none; white-space: nowrap; font-size: var(--md-sys-typescale-body-medium); }
+.see-all svg.i { width: 16px; height: 16px; }
+.rows { display: grid; gap: 8px; }
+.row-card { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--row); color: var(--ink); text-decoration: none; box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
+a.row-card:hover { background: color-mix(in srgb, var(--accent) 6%, var(--row)); }
+.row-icon { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-text); }
+.row-icon svg.i { width: 18px; height: 18px; }
+.row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.row-text > span { font-size: var(--md-sys-typescale-body-small); color: var(--muted); }
+.row-text .bar { height: 4px; margin-top: 6px; }
+.row-right { flex: none; text-align: right; font-size: var(--md-sys-typescale-body-small); }
+.row-go { flex: none; color: var(--muted); display: grid; }
+.row-go svg.i { width: 16px; height: 16px; }
+.row-card.done { opacity: .8; }
+.row-card.done .row-icon { background: color-mix(in srgb, var(--q-good) 18%, transparent); color: var(--q-good); }
+.row-card.next { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+.row-card.next .row-icon { background: var(--accent); color: var(--accent-ink); }
+.go-label { color: var(--accent-text); font-weight: 700; }
+.pill { display: inline-block; padding: 3px 10px; border-radius: 99px; font-weight: 700; font-size: 12px;
+  background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
+.pill.won { background: color-mix(in srgb, var(--q-good) 16%, transparent); color: var(--q-good); }
+.pill.lost { background: color-mix(in srgb, var(--q-blunder) 14%, transparent); color: var(--q-blunder); }
+.today-more { align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
+@media (max-width: 760px) { .today-more { grid-template-columns: 1fr !important; } }
+.section .week-bars { height: 72px; }
+.today-col { display: grid; gap: 16px; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.section-head h2 { margin: 0; }
+.section-label { margin: 18px 0 8px; font-size: var(--md-sys-typescale-body-small); color: var(--muted); font-weight: 600; }
+.big-line { display: flex; align-items: baseline; gap: 8px; }
+.big-line b { font: 600 30px/1 var(--serif); }
+.big-line b small { font: 500 14px var(--sans); color: var(--muted); }
+.big-line > span { color: var(--muted); }
+.big-line .side { margin-left: auto; font-weight: 600; color: var(--ink); font-size: var(--md-sys-typescale-body-small); }
+.bar.thick { height: 8px; margin-top: 10px; }
+.big-sub { margin: 8px 0 0; }
 .daily-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .daily-ring circle { fill: none; stroke-width: 3.2; }
 .daily-ring .track { stroke: color-mix(in srgb, var(--accent) 20%, transparent); }
