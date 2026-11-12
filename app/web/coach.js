@@ -477,11 +477,36 @@ function kingEscapes(c) {
 const kingRoom = c => kingEscapes(c).length;
 
 /**
+ * Where the fork in a line really is. pv: your moves and their answers from fen.
+ * Returns {at: 0, hits} when your first move forks (hits: squares after it, biggest first),
+ * {at: 2, piece, names} when the first move only sets it up and your next one forks,
+ * or null when there's no real fork (two targets, pawns not counted).
+ */
+function forkIn(fen, pv) {
+  const c = new Chess(fen), me = c.turn, them = other(me);
+  const rank = t => (t === 'k' ? 100 : VALUE[t]);
+  let loose = null;
+  for (let i = 0; i < Math.min(pv.length, 3); i++) {
+    const m = c.move(pv[i]);
+    if (!m) break;
+    if (i % 2) continue;
+    const sort = sqs => sqs.sort((a, b) => rank(typeOf(c.board[b])) - rank(typeOf(c.board[a])));
+    const real = sort(threatsFrom(c, m.to).filter(s => typeOf(c.board[s]) !== 'p'));
+    if (real.length >= 2) return i === 0 ? { at: 0, hits: real } : { at: 2, piece: NAME[typeOf(c.board[m.to])], names: real.map(s => NAME[typeOf(c.board[s])]) };
+    if (i === 0) {   // two pieces attacked, even if they're guarded: still a double attack
+      const any = sort(c.pseudo(m.to, true).map(x => x.to).filter(s => c.board[s] && colorOfPiece(c.board[s]) === them && typeOf(c.board[s]) !== 'p'));
+      if (any.length >= 2) loose = { at: 0, hits: any };
+    }
+  }
+  return loose;
+}
+
+/**
  * The first rung of a hint: a question that points you at the right part of the
  * board without naming the piece or the move. key is the puzzle's concept; in a
  * game there isn't one, so it's worked out from the best move.
  */
-export function hintQuestion(fen, uci, prevUci, key = null, target = null) {
+export function hintQuestion(fen, uci, prevUci, key = null, target = null, pv = null) {
   const c = new Chess(fen), m = c.find(uci);
   if (!m) return 'What changed with their last move?';
   const san = c.san(m), after = new Chess(fen);
@@ -498,11 +523,13 @@ export function hintQuestion(fen, uci, prevUci, key = null, target = null) {
       : 'Which squares can their king still run to? Which check takes them away?';
   }
   if (kind === 'fork') {
-    const rank = t => (t === 'k' ? 100 : VALUE[t]);
-    const hits = threatsFrom(after, m.to).map(s => typeOf(after.board[s])).sort((a, b) => rank(b) - rank(a));
-    if (hits.length < 2) return 'Which two of their pieces could you attack at the same time?';
-    const [a, b] = hits.map(t => NAME[t]);
-    return `${a === b ? `Their two ${a}s` : `Their ${a} and ${b}`} are within reach. Is there one square that attacks both?`;
+    const fk = forkIn(fen, pv && pv.length ? pv : [uci]);
+    if (fk && fk.at === 0) {
+      const [a, b] = fk.hits.map(s => NAME[typeOf(after.board[s])]);
+      return `${a === b ? `Their two ${a}s` : `Their ${a} and ${b}`} are within reach. Is there one square that attacks both?`;
+    }
+    if (fk) return 'The fork isn’t on the board yet. Which forcing move would set it up?';
+    return `What checks and captures do you have ${where}? Which one forces a reply?`;   // a double attack of another kind
   }
   if (kind === 'pin') return `Look ${where}. Follow the line to their king or queen: which piece is stuck in the way?`;
   if (kind === 'hanging') return `Look ${where}. Which of their pieces has nobody guarding it?`;
@@ -530,8 +557,8 @@ export function hintQuestion(fen, uci, prevUci, key = null, target = null) {
  * fallback: the step's general tip, used when the position gives nothing more specific.
  * Returns [{text, marks: {square: kind}, arrows: [{from, to, kind}]}] × 3.
  */
-export function hintLadder(fen, uci, prevUci, key = null, target = null, fallback = '') {
-  const q = hintQuestion(fen, uci, prevUci, key, target);
+export function hintLadder(fen, uci, prevUci, key = null, target = null, fallback = '', pv = null) {
+  const q = hintQuestion(fen, uci, prevUci, key, target, pv);
   const c = new Chess(fen), m = uci ? c.find(uci) : null;
   const rung = (text, marks = {}, arrows = []) => ({ text, marks, arrows });
   if (!m) return [rung(q), rung(fallback || q), rung(fallback || q)];
@@ -562,14 +589,19 @@ export function hintLadder(fen, uci, prevUci, key = null, target = null, fallbac
         : rung(`You have ${checks.length} checks, with your ${list([...new Set(checks.map(x => NAME[typeOf(x.piece)]))])}. Which one leaves the king no way out?`, m2);
     }
   } else if (kind === 'fork') {
-    let hits = threatsFrom(after, m.to);
-    // Fewer than two "real" targets by that count: take everything of theirs it attacks (bar pawns).
-    if (hits.length < 2) hits = after.pseudo(m.to, true).map(x => x.to).filter(s => after.board[s] && colorOfPiece(after.board[s]) === them && typeOf(after.board[s]) !== 'p');
-    if (hits.length >= 2) {
-      const marks = Object.fromEntries(hits.map(s => [s, 'bad']));
-      const names = hits.map(s => NAME[typeOf(after.board[s])]);
+    const fk = forkIn(fen, pv && pv.length ? pv : [uci]);
+    if (fk && fk.at === 0) {
+      const marks = Object.fromEntries(fk.hits.map(s => [s, 'bad']));
       one = rung(q, marks);
-      two = rung(`A ${mover} can attack ${names.length === 2 ? 'both' : 'all of them'} at once. Which square does it, and is that square safe?`, marks);
+      two = rung(`A ${mover} can attack ${fk.hits.length === 2 ? 'both' : 'all of them'} at once. Which square does it, and is that square safe?`, marks);
+    } else if (fk) {
+      const [a, b] = fk.names;
+      two = rung(`After your first move, your ${fk.piece} can attack ${a === b ? `two ${a}s` : `their ${a} and ${b}`} at once. ${san.includes('+') ? 'Start with the check that drags them into it.' : m.captured ? 'Start with the capture they have to answer.' : 'Start with the move they have to answer.'}`);
+    } else {
+      one = rung(q, wing);
+      two = san.includes('+') ? rung('It starts with a check. Their king has to answer it, and that’s when you win something.', wing)
+        : m.captured ? rung(`It starts with a capture on ${to}. Work out what happens if they take back.`, { [m.to]: 'bad' })
+        : rung(fallback || q, wing);
     }
   } else if (kind === 'pin') {
     let pin = pinFrom(after, m.to), ready = false;

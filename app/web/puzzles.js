@@ -333,9 +333,9 @@ const prevMove = p => p.prev_uci ? { from: sqIndex(p.prev_uci.slice(0, 2)), to: 
 /** The hint ladder for this move (coach.js hintLadder): a question, the idea here, the piece. Each rung has its picture. */
 function hintLines(concept) {
   if (phase === 'play') return hintLadder(play.chess.fen(), play.best || '', null, concept.key, null, concept.hint);
-  const inLine = phase === 'line';
-  const fen = inLine ? line.chess.fen() : cur.fen, u = inLine ? cur.best_pv[line.at] : cur.best_uci;
-  return hintLadder(fen, u, inLine ? cur.best_pv[line.at - 1] : cur.prev_uci, concept.key, inLine ? null : concept.target, concept.hint);
+  const inLine = phase === 'line', at = inLine ? line.at : 0;
+  const fen = inLine ? line.chess.fen() : cur.fen, u = inLine ? cur.best_pv[at] : cur.best_uci;
+  return hintLadder(fen, u, inLine ? cur.best_pv[at - 1] : cur.prev_uci, concept.key, inLine ? null : concept.target, concept.hint, (cur.best_pv || []).slice(at));
 }
 
 /** Draw the current rung's picture on the board. */
