@@ -318,6 +318,7 @@ p { margin: 0 0 8px; }
 .small { font-size: var(--md-sys-typescale-body-small); }
 svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 /* Two-tone: a soft tint of the icon's own colour under its line; stronger when it's the current page. */
+svg.i .solid { fill: currentColor; stroke: none; }
 svg.i .duo { fill: currentColor; stroke: none; opacity: .18; transition: opacity var(--md-sys-motion-duration-short) linear; }
 .rail a[aria-current="page"] svg.i .duo, .row-card.next .row-icon svg.i .duo, .tb-tile svg.i .duo, .title-tile svg.i .duo { opacity: .3; }
 .status-pill svg.i { width: 14px; height: 14px; vertical-align: -2px; margin: 0 2px 0 1px; }
@@ -1057,7 +1058,7 @@ button.see-all.link { background: none !important; border: 0; padding: 0; cursor
 .medal polygon { stroke-linejoin: round; stroke-width: 12; }
 .medal .m-shine { fill: none; stroke: rgba(255,255,255,.35); stroke-width: 1.5; }
 .medal-icon { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); display: grid; place-items: center; }
-.medal-icon svg.i { width: 32px; height: 32px; stroke-width: 2.1; }
+.medal-icon svg.i { width: 34px; height: 34px; stroke-width: 1.85; }
 /* medallion colours: silver ahead, amber in progress, green mastered, gold/bronze reward */
 .m-silver .m-depth { fill: #8f897f; stroke: #8f897f; }  .m-silver .m-rim { fill: #d9d4cb; stroke: #d9d4cb; }  .m-silver .m-face { fill: #eeeae3; stroke: #eeeae3; }  .m-silver .medal-icon { color: #6d665c; }
 .m-amber .m-depth { fill: #9a5a10; stroke: #9a5a10; }   .m-amber .m-rim { fill: #e39a32; stroke: #e39a32; }   .m-amber .m-face { fill: #fbc768; stroke: #fbc768; }   .m-amber .medal-icon { color: #5a3305; }

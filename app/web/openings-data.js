@@ -74,7 +74,7 @@ export const OPENINGS = [
         moves: 'e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4 Bg4 Qb3 Qd7',
       },
       {
-        id: 'caro-qe2', name: 'The knight-mate trap to avoid',
+        id: 'caro-qe2', name: 'The knight-mate trap',
         moves: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Qe2 Ndf6',
       },
     ],
