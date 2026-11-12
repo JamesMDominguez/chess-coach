@@ -1,0 +1,29 @@
+Third-party notices for Chess Coach
+===================================
+
+Chess Coach includes or uses the software and data below. Each is the work of
+its own authors and stays under its own licence; the licence texts follow.
+
+
+Chess engine
+------------
+Stockfish 19
+  By the Stockfish developers. https://stockfishchess.org
+  GNU General Public License v3. Included in the app unmodified (the official
+  macOS build). Its complete source code is at
+  https://github.com/official-stockfish/Stockfish (tag sf_19); on request we
+  will also send you a copy of that source.
+
+
+Puzzles
+-------
+Lichess puzzle database
+  By lichess.org and its players. https://database.lichess.org/#puzzles
+  Creative Commons CC0 (public domain). A selection of about 1,800 puzzles is
+  included.
+
+
+Software included in the app
+----------------------------
+Python 3.12 (Python Software Foundation License), built by python-build-standalone
+  https://github.com/astral-sh/python-build-standalone

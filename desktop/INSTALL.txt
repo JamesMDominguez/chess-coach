@@ -1,0 +1,41 @@
+How to install Chess Coach
+==========================
+
+Needs a Mac with Apple silicon (M1 or later) and macOS 14 Sonoma or later.
+
+1. Drag Chess Coach onto the Applications folder in this window.
+
+2. Open Applications and double-click Chess Coach.
+
+   The first time, macOS says it can't check Chess Coach for malicious
+   software, because this copy isn't signed with an Apple developer
+   certificate yet. Click Done (not Move to Trash), then:
+
+     System Settings › Privacy & Security, scroll down to Security,
+     click "Open Anyway" next to "Chess Coach was blocked", and confirm.
+
+   You only do this once.
+
+3. Chess Coach opens on Today. Play the coach, solve puzzles, or learn an
+   opening. To turn your Chess.com games into puzzles, add your username
+   in Settings and click Import games.
+
+
+Where your progress is kept
+---------------------------
+  ~/Library/Application Support/Chess Coach/coach.db
+
+Deleting the app doesn't touch it. Everything runs on your Mac; the only
+thing it reaches out to is Chess.com, and only when you import your games.
+
+
+Read aloud
+----------
+The coach reads explanations with your Mac's voices. For nicer ones,
+download a Premium voice in System Settings › Accessibility › Spoken
+Content › System voice › Manage Voices, then pick it in Chess Coach's Settings.
+
+
+If something goes wrong
+-----------------------
+Help › Show Engine Log in the menu bar shows what Chess Coach was doing.

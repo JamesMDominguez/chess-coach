@@ -454,7 +454,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     @objc func goOpenings() { page("openings") }
     @objc func goSettings() { page("settings") }
     @objc func openNotices() {
-        if let url = Bundle.main.url(forResource: "STOCKFISH-COPYING", withExtension: "txt") { NSWorkspace.shared.open(url) }
+        // The shareable build has every notice with its licence (NOTICES.txt); the developer build, Stockfish's.
+        let url = Bundle.main.url(forResource: "NOTICES", withExtension: "txt")
+            ?? Bundle.main.url(forResource: "STOCKFISH-COPYING", withExtension: "txt")
+        if let url { NSWorkspace.shared.open(url) }
     }
 
     func buildMenus() {
@@ -521,7 +524,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         ])
         menu("Help", [
             item("Show Engine Log", #selector(openLog)),
-            item("Stockfish Licence", #selector(openNotices)),
+            item("Third-Party Notices", #selector(openNotices)),
         ])
         NSApp.mainMenu = main
     }
