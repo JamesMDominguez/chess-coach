@@ -34,7 +34,7 @@ const dueLines = () => ALL_LINES.filter(isDue);
 
 // ---------------------------------------------------------------- the list
 //
-// Like Puzzles: stat cards, then your repertoire as a snake road (snake.js):
+// Like Puzzles: a card for today, then your repertoire as a snake road (snake.js):
 // one row per opening (its medallion), then a coin per line. New lines are
 // silver, lines you're learning amber, known ones (remembered a week later)
 // gold, and due ones have a play button. A coin opens the line: Learn when
@@ -61,12 +61,6 @@ function list() {
       ${due.length ? `<a class="btn primary" href="#openings/practice">${ic('target')}Review them</a>` : ''}
       ${firstNew ? `<a class="btn ${due.length ? '' : 'primary'}" href="#openings/${firstNew.id}/learn">${ic('book')}Learn next: ${esc(shortName(firstNew))}</a>` : ''}
     </div>
-    <h2 class="hub-h">Your openings</h2>
-    <div class="op-grid">${OPENINGS.map(o => {
-      const k = o.lines.filter(known).length, d = o.lines.filter(isDue).length, first = o.lines.find(l => !started(l)) || o.lines[0];
-      return `<a class="op-card" href="#openings/${first.id}/${started(first) ? 'drill' : 'learn'}" title="${esc(o.about)}">
-        ${openingBanner(o, `${k} of ${o.lines.length} lines known`, `<span class="bar op-bar"><i style="width:${Math.round(100 * k / o.lines.length)}%"></i></span>${d ? `<span class="op-due">${d} due</span>` : ''}`)}</a>`;
-    }).join('')}</div>
     <div class="path-head">
       <h2 title="One row per opening, one coin per line. New lines open in Learn; after that, a coin drills the line.">Your repertoire</h2>
       <div class="bar" title="${learned} of ${total} lines known"><i style="width:${Math.round(100 * learned / total)}%"></i></div>
