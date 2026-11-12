@@ -2,6 +2,7 @@
 import { Chess, NAME, sqName, sqIndex } from './chess.js';
 import { NOTES } from './openings-notes.js';
 import { openingIcon, openingBanner } from './opening-art.js';
+import { GUIDES, LINE_INTRO } from './opening-guides.js';
 import { autoSay, prefetch, narrate, stop as stopSpeech } from './speech.js';
 import { Board } from './board.js';
 import { api, esc, sqText, inTime, topbar, titlePill, showXp, learnSwitch } from './app.js';
@@ -25,6 +26,7 @@ export async function show(root, args) {
 export function leave() {
   epoch++;
   learnRun++;
+  intro = null;
   if (keyHandler) window.removeEventListener('keydown', keyHandler);
   keyHandler = null;
 }
@@ -154,10 +156,12 @@ function openLine(id, m) {
   if (keyHandler) window.removeEventListener('keydown', keyHandler);
   keyHandler = e => {
     if (mode !== 'learn') return;
+    if (intro) { if (e.key === 'Enter') { e.preventDefault(); endIntro(); } return; }
     if (e.key === 'ArrowLeft') learnBack();
   };
   window.addEventListener('keydown', keyHandler);
-  if (mode === 'learn') startLearn();
+  intro = null;
+  if (mode === 'learn') startIntro();
   else startDrill();
 }
 
@@ -189,6 +193,91 @@ function visuals(show) {
   return { arrows, marks };
 }
 const KEY = { bad: 'attacks / aims at', best: 'defends / supports', hint: 'controls / plans' };
+
+// Learn starts with the opening's guide (opening-guides.js): what it is, its
+// three big ideas set up on the board one by one, and the plan afterwards. The
+// coach narrates it and the board follows; any idea can be clicked to see it
+// again, and Start playing (or Enter) goes on to the moves.
+
+let intro = null;   // {at: -1 overview, 0-2 an idea, 3 the plan afterwards; done} while the guide is showing
+
+function startIntro() {
+  if (!GUIDES[line.opening.id]) return startLearn();
+  intro = { at: -1, done: false };
+  renderIntro();
+  tourIntro();
+}
+
+/** The narrated tour: the overview, each idea on the board, then the plan. */
+async function tourIntro(from = -1) {
+  const run = ++learnRun, id = epoch, g = GUIDES[line.opening.id];
+  const live = () => run === learnRun && id === epoch && intro;
+  const steps = [[-1, g.say], ...g.ideas.map((x, k) => [k, x.say]), [3, `After the moves: ${g.plan}`]].filter(([k]) => k >= from);
+  for (const [k, words] of steps) {
+    if (!live()) return;
+    intro.at = k;
+    renderIntro();
+    await narrate(words);
+  }
+  if (live()) { intro.done = true; renderIntro(); }
+}
+
+/** One idea, chosen from the list: show it and say it (the tour stops). */
+function showIdea(k) {
+  learnRun++;
+  stopSpeech();
+  intro.at = k;
+  renderIntro();
+  const g = GUIDES[line.opening.id];
+  narrate(k === 3 ? `After the moves: ${g.plan} Watch out: ${g.watch}` : g.ideas[k].say);
+}
+
+function endIntro() {
+  intro = null;
+  stopSpeech();
+  startLearn();
+}
+
+function renderIntro() {
+  const g = GUIDES[line.opening.id], at = intro.at;
+  // The board: the start, an idea's position with its arrows, or where the line ends up.
+  const c = new Chess();
+  const moves = at >= 0 && at < 3 ? g.ideas[at].moves.split(' ') : at === 3 ? sans : [];
+  let last = null;
+  for (const m of moves) last = c.move(m);
+  board.set(c, { lastMove: at === 3 ? null : last, movable: null });
+  const v = visuals(at >= 0 && at < 3 ? g.ideas[at].show : '');
+  board.arrows(v.arrows);
+  board.setMarks(v.marks);
+  const row = (k, title, sub, icon) => `<button class="row-card intro-row ${k === at ? 'next' : k < at || intro.done ? 'done' : ''}" data-k="${k}">
+      <span class="row-icon">${icon}</span>
+      <span class="row-text"><b>${esc(title)}</b><span>${sqText(sub)}</span></span>
+    </button>`;
+  const side = el.querySelector('#side');
+  // No banner here: the top bar already names the opening, and the guide needs the room.
+  side.innerHTML = `<div class="card learn-card intro-card">
+      <p class="learn-move">As ${line.opening.color === 'w' ? 'White' : 'Black'} · ${esc(shortName(line))}</p>
+      <p class="intro-what">${sqText(g.what)}</p>
+      <p class="intro-line">${sqText(LINE_INTRO[line.id] || '')}</p>
+      <h3 class="intro-h">The big ideas</h3>
+      <div class="rows intro-ideas">
+        ${g.ideas.map((x, k) => row(k, x.title, x.text, `<b>${k + 1}</b>`)).join('')}
+        ${row(3, 'After the moves', at === 3 ? `${g.plan} Watch out: ${g.watch}` : g.plan, ic('target'))}
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button class="primary" id="intro-go">${ic('play')}Start playing<kbd>Enter</kbd></button>
+        ${intro.done ? `<button class="ghost" id="intro-again">${ic('repeat')}Hear it again</button>` : ''}
+      </div>
+    </div>`;
+  side.querySelectorAll('.intro-row').forEach(b => b.onclick = () => showIdea(+b.dataset.k));
+  side.querySelector('#intro-go').onclick = endIntro;
+  const again = side.querySelector('#intro-again');
+  if (again) again.onclick = () => { stopSpeech(); intro.done = false; tourIntro(); };
+  // The first idea's spoken line, ready while the overview plays.
+  if (at === -1) prefetch(g.ideas[0].say);
+  else if (at < 2) prefetch(g.ideas[at + 1].say);
+  lineTopbar();
+}
 
 // Learn: you play your side of the line yourself, guided by an arrow; the
 // computer plays the other side. After each move the coach explains it (read
@@ -337,7 +426,7 @@ async function advance() {
 
 let missed = false;
 function onMove(mv) {
-  if (mode === 'learn') return learnMove(mv);
+  if (mode === 'learn') return intro ? false : learnMove(mv);
   if (mode !== 'drill' || ply >= sans.length || !isYours(ply)) return false;
   const { c } = position(ply);
   const want = c.find(sans[ply]);
@@ -381,7 +470,7 @@ function renderDrill(msg) {
 /** Top bar for a line: back to the list, its name, Learn/Drill, and how far you are. */
 function lineTopbar(doneText = null) {
   const status = doneText ? [doneText, slips ? 'bad' : 'good']
-    : mode === 'learn' ? [`${ply} / ${sans.length}`, 'go']
+    : mode === 'learn' ? [intro ? 'Intro' : `${ply} / ${sans.length}`, 'go']
     : [`Move ${Math.min(ply + 1, sans.length)} of ${sans.length}${slips ? ` · ${slips} slip${slips > 1 ? 's' : ''}` : ''}`, slips ? 'bad' : 'go'];
   topbar({
     left: titlePill({ back: '#openings', icon: openingIcon(line.opening), title: esc(line.opening.name), sub: esc(line.name) }),

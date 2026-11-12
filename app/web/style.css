@@ -1208,3 +1208,18 @@ button.see-all.link { background: none !important; border: 0; padding: 0; cursor
 
 /* The top bar's voice button: dimmed while the coach is muted */
 #voice-btn.off { color: var(--muted); opacity: .7; }
+
+/* Openings Learn: the opening's guide before the moves */
+.intro-card > .learn-move { margin: 0 0 6px; }
+.intro-what { margin: 0; font-size: var(--md-sys-typescale-body-large); line-height: 1.45; }
+.intro-line { margin: 6px 0 0; color: var(--muted); font-size: var(--md-sys-typescale-body-medium); }
+.intro-h { margin: 14px 0 8px; font: italic 600 var(--md-sys-typescale-title-medium)/1.2 var(--serif); }
+.intro-ideas { gap: 6px; }
+.sheet button.row-card.intro-row { width: 100%; height: auto; min-width: 0; border: 0; text-align: left; font: inherit; cursor: pointer; padding: 9px 12px;
+  white-space: normal; justify-content: flex-start; border-radius: var(--md-sys-shape-corner-medium); background: var(--row); }
+.intro-row .row-icon { width: 28px; height: 28px; }
+.intro-row .row-icon b { font: 800 13px/1 var(--sans); }
+.intro-row .row-icon svg.i { width: 15px; height: 15px; }
+.intro-row .row-text > span { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.intro-row.next .row-text > span { -webkit-line-clamp: unset; display: block; color: var(--ink); }
+.intro-row.done { opacity: 1; }
