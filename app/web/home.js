@@ -25,28 +25,7 @@ export async function show(el, args = []) {
   el.innerHTML = `<div class="page">
     <div class="head"><div class="grow"><h1>${hello}</h1></div></div>
 
-    ${goalCard(h.xp)}
-
-    <div class="grid three">
-      <div class="card">
-        <h3>Your puzzles</h3>
-        <div class="stat">${h.puzzles_due}</div>
-        <p class="muted">${h.puzzles_due ? 'due, from your own mistakes' : h.puzzles_total ? 'nothing due — nice' : 'none yet: play a game or import yours'}</p>
-        <a class="btn ${h.puzzles_due ? 'primary' : ''}" href="${h.puzzles_due ? '#puzzles/solve' : '#puzzles'}">${ic('puzzle')}${h.puzzles_due ? `Solve ${Math.min(10, h.puzzles_due)}` : 'Open puzzles'}</a>
-      </div>
-      <div class="card">
-        <h3>Opening lines</h3>
-        <div class="stat">${openDue}</div>
-        <p class="muted">${openDue ? 'due for review' : started ? `${started} lines learned, none due` : 'pick an opening to learn'}</p>
-        <a class="btn ${openDue ? 'primary' : ''}" href="${openDue ? '#openings/practice' : '#openings'}">${ic('book')}${openDue ? 'Review them' : 'Open openings'}</a>
-      </div>
-      <div class="card">
-        <h3>Play the coach</h3>
-        <div class="stat">${(w.game && w.game.n) || 0}</div>
-        <p class="muted">games this week</p>
-        <a class="btn ${!h.puzzles_due && !openDue ? 'primary' : ''}" href="#play">${ic('pawn')}Play a game</a>
-      </div>
-    </div>
+    ${goalCard(h.xp, todayPlan(h, openDue, started))}
 
     ${bd ? badgeCard(bd.badges) : ''}
 
@@ -91,22 +70,44 @@ function tip(h, blunders) {
   return 'Tip: play a few games against the coach at a level where you win about half the time.';
 }
 
-/** Today's goal: the ring, the streak, Daily practice and this week's XP (how XP is earned: the heading's tooltip). */
-function goalCard(x) {
+/**
+ * Today's plan: puzzles, openings, a game, in that order. Each ticks off when
+ * done today (from the server's count of today's practice); the first one not
+ * done gets the one highlighted button.
+ */
+function todayPlan(h, openDue, started) {
+  const t = h.today || {}, done = k => t[k] || 0;
+  const items = [];
+  if (h.puzzles_due || done('puzzle')) {
+    const n = done('puzzle'), goal = Math.min(10, n + h.puzzles_due);
+    items.push({ icon: 'puzzle', title: `Solve ${goal} puzzle${goal === 1 ? '' : 's'}`, done: n >= goal,
+      sub: n >= goal ? `${n} solved today` : `${n ? `${n} of ${goal} done · ` : ''}from your own mistakes`, href: '#puzzles/solve', go: n ? 'Continue' : 'Start' });
+  }
+  if (openDue) items.push({ icon: 'book', title: `Review ${openDue} opening line${openDue > 1 ? 's' : ''}`, done: false, sub: 'play them from memory', href: '#openings/practice', go: 'Review' });
+  else if (!started) items.push({ icon: 'book', title: 'Learn your first opening line', done: done('opening') > 0, sub: 'move by move, with why each move is played', href: '#openings', go: 'Learn' });
+  else items.push({ icon: 'book', title: 'Opening lines', done: true, sub: done('opening') ? 'reviewed today' : 'none due today', href: '#openings', go: 'Open' });
+  items.push({ icon: 'pawn', title: 'Play a game against the coach', done: done('game') > 0, sub: done('game') ? `${done('game')} played today` : 'it stops you when you make a mistake', href: '#play', go: 'Play' });
+  return items;
+}
+
+/** Today's goal: the ring, the streak, today's plan and this week's XP (how XP is earned: the heading's tooltip). */
+function goalCard(x, plan = []) {
   if (!x) return '';
   const pct = Math.min(100, Math.round(100 * x.today / x.goal));
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const maxDay = Math.max(x.goal, ...x.week.map(d => d.xp));
   const dayName = d => days[new Date(d.date + 'T12:00').getDay()];
   return `<div class="card goal-card">
+    <div class="goal-left">
     <div class="goal-main">
       <div class="daily-ring big ${x.done_today ? 'done' : ''}"><svg viewBox="0 0 36 36"><circle class="track" cx="18" cy="18" r="15"/><circle class="fill" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${pct} 100"/></svg>
         <span>${x.done_today ? '🔥' : `${x.today}<small>/${x.goal}</small>`}</span></div>
       <div class="goal-text">
         <h2 title="Earn XP by solving puzzles (10 each), drilling openings (10), playing the coach (20) and fixing your own mistakes (5). Every 7 days in a row earns a streak freeze.">${x.done_today ? 'Goal done for today' : x.today ? `${x.goal - x.today} XP to go today` : 'Today’s goal: ' + x.goal + ' XP'}</h2>
         <p class="muted">${x.streak ? `🔥 <b>${x.streak}-day streak</b>` : 'Start a streak today'}${x.freezes ? ` · 🧊 ${x.freezes} streak freeze${x.freezes > 1 ? 's' : ''} saved` : ''}${x.best_streak > x.streak ? ` · best ${x.best_streak}` : ''}</p>
-        <a class="btn primary" href="#puzzles/daily">${ic('target')}${x.done_today ? 'Practise more' : 'Daily practice'}</a>
       </div>
+    </div>
+    ${planHTML(plan)}
     </div>
     <div class="goal-side">
       <div>
@@ -117,6 +118,17 @@ function goalCard(x) {
       </div>
     </div>
   </div>`;
+}
+
+function planHTML(plan) {
+  const next = plan.findIndex(i => !i.done);
+  return `<ol class="plan">${plan.map((i, k) => `<li class="${i.done ? 'done' : k === next ? 'next' : ''}">
+      <span class="plan-mark">${i.done ? ic('check') : ic(i.icon)}</span>
+      <div class="grow"><b>${esc(i.title)}</b><span class="muted small">${esc(i.sub)}</span></div>
+      ${i.done ? '' : `<a class="btn ${k === next ? 'primary' : 'ghost'}" href="${i.href}">${esc(i.go)}</a>`}
+    </li>`).join('')}
+    ${next < 0 ? `<li class="plan-more"><span class="muted small">All done for today.</span><a class="btn ghost" href="#puzzles/daily">${ic('target')}Practise more</a></li>` : ''}
+  </ol>`;
 }
 
 /** A badge: its icon in a circle, the name, and what it's for (or how far along you are). */

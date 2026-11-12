@@ -866,6 +866,19 @@ kbd { font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 3px
 .daily-ring { position: relative; width: 110px; height: 110px; flex: none; margin: 0 auto; }
 .daily-ring.big { width: 128px; height: 128px; }
 .goal-main .daily-ring { margin: 0; }   /* beside the text here, not centred */
+/* Today's plan (home.js): puzzles, openings, a game, each ticked off when done. */
+.goal-card { align-items: start; }
+.goal-main .daily-ring.big { width: 96px; height: 96px; }
+.plan { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 8px; }
+.plan li { display: flex; align-items: center; gap: 14px; padding: 10px 12px; border-radius: var(--md-sys-shape-corner-medium); background: color-mix(in srgb, currentColor 4%, transparent); }
+.plan li .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.plan li.next { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.plan li.done b { color: var(--muted); font-weight: 600; }
+.plan-mark { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, currentColor 8%, transparent); }
+.plan-mark svg.i { width: 18px; height: 18px; }
+.plan li.next .plan-mark { background: var(--accent); color: var(--accent-ink); }
+.plan li.done .plan-mark { background: color-mix(in srgb, var(--q-good) 22%, transparent); color: var(--q-good); }
+.plan li.plan-more { background: none; justify-content: space-between; padding: 4px 12px; }
 .daily-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .daily-ring circle { fill: none; stroke-width: 3.2; }
 .daily-ring .track { stroke: color-mix(in srgb, var(--accent) 20%, transparent); }

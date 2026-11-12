@@ -1242,6 +1242,10 @@ def api_home(q):
         games = con.execute("""select id, source, played_at, white, black, user_color, result, blunders, mistakes,
                                inaccuracies, accuracy, analysed from games order by played_at desc limit 30""").fetchall()
         week = con.execute("select kind, count(*) n, sum(ok) ok from activity where at > ? group by kind", (now - 7 * DAY,)).fetchall()
+        # Today's practice so far (since local midnight), for Today's plan.
+        import datetime
+        midnight = datetime.datetime.combine(datetime.date.today(), datetime.time.min).timestamp()
+        today = {r["kind"]: r["n"] for r in con.execute("select kind, count(*) n from activity where at >= ? group by kind", (midnight,))}
         days = [r["d"] for r in con.execute("select distinct date(at, 'unixepoch', 'localtime') d from activity order by d desc limit 60")]
         kinds = {r["kind"]: r["n"] for r in con.execute("select kind, count(*) n from puzzles group by kind")}
     # Streak: consecutive days with any practice, ending today or yesterday.
@@ -1259,7 +1263,7 @@ def api_home(q):
     with db() as con:
         xs = xp_state(con)
     return {"puzzles_due": due, "puzzles_total": total, "games": [dict(g) for g in games],
-            "week": {r["kind"]: {"n": r["n"], "ok": r["ok"] or 0} for r in week}, "streak": xs["streak"],
+            "week": {r["kind"]: {"n": r["n"], "ok": r["ok"] or 0} for r in week}, "today": today, "streak": xs["streak"],
             "xp": xs, "puzzle_kinds": kinds, "jobs": api_jobs(None)}
 
 
