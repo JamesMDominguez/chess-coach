@@ -5,7 +5,9 @@
 // module's show() / leave() to mountPage and adding its component.
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import '@fontsource-variable/inter';   // ezInputs' font (eztheme-ezinputs.css names it)
+import '@fontsource-variable/inter';   // ezInputs' fonts (eztheme-ezinputs.css names them):
+import '@fontsource-variable/newsreader';   // Inter for text, Newsreader for headings
+import '@fontsource-variable/newsreader/wght-italic.css';
 import '@ezinputs/ui/styles';
 import './kit-tokens.css';
 import { SettingsPage } from './SettingsPage.jsx';

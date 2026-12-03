@@ -70,7 +70,7 @@ svg.i .duo { fill: currentColor; stroke: none; opacity: .18; transition: opacity
 .head { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
 .head .grow { flex: 1; min-width: 260px; }
 .tile { width: 50px; height: 50px; flex: none; border-radius: var(--md-sys-shape-corner-medium); border: 2px solid color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--accent-soft); color: var(--accent-text); display: grid; place-items: center; }
-h1 { font: 600 var(--md-sys-typescale-display-medium)/1 var(--serif); margin: 0 0 6px; letter-spacing: -.01em; }
+h1 { font: italic 600 var(--md-sys-typescale-display-medium)/1 var(--serif); margin: 0 0 6px; letter-spacing: -.01em; }
 .head p { color: var(--muted); font-size: var(--md-sys-typescale-body-large); margin: 0; }
 h2 { font: 600 var(--md-sys-typescale-headline-medium)/1.15 var(--serif); margin: 0 0 10px; }
 h3 { font-size: var(--md-sys-typescale-body-large); font-weight: 600; margin: 0 0 6px; }
@@ -626,10 +626,10 @@ svg.i.goal-flame { width: 14px; height: 14px; stroke-width: 2.2; color: var(--mu
 .title-tile { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none;
   background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
 .title-tile svg.i { width: 22px; height: 22px; }
-.attention { background: color-mix(in srgb, var(--accent) 11%, var(--card)); margin-bottom: 16px; padding: 22px 24px 18px; }
+.attention { background: color-mix(in srgb, var(--accent) 10%, var(--sheet)); margin-bottom: 16px; padding: 22px 24px 18px; }
 .attention-head { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
 .attention-head > .grow { flex: 1; min-width: 0; }
-.attention-head h2 { margin: 0 0 2px; }
+.attention-head h2 { margin: 0 0 2px; font-style: italic; }   /* ezInputs' top card title */
 .attention-head p { margin: 0; color: var(--muted); }
 .attention .daily-ring { width: 60px; height: 60px; margin: 0; }
 .attention .daily-ring span { font-size: 20px; }
@@ -666,7 +666,7 @@ a.row-card:hover { background: color-mix(in srgb, var(--accent) 6%, var(--row));
 .today-col { display: flex; flex-direction: column; gap: 16px; }
 .today-col > .card:only-child { flex: 1; }   /* the left card runs as tall as the right stack, so both sides end level */
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.section-head h2 { margin: 0; }
+.section-head h2 { margin: 0; font-size: 20px; line-height: 1.3; }   /* ezInputs' section titles */
 .section-label { margin: 18px 0 8px; font-size: var(--md-sys-typescale-body-small); color: var(--muted); font-weight: 600; }
 .big-line { display: flex; align-items: baseline; gap: 8px; }
 .big-line b { font: 600 30px/1 var(--serif); }

@@ -142,9 +142,45 @@
   color-scheme: dark;
 }
 
-/* Inter for everything, as in ezInputs (bundled with the React pieces, so it
-   works offline). The headings were Studio's serif; ezInputs has none. */
+/* What ezInputs.com shows on top of those themes: the brand's gold accent and
+   the Studio layout's surfaces (a grey shell, a white sheet, grey panels holding
+   white rows), measured from its admin Home. Studio's short names are set
+   directly, since its mapping from the roles differs. */
+:root[data-eztheme="light"] {
+  --md-sys-color-primary: #c18b2f;
+  --md-sys-color-on-primary: #0f172a;
+  --md-sys-color-primary-container: #c18b2f2e;
+  --md-sys-color-on-primary-container: #7a5516;
+  --md-sys-color-secondary-container: #c18b2f1f;
+  --md-sys-color-on-secondary-container: #7a5516;
+  --ez-accent: #c18b2f;
+  --ez-accent-soft: #c18b2f1f;
+  --ez-on-accent: #0f172a;
+  --bg: #f0f2f5;
+  --sheet: #ffffff;
+  --card: #f0f2f5;
+  --row: #ffffff;
+}
+:root[data-eztheme="dark"] {
+  --md-sys-color-primary: #d6a54f;
+  --md-sys-color-on-primary: rgba(0, 0, 0, 0.87);
+  --md-sys-color-primary-container: #d6a54f2e;
+  --md-sys-color-on-primary-container: #e5bf78;
+  --md-sys-color-secondary-container: #d6a54f1f;
+  --md-sys-color-on-secondary-container: #e5bf78;
+  --ez-accent: #d6a54f;
+  --ez-accent-soft: #d6a54f1f;
+  --ez-on-accent: rgba(0, 0, 0, 0.87);
+  --bg: #0b1220;
+  --sheet: #0f172a;
+  --card: #1a2235;
+  --row: #242d41;
+}
+
+/* ezInputs' fonts, bundled with the React pieces so they work offline: Inter
+   for text, Newsreader for headings (italic on page titles and the top card,
+   as in ezInputs; style.css says which). */
 :root[data-eztheme] {
   --sans: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-  --serif: var(--sans);
+  --serif: "Newsreader Variable", "Newsreader", Georgia, serif;
 }
