@@ -4,6 +4,8 @@
 #   desktop/build.sh
 # The app runs the code in ../../app (see ChessCoach.swift), so it
 # stays up to date as the code changes; rebuild only when this folder changes.
+# The React pages (app/web/dist) are built here once; after that, `npm run dev`
+# (rebuilds on save) or `npm run build` keeps them current.
 set -e
 cd "$(dirname "$0")"
 ROOT="$(cd .. && pwd)"
@@ -12,6 +14,10 @@ APP="$BUILD/Chess Coach.app"
 VERSION="$(git -C "$ROOT" log -1 --format=%cd --date=format:%Y.%m.%d 2>/dev/null || echo 1.0)"
 
 rm -rf "$BUILD" && mkdir -p "$BUILD"
+
+# 0. The React pages (app/web/dist).
+[ -d "$ROOT/node_modules" ] || (cd "$ROOT" && npm ci --silent)
+(cd "$ROOT" && npm run build --silent)
 
 # 1. The program.
 swiftc -O -o "$BUILD/Chess Coach" ChessCoach.swift \

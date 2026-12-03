@@ -64,7 +64,10 @@ find "$RES/python" -name "__pycache__" -type d -prune -exec rm -rf {} +
 E="$RES/engine"
 mkdir -p "$E/engine"
 cp "$SRC/server.py" "$E/"
+# The React pages are built first (web/dist); their sources stay out of the app.
+(cd "$ROOT" && npm ci --silent && npm run build --silent)
 cp -R "$SRC/web" "$E/web"
+rm -rf "$E/web/react"
 mkdir -p "$E/data" && cp "$SRC"/data/*.jsonl "$E/data/"
 lipo -thin arm64 "$SRC/engine/stockfish" -output "$E/engine/stockfish" 2>/dev/null || cp "$SRC/engine/stockfish" "$E/engine/stockfish"
 chmod +x "$E/engine/stockfish"
@@ -79,6 +82,7 @@ find "$E" -name ".DS_Store" -delete
   printf '\n\n========== Stockfish (GNU GPL v3) ==========\n\n'; cat "$SRC/engine/STOCKFISH-COPYING.txt"
   printf '\n\n========== shapemorph (MIT) ==========\n\n'; cat licenses/shapemorph-MIT.txt
   printf '\n\n========== eztheme (MIT) ==========\n\n'; cat licenses/eztheme-MIT.txt
+  printf '\n\n========== React and React DOM (MIT) ==========\n\n'; cat licenses/react-MIT.txt
 } > "$RES/NOTICES.txt"
 
 # 5. Sign every binary inside, then the app. Ad hoc by default (no Apple

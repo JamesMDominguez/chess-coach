@@ -115,8 +115,9 @@ h3 { font-size: var(--md-sys-typescale-body-large); font-weight: 600; margin: 0 
 .bar { height: 6px; border-radius: var(--md-sys-shape-corner-full); background: var(--accent-soft); overflow: hidden; margin-top: 8px; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: var(--md-sys-shape-corner-full); }
 
-/* Buttons (M3 types, as in Photo Studio): outlined by default; .primary filled; .tonal; .ghost = text. */
-.btn, .sheet button:where(:not(.icon-btn):not(.promo button)) {
+/* Buttons (M3 types, as in Photo Studio): outlined by default; .primary filled; .tonal; .ghost = text.
+   Kit components (class ez-*, from the React pages) are left to draw themselves here and below. */
+.btn, .sheet button:where(:not(.icon-btn):not(.promo button):not([class*="ez-"])) {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; text-decoration: none;
   border: 1px solid var(--md-sys-color-outline-variant); background: transparent; color: var(--ink);
   border-radius: var(--md-sys-shape-corner-pill); padding: 8px 16px;
@@ -125,7 +126,7 @@ h3 { font-size: var(--md-sys-typescale-body-large); font-weight: 600; margin: 0 
 .sheet button.primary, .btn.primary, .sheet .seg button.on { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
 .sheet button.tonal, .btn.tonal { background: var(--accent-soft); border-color: transparent; color: var(--accent-text); }
 .sheet button.ghost { border-color: transparent; color: var(--accent-text); font-weight: 600; }
-.sheet button:disabled { color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent); border-color: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent); cursor: default; }
+.sheet button:disabled:not([class*="ez-"]) { color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent); border-color: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent); cursor: default; }
 .sheet button.primary:disabled { background: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent); border-color: transparent; }
 
 /* Connected button group (Play as, Appearance…): pills at the ends, small corners inside. */
@@ -134,12 +135,12 @@ h3 { font-size: var(--md-sys-typescale-body-large); font-weight: 600; margin: 0 
 .sheet .seg button:first-child { border-radius: var(--md-sys-shape-corner-pill) var(--md-sys-shape-corner-small) var(--md-sys-shape-corner-small) var(--md-sys-shape-corner-pill); }
 .sheet .seg button:last-child { border-radius: var(--md-sys-shape-corner-small) var(--md-sys-shape-corner-pill) var(--md-sys-shape-corner-pill) var(--md-sys-shape-corner-small); }
 
-select, input[type=text] {
+select, input[type=text]:not([class*="ez-"]) {
   border: 1px solid var(--line); background: var(--field); border-radius: var(--md-sys-shape-corner-full);
   padding: 9px 16px; font-size: var(--md-sys-typescale-body-small); color: var(--ink); min-width: 0;
 }
-input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
+input[type=text]:not([class*="ez-"]):focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+input[type=checkbox]:not([class*="ez-"]) { accent-color: var(--accent); width: 18px; height: 18px; }
 label.field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
 label.field .muted { font-weight: 400; }
 .switch-row { display: flex; align-items: center; gap: 10px; background: var(--row); border-radius: var(--md-sys-shape-corner-medium); padding: 10px 12px; font-weight: 600; }
@@ -164,17 +165,17 @@ label.field .muted { font-weight: 400; }
 /* State layers, as in Photo Studio: a veil of the text colour on hover and press,
    and corners that tighten while a button is held. */
 @property --md-state { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
-:where(button, .btn, select) {
+:where(button:not([class*="ez-"]), .btn, select) {
   background-image: linear-gradient(color-mix(in srgb, var(--md-state-color, currentColor) var(--md-state), transparent) 0 0) !important;
   transition: --md-state var(--md-sys-motion-duration-short) linear, border-radius var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial);
 }
-:where(button, .btn, select):not(:disabled):hover { --md-state: var(--md-sys-state-hover-state-layer-opacity); }
-:where(button, .btn, select):not(:disabled):focus-visible { --md-state: var(--md-sys-state-focus-state-layer-opacity); }
-:where(button, .btn, select):not(:disabled):active { --md-state: var(--md-sys-state-pressed-state-layer-opacity); }
+:where(button:not([class*="ez-"]), .btn, select):not(:disabled):hover { --md-state: var(--md-sys-state-hover-state-layer-opacity); }
+:where(button:not([class*="ez-"]), .btn, select):not(:disabled):focus-visible { --md-state: var(--md-sys-state-focus-state-layer-opacity); }
+:where(button:not([class*="ez-"]), .btn, select):not(:disabled):active { --md-state: var(--md-sys-state-pressed-state-layer-opacity); }
 :root:not([data-theme="dark"]) :is(.btn.primary, .sheet button.primary, .seg button.on) { --md-state-color: var(--md-ref-palette-primary20); }
-:is(.btn, .sheet button:where(:not(.icon-btn):not(.promo button))):not(:disabled):active { border-radius: var(--md-sys-shape-corner-small); }
+:is(.btn, .sheet button:where(:not(.icon-btn):not(.promo button):not([class*="ez-"]))):not(:disabled):active { border-radius: var(--md-sys-shape-corner-small); }
 .icon-btn:not(:disabled):active { border-radius: var(--md-sys-shape-corner-medium); }
-:where(button, .btn, select, a, input[type="checkbox"]):focus-visible {
+:where(button:not([class*="ez-"]), .btn, select, a, input[type="checkbox"]:not([class*="ez-"])):focus-visible {
   outline: var(--md-sys-state-focus-indicator-thickness) solid var(--md-sys-state-focus-indicator-color);
   outline-offset: var(--md-sys-state-focus-indicator-outer-offset);
 }
@@ -695,27 +696,6 @@ a.row-card:hover { background: color-mix(in srgb, var(--accent) 6%, var(--row));
 .path-banner-go { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
 .big-sub { margin: 8px 0 0; }
 button.see-all.link { background: none !important; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 600; font-size: var(--md-sys-typescale-body-medium); }
-/* "See all" modal (modal.js), like the ezinputs Recent decisions list. */
-.list-modal { width: min(720px, calc(100vw - 48px)); max-height: min(780px, calc(100vh - 64px)); padding: 26px 26px 16px; border: 0;
-  border-radius: 28px; background: var(--card); color: var(--ink); box-shadow: 0 24px 64px rgba(0, 0, 0, .28);
-  display: flex; flex-direction: column; gap: 14px; }
-.list-modal:not([open]) { display: none; }
-.list-modal::backdrop { background: rgba(20, 14, 6, .45); }
-.list-modal[open] { animation: lm-in 220ms var(--md-sys-motion-easing-emphasized-decelerate); }
-@keyframes lm-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
-.lm-head, .lm-search, .lm-foot { flex: none; }   /* only the list scrolls and shrinks */
-.lm-head { display: flex; align-items: flex-start; gap: 12px; }
-.lm-head > .grow { flex: 1; }
-.lm-head h2 { margin: 0 0 2px; }
-.lm-head p { margin: 0; }
-.lm-search { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 46px; border-radius: 99px; background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
-.lm-search svg.i { width: 18px; height: 18px; flex: none; }
-.lm-search input { flex: 1; border: 0; background: none; outline: none; font: inherit; color: var(--ink); height: 100%; padding: 0; }
-.lm-list { overflow: auto; min-height: 0; padding: 2px 4px 4px; margin: 0 -4px; }
-.lm-item[hidden] { display: none; }
-.lm-empty { text-align: center; padding: 18px 0; }
-.lm-foot { display: flex; justify-content: flex-end; padding-top: 4px; }
 .daily-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .daily-ring circle { fill: none; stroke-width: 3.2; }
 .daily-ring .track { stroke: color-mix(in srgb, var(--accent) 20%, transparent); }

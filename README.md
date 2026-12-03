@@ -2,7 +2,9 @@
 
 A desktop app for getting better at chess, built like Photo Studio:
 a Python server (`app/server.py`, standard library only), plain JS pages
-(`app/web/`, no build step) and a small Swift Mac app (`desktop/`).
+(`app/web/`), a few React pieces on the @ezinputs/ui kit (`app/web/react/`,
+built into `app/web/dist/` by `npm run build`) and a small Swift Mac app
+(`desktop/`).
 
 - **Play** the computer at your level (9 levels). The coach checks every move,
   pauses on mistakes and explains why, with take-backs and hints.
@@ -13,6 +15,7 @@ a Python server (`app/server.py`, standard library only), plain JS pages
 
 ## Run it
 
+    npm install && npm run build               # the React pieces (once, and after changing app/web/react)
     open desktop/build/"Chess Coach.app"      # after desktop/build.sh
     # or: /usr/bin/python3 app/server.py   → http://127.0.0.1:8772/
 

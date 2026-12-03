@@ -54,10 +54,10 @@ export async function show(el, args = []) {
   </div>`;
   // "See all": every game, and every kind of mistake, in a searchable list.
   const $ = id => el.querySelector('#' + id);
-  if ($('all-games')) $('all-games').onclick = () => listModal({ title: 'Recent games', sub: `${games.length} games`,
+  if ($('all-games')) $('all-games').onclick = () => listModal({ title: 'Recent games', icon: 'pawn', sub: `${games.length} games`,
     placeholder: 'Search games', items: games.map(g => ({ html: gameRow(g), text: `${g.white} ${g.black} ${g.source} ${when(g.played_at)} ${g.result}` })),
     footer: { href: '#play', label: 'Play a game' } });
-  if ($('all-mistakes')) $('all-mistakes').onclick = () => listModal({ title: 'Your mistakes', sub: `${themes.length} kinds, most common first`,
+  if ($('all-mistakes')) $('all-mistakes').onclick = () => listModal({ title: 'Your mistakes', icon: 'target', sub: `${themes.length} kinds, most common first`,
     placeholder: 'Search mistakes', items: themes.map(t => ({ html: themeRow(t, most), text: `${t.name} ${t.tip}` })),
     footer: { href: '#puzzles', label: 'Your path' } });
 }
