@@ -106,3 +106,17 @@
 .ez-menu-paper { background-color: var(--row); }
 :root[data-theme="dark"] .ez-menu-paper { background-color: var(--md-sys-color-surface-container-highest); }
 @media (prefers-color-scheme: dark) { :root[data-theme="auto"] .ez-menu-paper { background-color: var(--md-sys-color-surface-container-highest); } }
+
+/* The rail (react/AppRail.jsx): the kit's NavRail, whose open tab is the
+   sheet's colour so it joins the sheet. Chess Coach's two-tone icons, the
+   tint stronger on the open item, and the due count on Learn. */
+:root { --ez-sheet-bg: var(--sheet); }
+.cc-rail { flex: 1; color: var(--ink); }
+.cc-rail-icon { position: relative; display: inline-flex; }
+.cc-rail .cc-icon .i { width: 22px; height: 22px; }
+.cc-rail .ez-selected svg.i .duo { opacity: .3; }
+.cc-rail .count {
+  position: absolute; top: -8px; left: calc(100% - 4px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--md-sys-color-error); color: var(--md-sys-color-on-error);
+  font-size: var(--md-sys-typescale-label-small); font-weight: 700; line-height: 18px; text-align: center;
+}

@@ -76,15 +76,14 @@ for (const [type, on] of [['mouseover', true], ['mouseout', false]]) {
   });
 }
 
-// The rail's tab slides to the open page and joins the sheet.
-function placeRailTab() {
-  const tab = document.getElementById('rail-tab'), a = document.querySelector('.rail a[aria-current="page"]');
-  if (!a) return;
-  tab.style.transform = `translateY(${a.offsetTop}px)`;
-  tab.style.height = `${a.offsetHeight}px`;
-  if (tab.classList.contains('still')) requestAnimationFrame(() => requestAnimationFrame(() => tab.classList.remove('still')));
+// The left rail (the kit's NavRail, react/AppRail.jsx) draws from this:
+// the open item, where Learn goes (the last of Puzzles / Openings), and the
+// due count on Learn. Change it with setRail, which tells the rail to redraw.
+export const rail = { view: 'home', learn: '#' + (() => { try { return localStorage.getItem('learnTab') || 'puzzles'; } catch (e) { return 'puzzles'; } })(), due: '' };
+function setRail(patch) {
+  Object.assign(rail, patch);
+  dispatchEvent(new Event('cc:rail'));
 }
-addEventListener('resize', () => { document.getElementById('rail-tab').classList.add('still'); placeRailTab(); });
 
 let toastTimer;
 /** A snackbar at the bottom; with an action it stays until used or closed. */
@@ -133,7 +132,7 @@ export async function refreshBadge() {
   try {
     const h = await api('home');
     // The Learn icon's count: a hint there's something due, not a wall of work.
-    document.getElementById('nav-due').textContent = h.puzzles_due > 99 ? '99+' : h.puzzles_due || '';
+    setRail({ due: h.puzzles_due > 99 ? '99+' : String(h.puzzles_due || '') });
     if (h.xp) updateGoal(h.xp);
   } catch (e) { /* ignore */ }
 }
@@ -269,16 +268,13 @@ async function route() {
   const name = (hash.slice(1).split('/')[0]) || 'home';
   if (LEARN.includes(name)) {
     try { localStorage.setItem('learnTab', name); } catch (e) { /* fine */ }
-    document.getElementById('nav-learn').setAttribute('href', '#' + name);
+    setRail({ learn: '#' + name });
   }
   const railName = LEARN.includes(name) ? 'learn' : name;
   const view = VIEWS[name] || home;
   const el = document.getElementById('view');
   const swap = async () => {
-    document.querySelectorAll('.rail a').forEach(a => a.dataset.view === railName ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-    // During a page transition the tab jumps and the transition itself slides it (see style.css).
-    if (document.documentElement.classList.contains('vt')) document.getElementById('rail-tab').classList.add('still');
-    placeRailTab();
+    setRail({ view: railName });
     if (current && current.leave) current.leave();
     current = view;
     topbar();
@@ -327,6 +323,7 @@ window.appRebuilt = () => toast('Chess Coach has an update.', 0, {
 
 window.addEventListener('hashchange', route);
 watchDropdowns(document.getElementById('view'));   // custom dropdowns for every <select>
+import('./dist/react.js').then(m => m.mountRail(document.getElementById('rail')));
 watchSpeech(document.getElementById('view'));      // a Read aloud button on every explanation
 loadSettings().then(route).then(() => {
   // In the background: work out puzzle labels now, so Puzzles and Today open instantly.

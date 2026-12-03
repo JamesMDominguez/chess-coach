@@ -49,7 +49,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 /* Two-tone: a soft tint of the icon's own colour under its line; stronger when it's the current page. */
 svg.i .solid { fill: currentColor; stroke: none; }
 svg.i .duo { fill: currentColor; stroke: none; opacity: .18; transition: opacity var(--md-sys-motion-duration-short) linear; }
-.rail a[aria-current="page"] svg.i .duo, .row-card.next .row-icon svg.i .duo, .tb-tile svg.i .duo, .title-tile svg.i .duo { opacity: .3; }
+.row-card.next .row-icon svg.i .duo, .tb-tile svg.i .duo, .title-tile svg.i .duo { opacity: .3; }
 .status-pill svg.i { width: 14px; height: 14px; vertical-align: -2px; margin: 0 2px 0 1px; }
 
 /* Top bar */
@@ -59,31 +59,8 @@ svg.i .duo { fill: currentColor; stroke: none; opacity: .18; transition: opacity
 .topbar .status { color: var(--muted); font-size: var(--md-sys-typescale-body-small); }
 .icon-btn { width: 42px; height: 42px; border-radius: 50%; border: 0; background: transparent; display: grid; place-items: center; color: var(--ink); }
 
-/* Left rail */
-.rail { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 64px 0 0 var(--md-sys-shape-corner-medium); }   /* below the sheet's rounded corner (28px) plus the tab's 18px join */
-.rail a {
-  position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none;
-  padding: 12px 6px; border-radius: var(--md-sys-shape-corner-large) 0 0 var(--md-sys-shape-corner-large);
-  color: var(--ink); font-size: var(--md-sys-typescale-body-small);
-}
-.rail a[aria-current="page"] { font-weight: 600; }
-.rail a .count { position: absolute; top: 6px; right: 14px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
-  background: var(--md-sys-color-error); color: var(--md-sys-color-on-error); font-size: var(--md-sys-typescale-label-small); font-weight: 700; display: grid; place-items: center; }
-.rail a .count:empty { display: none; }
-/* The main tabs sit in the middle of the rail; Settings stays at the bottom.
-   (The auto margins share the free space above and below the group.) */
-.rail a[data-view="home"] { margin-top: auto; }
-.rail a[data-view="settings"] { margin-bottom: auto; }   /* the four tabs sit together, centred down the rail */
-.rail svg.i { box-sizing: content-box; padding: 5px 17px; margin: -1px 0; border-radius: var(--md-sys-shape-corner-full); transition: background-color var(--md-sys-motion-duration-short) linear; }
-.rail a:not([aria-current="page"]):hover svg.i { background: color-mix(in srgb, currentColor var(--md-sys-state-hover-state-layer-opacity), transparent); }
-.rail-tab { position: absolute; top: 0; left: var(--md-sys-shape-corner-medium); right: 0; background: var(--sheet); pointer-events: none;
-  border-radius: var(--md-sys-shape-corner-large) 0 0 var(--md-sys-shape-corner-large);
-  transition: transform var(--md-sys-motion-spring-default-spatial-duration) var(--md-sys-motion-spring-default-spatial), height var(--md-sys-motion-spring-default-spatial-duration) var(--md-sys-motion-spring-default-spatial); }
-.rail-tab.still { transition: none; }
-.rail-tab::before, .rail-tab::after { content: ""; position: absolute; right: 0; width: 18px; height: 18px; }
-.rail-tab::before { top: -18px; background: radial-gradient(circle at 0 0, transparent 17.5px, var(--sheet) 18px); }
-.rail-tab::after { bottom: -18px; background: radial-gradient(circle at 0 100%, transparent 17.5px, var(--sheet) 18px); }
-@media (prefers-reduced-motion: reduce) { .rail-tab { transition: none; } }
+/* Left rail: the kit's NavRail (react/AppRail.jsx); its look is in react/kit-tokens.css. */
+.rail-host { min-height: 0; display: flex; }
 
 /* The sheet and pages */
 .sheet { background: var(--sheet); border-radius: var(--md-sys-shape-corner-extra-large); margin: 0 18px 18px 0; min-width: 0; min-height: 0; overflow: auto; padding: 30px 36px 36px; }
@@ -559,11 +536,14 @@ label.field .muted { font-weight: 400; }
 /* ------------------------------------------------------------------ page transitions
    View Transitions (app.js route()): the old page stays until the new one is
    ready, then: into a page → it slides in from the right; back out → it slides
-   back; another tab → a soft fade and rise. The rail's tab slides to the new tab,
-   and the top bar crossfades. Off with Reduce motion. */
+   back; another tab → a soft fade and rise. The rail's tab slides by itself (the
+   kit's NavRail), and the top bar crossfades. Off with Reduce motion. */
 html.vt .page { animation: none; }                       /* the transition replaces the page's own fade-in */
 #view { view-transition-name: page; }
-#rail-tab { view-transition-name: rail-tab; }
+/* The rail stays out of the page transition: the kit slides its own tab. */
+.rail-host { view-transition-name: rail; }
+::view-transition-old(rail) { display: none; }
+::view-transition-new(rail) { animation: none; }
 .topbar { view-transition-name: topbar; }
 ::view-transition-group(*) { animation-duration: 340ms; animation-timing-function: cubic-bezier(.2, 0, 0, 1); }
 ::view-transition-old(page), ::view-transition-new(page) { animation-duration: 300ms; animation-timing-function: cubic-bezier(.2, 0, 0, 1); }

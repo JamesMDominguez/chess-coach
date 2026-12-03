@@ -10,6 +10,7 @@ import './kit-tokens.css';
 import { SettingsPage } from './SettingsPage.jsx';
 import { ListModal } from './ListModal.jsx';
 import { SelectMenu } from './SelectMenu.jsx';
+import { AppRail } from './AppRail.jsx';
 
 const PAGES = { settings: SettingsPage };
 
@@ -23,6 +24,11 @@ export function mountPage(name, el) {
     // In place before show() returns, so the page transition captures it.
     flushSync(() => root.render(<Page />));
     return () => root.unmount();
+}
+
+/** The left rail, into its slot in index.html. */
+export function mountRail(el) {
+    createRoot(el).render(<AppRail />);
 }
 
 /** A React tree in its own node on <body>, removed when it calls done(). */
