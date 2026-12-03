@@ -8,6 +8,8 @@ import react from '@vitejs/plugin-react';
 export default defineConfig(({ mode }) => ({
     plugins: [react()],
     publicDir: false,
+    // Asset URLs relative to react.css (the fonts sit beside it in dist/).
+    base: './',
     build: {
         outDir: 'app/web/dist',
         emptyOutDir: true,
@@ -23,7 +25,8 @@ export default defineConfig(({ mode }) => ({
             output: {
                 format: 'es',
                 entryFileNames: 'react.js',
-                assetFileNames: 'react[extname]',
+                // react.css; the fonts keep their own names (inter-latin-wght-normal.woff2, …).
+                assetFileNames: (a) => (a.names?.[0] || a.name || '').endsWith('.css') ? 'react[extname]' : '[name][extname]',
                 inlineDynamicImports: true,
             },
         },

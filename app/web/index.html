@@ -8,9 +8,13 @@
   // Appearance before anything draws (no flash), like Photo Studio.
   try { document.documentElement.dataset.theme = localStorage.getItem("theme") || "light"; }
   catch (e) { document.documentElement.dataset.theme = "light"; }
+  // ezInputs' Light or Dark (eztheme-ezinputs.css); Match Mac follows the Mac.
+  document.documentElement.dataset.eztheme = document.documentElement.dataset.theme === "dark"
+    || (document.documentElement.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
 </script>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="eztheme-studio.css">
+<link rel="stylesheet" href="eztheme-ezinputs.css">
 <link rel="stylesheet" href="style.css">
 <!-- The React pages (react/, built by `npm run build`) on @ezinputs/ui. -->
 <link rel="stylesheet" href="dist/react.css">

@@ -6,7 +6,7 @@
 /* ------------------------------------------------------------------
    Chess Coach: the same shell and parts as Photo Studio (editor.css):
    top bar, left rail with a tab that joins the sheet, cards on the sheet,
-   pill buttons, serif italic headings. Chess-only parts come after.
+   pill buttons. The colours and font are ezInputs' (eztheme-ezinputs.css). Chess-only parts come after.
    ------------------------------------------------------------------ */
 :root {
   /* Move quality colours, from the same palette. */
@@ -34,11 +34,11 @@
 html, body { margin: 0; height: 100%; }
 body {
   background: var(--bg); color: var(--ink);
-  font: var(--md-sys-typescale-body-medium)/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font: var(--md-sys-typescale-body-medium)/1.45 var(--sans);
   display: grid; grid-template-rows: 72px 1fr; grid-template-columns: 104px 1fr;
   height: 100vh; overflow: hidden; -webkit-font-smoothing: antialiased;
 }
-button, select, input { font: inherit; color: inherit; }
+button:not([class*="ez-"]), select, input:not([class*="ez-"]) { font: inherit; color: inherit; }   /* kit parts set their own */
 button { cursor: pointer; }
 a { color: var(--accent-text); }
 p { margin: 0 0 8px; }
@@ -70,9 +70,9 @@ svg.i .duo { fill: currentColor; stroke: none; opacity: .18; transition: opacity
 .head { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
 .head .grow { flex: 1; min-width: 260px; }
 .tile { width: 50px; height: 50px; flex: none; border-radius: var(--md-sys-shape-corner-medium); border: 2px solid color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--accent-soft); color: var(--accent-text); display: grid; place-items: center; }
-h1 { font: italic 600 var(--md-sys-typescale-display-medium)/1 var(--serif); margin: 0 0 6px; letter-spacing: -.01em; }
+h1 { font: 600 var(--md-sys-typescale-display-medium)/1 var(--serif); margin: 0 0 6px; letter-spacing: -.01em; }
 .head p { color: var(--muted); font-size: var(--md-sys-typescale-body-large); margin: 0; }
-h2 { font: italic 600 var(--md-sys-typescale-headline-medium)/1.15 var(--serif); margin: 0 0 10px; }
+h2 { font: 600 var(--md-sys-typescale-headline-medium)/1.15 var(--serif); margin: 0 0 10px; }
 h3 { font-size: var(--md-sys-typescale-body-large); font-weight: 600; margin: 0 0 6px; }
 .back-link { display: inline-block; margin-bottom: 6px; font-weight: 600; text-decoration: none; font-size: var(--md-sys-typescale-body-small); }
 
@@ -92,38 +92,44 @@ h3 { font-size: var(--md-sys-typescale-body-large); font-weight: 600; margin: 0 
 .bar { height: 6px; border-radius: var(--md-sys-shape-corner-full); background: var(--accent-soft); overflow: hidden; margin-top: 8px; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: var(--md-sys-shape-corner-full); }
 
-/* Buttons (M3 types, as in Photo Studio): outlined by default; .primary filled; .tonal; .ghost = text.
+/* Buttons in ezInputs' M3 look (the kit's Button under data-ez-look="m3"): 40px
+   stadiums, 14px at 600, outlined by default; .primary filled; .tonal; .ghost = text.
    Kit components (class ez-*, from the React pages) are left to draw themselves here and below. */
 .btn, .sheet button:where(:not(.icon-btn):not(.promo button):not([class*="ez-"])) {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; text-decoration: none;
-  border: 1px solid var(--md-sys-color-outline-variant); background: transparent; color: var(--ink);
-  border-radius: var(--md-sys-shape-corner-pill); padding: 8px 16px;
-  font-size: var(--md-sys-typescale-body-small); font-weight: 500; letter-spacing: .01em; line-height: 1.3;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; text-decoration: none;
+  border: 1px solid var(--md-sys-color-outline); background: transparent; color: var(--ink);
+  border-radius: var(--md-sys-shape-corner-full); padding: 9px 23px;
+  font-size: 14px; font-weight: 600; letter-spacing: .1px; line-height: 20px;
 }
-.sheet button.primary, .btn.primary, .sheet .seg button.on { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+.sheet button.primary, .btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
 .sheet button.tonal, .btn.tonal { background: var(--accent-soft); border-color: transparent; color: var(--accent-text); }
-.sheet button.ghost { border-color: transparent; color: var(--accent-text); font-weight: 600; }
+.sheet button.ghost { border-color: transparent; color: var(--accent-text); font-weight: 600; padding-left: 13px; padding-right: 13px; }
 .sheet button:disabled:not([class*="ez-"]) { color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent); border-color: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent); cursor: default; }
 .sheet button.primary:disabled { background: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent); border-color: transparent; }
 
-/* Connected button group (Play as, Appearance…): pills at the ends, small corners inside. */
-.seg { display: inline-flex; gap: 2px; }
-.sheet .seg button { border-radius: var(--md-sys-shape-corner-small); background: var(--row); border-color: transparent; }
-.sheet .seg button:first-child { border-radius: var(--md-sys-shape-corner-pill) var(--md-sys-shape-corner-small) var(--md-sys-shape-corner-small) var(--md-sys-shape-corner-pill); }
-.sheet .seg button:last-child { border-radius: var(--md-sys-shape-corner-small) var(--md-sys-shape-corner-pill) var(--md-sys-shape-corner-pill) var(--md-sys-shape-corner-small); }
+/* Segmented buttons (Play as, Appearance…), M3: one outlined stadium split by
+   lines; the chosen segment is the secondary container with a check. */
+.seg { display: inline-flex; border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-full); overflow: hidden; }
+.sheet .seg button { border: 0; border-radius: 0; background: transparent; padding: 9px 16px; }
+.sheet .seg button + button { border-left: 1px solid var(--md-sys-color-outline); }
+.sheet .seg button.on { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.sheet .seg button.on::before { content: ""; width: 18px; height: 18px; margin-left: -4px; background: currentColor; -webkit-mask: var(--md-check) center / contain no-repeat; mask: var(--md-check) center / contain no-repeat; }
+.sheet .seg button:not(:disabled):active { border-radius: 0; }
 
+/* Fields in ezInputs' M3 look (the kit's small outlined field): 36px, 12px
+   corners, a 1px outline; focused, the accent edge and a soft ring. */
 select, input[type=text]:not([class*="ez-"]) {
-  border: 1px solid var(--line); background: var(--field); border-radius: var(--md-sys-shape-corner-full);
-  padding: 9px 16px; font-size: var(--md-sys-typescale-body-small); color: var(--ink); min-width: 0;
+  border: 1px solid var(--md-sys-color-outline); background: var(--md-sys-color-surface-container-lowest); border-radius: 12px;
+  min-height: 36px; padding: 7px 12px; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--ink); min-width: 0;
 }
-input[type=text]:not([class*="ez-"]):focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+input[type=text]:not([class*="ez-"]):focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--ez-accent-soft); }
 input[type=checkbox]:not([class*="ez-"]) { accent-color: var(--accent); width: 18px; height: 18px; }
 label.field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
 label.field .muted { font-weight: 400; }
 .switch-row { display: flex; align-items: center; gap: 10px; background: var(--row); border-radius: var(--md-sys-shape-corner-medium); padding: 10px 12px; font-weight: 600; }
 
 /* Quality pills (like Photo Studio's stage pills) */
-.tag { display: inline-block; border-radius: var(--md-sys-shape-corner-full); padding: 3px 10px; font: 600 var(--md-sys-typescale-label-medium)/1.4 -apple-system, BlinkMacSystemFont, sans-serif; white-space: nowrap; text-transform: capitalize; background: var(--row); color: var(--muted); }
+.tag { display: inline-block; border-radius: var(--md-sys-shape-corner-full); padding: 3px 10px; font: 600 var(--md-sys-typescale-label-medium)/1.4 var(--sans); white-space: nowrap; text-transform: capitalize; background: var(--row); color: var(--muted); }
 .tag.best { background: var(--md-sys-color-info-container); color: var(--q-best); }
 .tag.good { background: var(--md-sys-color-success-container); color: var(--md-sys-color-on-success-container); }
 .tag.inaccuracy { background: color-mix(in srgb, var(--q-inacc) 25%, var(--row)); color: color-mix(in srgb, var(--q-inacc) 55%, var(--ink)); }
@@ -240,7 +246,7 @@ label.field .muted { font-weight: 400; }
 .moves span.m.cur { background: var(--accent-soft); color: var(--accent-text); font-weight: 650; }
 .moves i.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .dot.blunder { background: var(--q-blunder); } .dot.mistake { background: var(--q-mistake); } .dot.inaccuracy { background: var(--q-inacc); } .dot.best { background: var(--q-best); }
-.coachcard .title { display: flex; align-items: center; gap: 10px; font: italic 600 var(--md-sys-typescale-title-large)/1.2 var(--serif); margin-bottom: 8px; }
+.coachcard .title { display: flex; align-items: center; gap: 10px; font: 600 var(--md-sys-typescale-title-large)/1.2 var(--serif); margin-bottom: 8px; }
 .coachcard .title .tag { font-style: normal; }
 .coachcard .line { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: var(--md-sys-typescale-body-small); color: var(--muted); background: var(--row); border-radius: var(--md-sys-shape-corner-small); padding: 8px 10px; }
 .thinking { display: inline-flex; color: var(--accent); line-height: 0; }   /* holds shapemorph's loader */
@@ -255,17 +261,17 @@ label.field .muted { font-weight: 400; }
    height so it never needs scrolling past. */
 @media (max-width: 1100px) { .arena { --side: 360px; } }
 
-/* Custom dropdowns (dropdown.js): a field-like pill that opens a Photo Studio menu. */
+/* Custom dropdowns (dropdown.js): drawn like the fields above; they open the kit's Menu. */
 .sheet button.dd {
   justify-content: space-between; gap: 10px; min-width: 0; text-align: left;
-  background: var(--field); border: 1px solid var(--line); border-radius: var(--md-sys-shape-corner-full);
-  padding: 9px 12px 9px 16px; font-weight: 500; color: var(--ink);
+  background: var(--md-sys-color-surface-container-lowest); border: 1px solid var(--md-sys-color-outline); border-radius: 12px;
+  padding: 7px 10px 7px 12px; font-weight: 500; color: var(--ink);
 }
-.sheet button.dd[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.sheet button.dd[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ez-accent-soft); }
 .dd-label { overflow: hidden; text-overflow: ellipsis; }
 .dd-chev { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial); }
 .dd[aria-expanded="true"] .dd-chev { transform: rotate(180deg); }
-.sheet button.dd:not(:disabled):active { border-radius: var(--md-sys-shape-corner-full); }
+.sheet button.dd:not(:disabled):active { border-radius: 12px; }
 
 /* Menus, as in Photo Studio */
 .menu { position: fixed; z-index: 60; background: var(--row); border-radius: var(--md-sys-shape-corner-medium);
@@ -497,7 +503,7 @@ label.field .muted { font-weight: 400; }
   background: var(--accent-soft); color: var(--accent-text); font: 700 var(--md-sys-typescale-label-medium)/1.5 var(--sans); font-style: normal; letter-spacing: .02em; }
 .coachcard .title .concept-chip { margin-right: 4px; }
 .coachcard.concept .title { justify-content: space-between; }
-.coachcard .prompt { font: italic 600 var(--md-sys-typescale-title-large)/1.3 var(--serif); margin: 6px 0 10px; }
+.coachcard .prompt { font: 600 var(--md-sys-typescale-title-large)/1.3 var(--serif); margin: 6px 0 10px; }
 .coachcard .prompt b { font-style: normal; font-family: var(--sans); font-size: var(--md-sys-typescale-body-large); }
 .coachcard .lastmove { color: var(--muted); margin: 0 0 8px; }
 .coachcard .origin { margin-top: 12px; }
@@ -794,7 +800,7 @@ button.see-all.link { background: none !important; border: 0; padding: 0; cursor
 .part-banner { display: flex; align-items: center; gap: 14px; margin: 0 0 6px; padding: 16px 24px;
   border-radius: 18px; background: color-mix(in srgb, var(--accent) 9%, var(--card)); }
 .part-banner .grow { flex: 1; min-width: 0; }
-.part-banner h3 { margin: 2px 0 1px; font: italic 600 var(--md-sys-typescale-title-large)/1.15 var(--serif); }
+.part-banner h3 { margin: 2px 0 1px; font: 600 var(--md-sys-typescale-title-large)/1.15 var(--serif); }
 .part-banner p { margin: 0; }
 .part-kicker { font: 700 var(--md-sys-typescale-label-small)/1.2 var(--sans); text-transform: uppercase; letter-spacing: .07em; color: var(--accent-text); }
 .part-banner .level-pill { flex: none; }
@@ -852,7 +858,7 @@ button.see-all.link { background: none !important; border: 0; padding: 0; cursor
 .ladder-head h2 { margin: 0; }
 .ladder-head .grow { flex: 1; min-width: 0; }
 .ladder-head h2 { margin-bottom: 2px; }
-.ladder-count { font-family: var(--serif); font-style: italic; color: var(--muted); font-size: 18px; }
+.ladder-count { font-family: var(--serif); color: var(--muted); font-size: 18px; }
 .ladder-count b { font-size: 30px; color: var(--accent-text); }
 .ladder { list-style: none; margin: 12px -10px 0; padding: 0 10px; position: relative; }
 /* The line between the rungs, drawn per rung so it scrolls with them. */
@@ -925,7 +931,7 @@ button.see-all.link { background: none !important; border: 0; padding: 0; cursor
 .op-emblem { stroke: var(--accent); opacity: .75; }
 .op-spark { fill: var(--accent); opacity: .45; }
 .op-text { position: relative; padding: 18px 22px; max-width: 64%; display: flex; flex-direction: column; gap: 4px; }
-.op-text h2 { margin: 0; font: italic 600 var(--md-sys-typescale-headline-small)/1.15 var(--serif); }
+.op-text h2 { margin: 0; font: 600 var(--md-sys-typescale-headline-small)/1.15 var(--serif); }
 .op-side { font: 800 11px/1 var(--sans); letter-spacing: .09em; text-transform: uppercase; color: var(--accent-text); }
 .op-sub { font-size: var(--md-sys-typescale-body-medium); color: var(--muted); }
 .panel > .op-banner + .card { margin-top: 0; }
@@ -963,7 +969,7 @@ button.see-all.link { background: none !important; border: 0; padding: 0; cursor
 .intro-card > .learn-move { margin: 0 0 6px; }
 .intro-what { margin: 0; font-size: var(--md-sys-typescale-body-large); line-height: 1.45; }
 .intro-line { margin: 6px 0 0; color: var(--muted); font-size: var(--md-sys-typescale-body-medium); }
-.intro-h { margin: 14px 0 8px; font: italic 600 var(--md-sys-typescale-title-medium)/1.2 var(--serif); }
+.intro-h { margin: 14px 0 8px; font: 600 var(--md-sys-typescale-title-medium)/1.2 var(--serif); }
 .intro-ideas { gap: 6px; }
 .sheet button.row-card.intro-row { width: 100%; height: auto; min-width: 0; border: 0; text-align: left; font: inherit; cursor: pointer; padding: 9px 12px;
   white-space: normal; justify-content: flex-start; border-radius: var(--md-sys-shape-corner-medium); background: var(--row); }

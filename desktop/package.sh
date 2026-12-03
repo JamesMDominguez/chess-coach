@@ -83,6 +83,7 @@ find "$E" -name ".DS_Store" -delete
   printf '\n\n========== shapemorph (MIT) ==========\n\n'; cat licenses/shapemorph-MIT.txt
   printf '\n\n========== eztheme (MIT) ==========\n\n'; cat licenses/eztheme-MIT.txt
   printf '\n\n========== React and React DOM (MIT) ==========\n\n'; cat licenses/react-MIT.txt
+  printf '\n\n========== Inter (SIL Open Font License 1.1) ==========\n\n'; cat licenses/inter-OFL.txt
 } > "$RES/NOTICES.txt"
 
 # 5. Sign every binary inside, then the app. Ad hoc by default (no Apple

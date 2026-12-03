@@ -43,10 +43,20 @@ const THEMES = {
   auto: ['Match Mac', '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>'],
 };
 
+// ezInputs' Light or Dark (eztheme-ezinputs.css) to go with data-theme; under
+// Match Mac it follows the Mac, live.
+const darkMac = matchMedia('(prefers-color-scheme: dark)');
+function setEzTheme() {
+  const t = document.documentElement.dataset.theme;
+  document.documentElement.dataset.eztheme = t === 'dark' || (t === 'auto' && darkMac.matches) ? 'dark' : 'light';
+}
+darkMac.addEventListener('change', setEzTheme);
+
 function applyLook() {
   const s = state.settings, root = document.documentElement;
   const theme = THEMES[s.theme] ? s.theme : 'light';
   root.dataset.theme = theme;          // the stylesheet handles 'auto' with the Mac's setting
+  setEzTheme();
   root.dataset.board = s.board || 'wood';
   // 'off' or a style name (older settings saved true/false).
   sound.on = s.sound !== false && s.sound !== 'off';
