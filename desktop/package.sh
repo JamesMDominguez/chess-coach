@@ -26,7 +26,7 @@ PY_TAG=20261009
 PY_FILE="cpython-3.12.15+${PY_TAG}-aarch64-apple-darwin-install_only.tar.gz"
 PY_SHA=83dcb04777c798bd95f3687acf9ae84b09860272ee6bdfb05be8bcf9447f75b8
 PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/${PY_TAG}/${PY_FILE//+/%2B}"
-PHOTO_STUDIO_PY="$HOME/Desktop/Photo Studio/desktop/vendor/python"
+PHOTO_STUDIO_PY="$HOME/Developer/photo-studio/desktop/vendor/python"
 
 [ -x "$SRC/engine/stockfish" ] || { echo "Missing Stockfish at app/engine/stockfish"; exit 1; }
 

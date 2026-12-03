@@ -2,7 +2,7 @@
 
 Paste this into a new chat to pick up where we left off:
 
-> Continue work on my Chess Coach Mac app at `~/Desktop/Chess Coach`. Read `HANDOFF.md` first.
+> Continue work on my Chess Coach Mac app at `~/Developer/chess-coach`. Read `HANDOFF.md` first.
 
 Last commit: see `git log -1` (updated 2026-11-11). The working tree is clean. There's no git remote, so don't push unless asked.
 
