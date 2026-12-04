@@ -4,7 +4,7 @@ Paste this into a new chat to pick up where we left off:
 
 > Continue work on my Chess Coach Mac app at `~/Developer/chess-coach`. Read `HANDOFF.md` first.
 
-Last commit: see `git log -1` (updated 2026-12-02). The working tree is clean. There's no git remote, so don't push unless asked.
+Last commit: see `git log -1`. The remote is the public GitHub repo JamesMDominguez/chess-coach (branch master); push only when asked.
 
 **Where we left off:** the user is refining the UI page by page, modelling it on their own app at ezinputs.com (admin Home): a page title with an icon tile, a tinted "needs your attention" card at the top, section headings with "See all ›", rows as soft cards (icon circle, title + line under it, status pill on the right, › chevron), and "See all" opening a searchable modal. The last change was Openings Learn as guided play (you move your side, the computer replies). Expect more refinement requests; check each page at the user's window size (about 1000×650 CSS px) in light and dark.
 
@@ -83,7 +83,7 @@ A desktop chess trainer for a casual player (800–1400) who plays on Chess.com.
     - `POST /api/library/<id>/answer`: a missed puzzle is added to your own puzzles with source `lichess`
 
 ## Working rules (from the user)
-- Commit after each change, with the Claude co-author line. Don't push.
+- Commit after each change, with the Claude co-author line. Push only when asked; the repo is public, so keep personal data and secrets out of commits.
 - Test against a **copy** of the data on another port, never the user's real DB:
   `CHESS_COACH_DATA=<scratch>/data CHESS_COACH_PORT=8790 python3 app/server.py`.
   Point the browser back at 8772 afterwards (a tab left on a stopped test server looks "stuck").
