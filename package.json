@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "description": "Chess Coach's React pages, on @ezinputs/ui. The Python server and the Mac app are unchanged; `npm run build` writes app/web/dist, which the plain-JS pages load when they need it.",
+  "license": "MIT",
   "scripts": {
     "dev": "vite build --watch --mode development",
     "build": "vite build"
