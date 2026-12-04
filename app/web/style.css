@@ -6,7 +6,7 @@
 /* ------------------------------------------------------------------
    Chess Coach: the same shell and parts as Photo Studio (editor.css):
    top bar, left rail with a tab that joins the sheet, cards on the sheet,
-   pill buttons. The colours and font are ezInputs' (eztheme-ezinputs.css). Chess-only parts come after.
+   pill buttons. The colours and font are ezInputs' (the kit's theme, @ezinputs/ui/themes/ezinputs.css). Chess-only parts come after.
    ------------------------------------------------------------------ */
 :root {
   /* Move quality colours, from the same palette. */

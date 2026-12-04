@@ -1,52 +1,6 @@
-/* The kit draws in its own M3 look (ezInputs'). These are only the @ezinputs/ui
-   variables that the theme files don't set, from the
-   Material 3 roles it does. In the ezinputs app these come from its theme
-   (ThemeTokens); here only the ones the kit's Button, Switch, Select, Menu,
-   Paper and Dialog read without a fallback. Light and dark both follow,
-   because they are built on the --md-sys-* roles. */
-:root {
-  --ez-accent-strong: color-mix(in srgb, var(--md-sys-color-primary) 88%, #000);
-  --ez-secondary: var(--md-sys-color-secondary);
-  --ez-secondary-strong: color-mix(in srgb, var(--md-sys-color-secondary) 88%, #000);
-  --ez-on-secondary: var(--md-sys-color-on-secondary);
-  --ez-danger-strong: color-mix(in srgb, var(--md-sys-color-error) 88%, #000);
-  --ez-on-danger: var(--md-sys-color-on-error);
-  --ez-success-strong: color-mix(in srgb, var(--ez-success) 88%, #000);
-  --ez-on-success: #fff;
-  --ez-warning-strong: color-mix(in srgb, var(--ez-warning) 88%, #000);
-  --ez-on-warning: #000;
-  --ez-info: var(--md-sys-color-tertiary);
-  --ez-info-strong: color-mix(in srgb, var(--md-sys-color-tertiary) 88%, #000);
-  --ez-on-info: var(--md-sys-color-on-tertiary);
-  --ez-action-disabled-bg: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
-  --ez-switch-checked-disabled: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent);
-  --ez-font-family: inherit;
-
-  /* The action colours (icons in fields, list hover and selection, disabled
-     ink) and the rest the kit falls back to black for, which vanishes in dark. */
-  --ez-action-active: color-mix(in srgb, var(--md-sys-color-on-surface) 54%, transparent);
-  --ez-action-hover: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
-  --ez-action-selected: color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent);
-  --ez-action-focus: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
-  --ez-action-disabled: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent);
-  --ez-text-disabled: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent);
-  --ez-input-outline: var(--line);
-  --ez-input-outline-hover: var(--muted);
-  --ez-progress-track: var(--accent-soft);
-  --ez-tooltip-bg: var(--md-sys-color-inverse-surface);
-  --ez-tooltip-ink: var(--md-sys-color-inverse-on-surface);
-
-  /* Material 3 elevation, at the steps the kit's Paper and Button use. */
-  --ez-shadow-1: 0 1px 2px rgb(0 0 0 / .3), 0 1px 3px 1px rgb(0 0 0 / .15);
-  --ez-shadow-2: 0 1px 2px rgb(0 0 0 / .3), 0 2px 6px 2px rgb(0 0 0 / .15);
-  --ez-shadow-3: 0 1px 3px rgb(0 0 0 / .3), 0 4px 8px 3px rgb(0 0 0 / .15);
-  --ez-shadow-4: var(--ez-shadow-3);
-  --ez-shadow-6: 0 2px 3px rgb(0 0 0 / .3), 0 6px 10px 4px rgb(0 0 0 / .15);
-  --ez-shadow-8: 0 4px 4px rgb(0 0 0 / .3), 0 8px 12px 6px rgb(0 0 0 / .15);
-  --ez-shadow-12: var(--ez-shadow-8);
-  --ez-shadow-16: var(--ez-shadow-8);
-  --ez-shadow-24: var(--ez-shadow-8);
-}
+/* The kit's colours, surfaces and fonts come from its ezInputs theme
+   (@ezinputs/ui/themes/ezinputs.css, imported in main.jsx). These are only
+   Chess Coach's own pieces drawn around the kit's components. */
 
 .cc-voice { min-width: 240px; }
 
@@ -68,16 +22,3 @@
 .list-modal .lm-foot { justify-content: flex-end; }
 .ez-dialog-head .cc-icon .i { width: 22px; height: 22px; }
 
-/* The rail (react/AppRail.jsx): the kit's NavRail, whose open tab is the
-   sheet's colour so it joins the sheet. Chess Coach's two-tone icons, the
-   tint stronger on the open item, and the due count on Learn. */
-:root { --ez-sheet-bg: var(--sheet); }
-.cc-rail { flex: 1; color: var(--ink); }
-.cc-rail-icon { position: relative; display: inline-flex; }
-.cc-rail .cc-icon .i { width: 22px; height: 22px; }
-.cc-rail .ez-selected svg.i .duo { opacity: .3; }
-.cc-rail .count {
-  position: absolute; top: -8px; left: calc(100% - 4px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
-  background: var(--md-sys-color-error); color: var(--md-sys-color-on-error);
-  font-size: var(--md-sys-typescale-label-small); font-weight: 700; line-height: 18px; text-align: center;
-}

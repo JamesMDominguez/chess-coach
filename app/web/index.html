@@ -8,13 +8,12 @@
   // Appearance before anything draws (no flash), like Photo Studio.
   try { document.documentElement.dataset.theme = localStorage.getItem("theme") || "light"; }
   catch (e) { document.documentElement.dataset.theme = "light"; }
-  // ezInputs' Light or Dark (eztheme-ezinputs.css); Match Mac follows the Mac.
+  // ezInputs' Light or Dark (the kit's theme, @ezinputs/ui/themes/ezinputs.css); Match Mac follows the Mac.
   document.documentElement.dataset.eztheme = document.documentElement.dataset.theme === "dark"
     || (document.documentElement.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
 </script>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="eztheme-studio.css">
-<link rel="stylesheet" href="eztheme-ezinputs.css">
 <link rel="stylesheet" href="style.css">
 <!-- The React pages (react/, built by `npm run build`) on @ezinputs/ui. -->
 <link rel="stylesheet" href="dist/react.css">
@@ -35,7 +34,7 @@
       </a>
       <button class="icon-btn" id="voice-btn" aria-label="Voice"></button>
       <button class="icon-btn" id="theme-btn"></button>
-      <button class="icon-btn" id="refresh" title="Refresh" aria-label="Refresh"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-8-8c2.24 0 4.38.89 6 2.44L20 8.5"/><path d="M20 4v4.5h-4.5"/></svg></button>
+      <button class="icon-btn" id="refresh" title="Refresh" aria-label="Refresh"></button>
     </div>
   </div>
 </header>

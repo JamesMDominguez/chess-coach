@@ -5,15 +5,33 @@
 // module's show() / leave() to mountPage and adding its component.
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import '@fontsource-variable/inter';   // ezInputs' fonts (eztheme-ezinputs.css names them):
+import '@fontsource-variable/inter';   // ezInputs' fonts (the kit's theme names them):
 import '@fontsource-variable/newsreader';   // Inter for text, Newsreader for headings
 import '@fontsource-variable/newsreader/wght-italic.css';
 import '@ezinputs/ui/styles';
+import '@ezinputs/ui/themes/ezinputs.css';   // ezInputs' look: colours, surfaces, fonts
 import './kit-tokens.css';
 import { SettingsPage } from './SettingsPage.jsx';
 import { ListModal } from './ListModal.jsx';
 import { SelectMenu } from './SelectMenu.jsx';
 import { AppRail } from './AppRail.jsx';
+import { iconMarkup } from '@ezinputs/ui/iconMarkup';
+import LightModeRounded from '@ezinputs/ui/icons/LightModeRounded';
+import DarkModeRounded from '@ezinputs/ui/icons/DarkModeRounded';
+import ContrastRounded from '@ezinputs/ui/icons/ContrastRounded';
+import RefreshRounded from '@ezinputs/ui/icons/RefreshRounded';
+import VolumeUpRounded from '@ezinputs/ui/icons/VolumeUpRounded';
+import VolumeOffRounded from '@ezinputs/ui/icons/VolumeOffRounded';
+
+// The top bar's icons, as markup for app.js (Appearance by its setting).
+export const barIcons = {
+    light: iconMarkup(LightModeRounded),
+    dark: iconMarkup(DarkModeRounded),
+    auto: iconMarkup(ContrastRounded),
+    refresh: iconMarkup(RefreshRounded),
+    speaker: iconMarkup(VolumeUpRounded),
+    speakerOff: iconMarkup(VolumeOffRounded),
+};
 
 const PAGES = { settings: SettingsPage };
 

@@ -37,13 +37,12 @@ export async function saveSettings(patch) {
 }
 
 // Appearance: Light → Dark → Match Mac, the same button as Photo Studio's.
-const THEMES = {
-  light: ['Light', '<svg class="i" viewBox="0 0 24 24"><circle class="duo" cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'],
-  dark: ['Dark', '<svg class="i" viewBox="0 0 24 24"><path class="duo" d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>'],
-  auto: ['Match Mac', '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>'],
-};
+const THEMES = { light: 'Light', dark: 'Dark', auto: 'Match Mac' };
+// The top bar's icons are the kit's (Material, as in ezInputs), drawn by the
+// React bundle as markup; until it has loaded the buttons are blank.
+let barIcons = {};
 
-// ezInputs' Light or Dark (eztheme-ezinputs.css) to go with data-theme; under
+// ezInputs' Light or Dark (the kit's theme) to go with data-theme; under
 // Match Mac it follows the Mac, live.
 const darkMac = matchMedia('(prefers-color-scheme: dark)');
 function setEzTheme() {
@@ -64,14 +63,14 @@ function applyLook() {
   try { localStorage.setItem('theme', theme); } catch (e) { /* ignore */ }
   // The voice button: Auto-read on or off in one click (Settings › Read aloud has the rest).
   const vb = document.getElementById('voice-btn');
-  vb.innerHTML = ic(s.speech_auto ? 'speaker' : 'speaker-off');
+  vb.innerHTML = (s.speech_auto ? barIcons.speaker : barIcons.speakerOff) || '';
   vb.title = s.speech_auto ? 'Voice on: the coach talks you through things (click to mute)' : 'Voice off (click to turn the coach’s voice on)';
   vb.classList.toggle('off', !s.speech_auto);
   vb.onclick = () => { if (s.speech_auto) stopSpeech(); saveSettings({ speech_auto: !s.speech_auto }); };
   const order = Object.keys(THEMES), next = order[(order.indexOf(theme) + 1) % order.length];
   const btn = document.getElementById('theme-btn');
-  btn.innerHTML = THEMES[theme][1];
-  btn.title = `Appearance: ${THEMES[theme][0]} (click for ${THEMES[next][0]})`;
+  btn.innerHTML = barIcons[theme] || '';
+  btn.title = `Appearance: ${THEMES[theme]} (click for ${THEMES[next]})`;
   btn.onclick = () => saveSettings({ theme: next });
   // The Mac app keeps its title bar and start screen in step.
   try { window.webkit.messageHandlers.theme.postMessage(theme); } catch (e) { /* in a browser */ }
@@ -89,7 +88,7 @@ for (const [type, on] of [['mouseover', true], ['mouseout', false]]) {
 // The left rail (the kit's NavRail, react/AppRail.jsx) draws from this:
 // the open item, where Learn goes (the last of Puzzles / Openings), and the
 // due count on Learn. Change it with setRail, which tells the rail to redraw.
-export const rail = { view: 'home', learn: '#' + (() => { try { return localStorage.getItem('learnTab') || 'puzzles'; } catch (e) { return 'puzzles'; } })(), due: '' };
+export const rail = { view: 'home', learn: '#' + (() => { try { return localStorage.getItem('learnTab') || 'puzzles'; } catch (e) { return 'puzzles'; } })(), due: 0 };
 function setRail(patch) {
   Object.assign(rail, patch);
   dispatchEvent(new Event('cc:rail'));
@@ -142,7 +141,7 @@ export async function refreshBadge() {
   try {
     const h = await api('home');
     // The Learn icon's count: a hint there's something due, not a wall of work.
-    setRail({ due: h.puzzles_due > 99 ? '99+' : String(h.puzzles_due || '') });
+    setRail({ due: h.puzzles_due || 0 });   // the kit's Badge shows 99+ past 99
     if (h.xp) updateGoal(h.xp);
   } catch (e) { /* ignore */ }
 }
@@ -333,7 +332,12 @@ window.appRebuilt = () => toast('Chess Coach has an update.', 0, {
 
 window.addEventListener('hashchange', route);
 watchDropdowns(document.getElementById('view'));   // custom dropdowns for every <select>
-import('./dist/react.js').then(m => m.mountRail(document.getElementById('rail')));
+import('./dist/react.js').then(m => {
+  barIcons = m.barIcons;
+  document.getElementById('refresh').innerHTML = barIcons.refresh;
+  m.mountRail(document.getElementById('rail'));
+  if (state.settings) applyLook();   // otherwise it runs when they load
+});
 watchSpeech(document.getElementById('view'));      // a Read aloud button on every explanation
 loadSettings().then(route).then(() => {
   // In the background: work out puzzle labels now, so Puzzles and Today open instantly.
