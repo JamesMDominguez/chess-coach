@@ -35,7 +35,7 @@ html, body { margin: 0; height: 100%; }
 body {
   background: var(--bg); color: var(--ink);
   font: var(--md-sys-typescale-body-medium)/1.45 var(--sans);
-  display: grid; grid-template-rows: 72px 1fr; grid-template-columns: 104px 1fr;
+  display: grid; grid-template-rows: var(--ez-bar-height, 64px) 1fr; grid-template-columns: 104px 1fr;
   height: 100vh; overflow: hidden; -webkit-font-smoothing: antialiased;
 }
 button:not([class*="ez-"]), select, input:not([class*="ez-"]) { font: inherit; color: inherit; }   /* kit parts set their own */
@@ -53,9 +53,8 @@ svg.i .duo { fill: currentColor; stroke: none; opacity: .18; transition: opacity
 .status-pill svg.i { width: 14px; height: 14px; vertical-align: -2px; margin: 0 2px 0 1px; }
 
 /* Top bar */
-.topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; padding: 0 22px 0 28px; }
-.brand { display: flex; align-items: center; gap: 12px; font-size: var(--md-sys-typescale-headline-small); letter-spacing: -.01em; white-space: nowrap; }
-.brand .logo { width: 34px; height: 34px; display: block; }
+.topbar { grid-column: 1 / -1; }
+/* The bar itself, the brand and the actions are the kit's (@ezinputs/ui/appBar.css, ezInputs' bar). */
 .topbar .status { color: var(--muted); font-size: var(--md-sys-typescale-body-small); }
 .icon-btn { width: 42px; height: 42px; border-radius: 50%; border: 0; background: transparent; display: grid; place-items: center; color: var(--ink); }
 
@@ -369,7 +368,7 @@ label.field .muted { font-weight: 400; }
 /* ------------------------------------------------------------------ the top bar
    Three parts, like Photo Studio's and ezinputs': where you are | this page's
    tools (centred) | actions, then the streak, appearance and refresh. */
-.topbar { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; padding: 0 22px 0 28px; }
+.topbar { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; }   /* the kit sets height and padding */
 .tb-start, .tb-end { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .tb-end { justify-content: flex-end; }
 .tb-slot { display: flex; align-items: center; gap: 10px; min-width: 0; }
