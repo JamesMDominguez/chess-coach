@@ -31,7 +31,7 @@ shapemorph 0.1.0 (MIT), by James Dominguez: the badge shapes and loading shape
   https://github.com/JamesMDominguez/shapemorph
 eztheme 0.1.0 (MIT), by James Dominguez: the app's colours, type sizes and corners (the Studio theme)
   https://github.com/JamesMDominguez/eztheme
-@ezinputs/ui 0.7.0 (MIT, part of eztheme), by James Dominguez: the rail, the Settings
+@ezinputs/ui 0.7.1 (MIT, part of eztheme), by James Dominguez: the rail, the Settings
   page's controls, the See all lists and the dropdown menus
   https://github.com/JamesMDominguez/eztheme
 React 19.2 and React DOM 19.2 (MIT), by Meta Platforms, Inc. and affiliates
